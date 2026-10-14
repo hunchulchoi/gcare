@@ -26,6 +26,7 @@
 - 타인/없는 요청은 404 `MATCH_REQUEST_NOT_FOUND`, 비CAREGIVER 403 `ACCESS_DENIED`, 필수 동의 미충족 403, 잘못된 UUID 400. 이미 처리된 상태는 409 `MATCH_NOT_APPROVABLE` 또는 `MATCH_NOT_DECLINABLE`이다.
 - 승인 시 같은 caregiverId의 CONFIRMED가 시작·종료 시각 정확 동등이면 409 `MATCH_SCHEDULE_CONFLICT`. APPROVED와의 겹침·부분 구간 겹침은 v0에서 차단하지 않는다. 미래 확정의 동시성·점유 보장을 의미하지 않는다.
 - 성공 200은 기존 비민감 view 필드와 `cancelCause`, 현재 `activeCount`·`remainingSlots`·`max=3`를 반환하며 no-store다. 거절 후 동일 돌보미 재요청을 허용한다. 사용자 소유자 ID·연락처·주소·자녀 사본 원문·민감정보는 반환하지 않는다. 연락처 원천이 없어 공개 필드를 생략하며 발송 이벤트/SMS/실발송은 추가하지 않는다.
+- 돌보미 수신함 화면: 돌보미 메뉴의 받은 신청 링크를 통해 `/caregiver/match-requests` HTML 화면에서 접수 목록 열람과 승인/거절 처리가 연결된다([REST](rest-api.md#돌보미-받은-신청-수신함--icare-25-구현됨)·[화면 검증](browser-verification.md#역할별-사이트맵-체크포인트--icare-5)).
 
 ## 검증·잔여 범위
 

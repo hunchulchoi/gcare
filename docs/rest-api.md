@@ -134,3 +134,12 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 `REQUESTED` 상태에 한해 approve는 `APPROVED`로, decline은 `CANCELLED`(`cancelCause=CAREGIVER_DECLINED`)로 원자적 전이하며 CAREGIVER MatchEvent를 기록한다. 성공은 200과 비민감 view 필드 및 `cancelCause`, `activeCount`, `remainingSlots`를 반환하며 `Cache-Control: no-store`를 유지한다(타인/부재 404 `MATCH_REQUEST_NOT_FOUND`, 비CAREGIVER 403 `ACCESS_DENIED`, 기처리 상태 409, 동일 돌보미 CONFIRMED 일정 겹침 시 승인 409 `MATCH_SCHEDULE_CONFLICT`). 상세 계약은 [매칭 요청 계약](match-requests.md#돌보미-승인거절--icare-23-a) 및 [권한 계약](access-control.md#돌보미-매칭-승인거절-url-acl--icare-23)을 따른다.
 
+## 돌보미 받은 신청 수신함 — ICARE-25 (구현됨)
+
+돌보미에게 접수된 매칭 요청 목록 `GET /api/caregiver/match-requests?page=0&size=20`이 `persistence` 프로필에 구현되었다.
+- **접근·권한**: `/api/caregiver/**` CAREGIVER URL ACL, 본인 CAREGIVER 역할 및 최신 필수 동의를 검사한다. GET 요청이라도 유효한 CSRF 헤더를 필수로 요구하며(누락/불일치 시 403 `ACCESS_DENIED`), 미인증은 401이다.
+- **페이징**: `page`(기본 0, 0~1,000,000), `size`(기본 20, 1~100) 범위 검사를 적용하며 초과/비정상 파라미터는 400이다.
+- **응답**: `items`, `total`, `page`, `size`를 반환하며 `Cache-Control: no-store`다. 각 항목은 `matchRequestId`, `demandSnapshotId`, `caregiverId`, `status`, `careStartAt`, `careEndAt`, `createdAt`, `demandId`, `updatedAt`, `cancelCause`, `max=3`, `activeCount`, `remainingSlots` 비민감 필드로만 구성된다(사용자 상세주소·아이 민감정보·연락처는 배제).
+- **화면 경로**: 돌보미 전용 수신함 화면 `/caregiver/match-requests`가 연결되어 목록 열람과 승인/거절 액션을 제공한다([화면 검증](browser-verification.md#역할별-사이트맵-체크포인트--icare-5)).
+
+
