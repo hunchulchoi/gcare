@@ -140,6 +140,12 @@ Orca WebKit 합성 fixture에서 미설정 정책의 페이지/목록503·표 �
 
 최신 JDK8 clean verify Java141건 실패/오류/스킵0·WAR, 기존/추가 JS52건·모듈 구문 검사 통과. 본인 결과 사유 공개·상세 보완 안내·필수 기준/회원 승인 집계·공개 검색/배지·만료/발송·재직 직종/퇴직종류·이름/생년월·실제 운영 정책/DB/SSO 검수는 남아 있으며 ICARE-13은 In Progress를 유지한다.
 
+## 승인 만료자 조회 — ICARE-15 A
+
+`GET /api/admin/review-expiries`로 현재 항목 승인(`APPROVE` + `validTo` 존재)의 만료일 범위 조회를 제공한다. 최신 decision만 집계하며 덮어쓴 과거 승인은 제외한다. `noticeStatus`는 발송 미연결로 항상 `NONE`이다. 이름·생년월 회원 디렉터리 검색, 재승인 안내 실발송, 검색/요청 자격 반영, 관리자 HTML 메뉴(`/admin` 심사 만료자) 연결은 이번 슬라이스에 포함하지 않는다.
+
+TDD: `ReviewExpiryApiTest` RED는 경로 404, GREEN은 범위·q·supersede 제외·비ADMIN 403·미인증 401·필수 필터 누락 400을 확인했다. 로그 `/tmp/gcare-review-expiry-red.log`, `/tmp/gcare-review-expiry-green.log`.
+
 ## 항목별 심사 변경 이벤트 — ICARE-42 연계
 
 새 결정 저장에 NotificationEvent를 같은 트랜잭션으로 연결했다. 정확한 결정 FK/업무 키/제출 회원 참조를 보존하고 재전송 중복·동시 요청·이벤트 저장 실패의 심사 롤백을 처리한다. 이전 이벤트가 없는 과거 결정을 재전송한다고 알림 이벤트를 소급 생성하지 않는다. 이는 발송 완료가 아니며 승인 템플릿/연락처/업체를 추측하거나 회원 승인으로 통지하지 않는다. 메타데이터 관리자 API·검증·후속 Dispatch/Attempt 계약은 [발송 데이터 모델](data-model.md#notificationevent-구현된-업무-변경-이벤트)을 따른다. 실제 발송은 아직 연결하지 않았다.

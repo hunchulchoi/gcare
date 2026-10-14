@@ -12,7 +12,7 @@
 
 ### 1.3 선행 작업 의존 체인
 - `ICARE-14`: 심사 카테고리·프로필 공개 범위 설정 (In Progress)
-- `ICARE-15`: 승인 만료자 조회·갱신·재승인 안내 (Backlog / 미구현)
+- `ICARE-15`: 승인 만료자 조회·갱신·재승인 안내 (조회 API v0 구현 / 발송·자격반영 미완)
 - `ICARE-17`: 돌봄 수요 기본정보 CRUD 및 불변 사본(`CareDemandSnapshot`) (완료)
 - `ICARE-18`: 복수 아이정보 CRUD 및 민감정보 보호 (완료)
 - `ICARE-29`: 돌보미 활동 가능·불가 일정 캘린더 관리(`CalendarSlot`) (In Progress)

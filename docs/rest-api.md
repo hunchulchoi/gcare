@@ -52,6 +52,16 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 제출별 항목 심사는 `/api/admin/profile-submissions/{submissionId}/decisions/{decisionId}` PUT/GET과 결정 목록/정책 GET을 구현했다. 불변 기준/제출/증빙 FK·암호화 사유·직전 결정/재전송·명시적 정책·권한·유효기간과 남은 결과 집계/공개/발송은 [관리자 심사 계약](admin-review.md#항목별-결정불변-이력-api-체크포인트)을 따른다. 위 표의 돌보미별 POST 경로는 설계 후보이며 구현 경로와 구분한다.
 
+## 승인 만료자 조회 — ICARE-15 (조회 v0)
+
+관리자 승인 만료 조회 `GET /api/admin/review-expiries`가 `persistence` 프로필에 구현되었다.
+- **접근**: `/api/admin/**` ADMIN URL ACL. 미인증 401, 비ADMIN 403.
+- **필수 필터**: `validToFrom`, `validToTo`(YYYY-MM-DD, from≤to). 없으면 400 `INVALID_REVIEW_EXPIRY_FILTER`.
+- **선택**: `q`(memberId LIKE, escape), `page`/`size`(1~100), `sort`=`validTo|decidedAt|memberId`,`asc|desc`(기본 `validTo,asc`).
+- **대상**: 현재(최신 decision_no) `APPROVE`이면서 `validTo`가 있는 항목만. 이후 REJECT/SUPPLEMENT로 덮인 과거 승인은 제외.
+- **응답**: `items`/`total`/`page`/`size`, no-store. 항목은 decisionId·submissionId·memberId·category·validFrom/validTo·decidedAt·`expiryStatus`(EXPIRED|EXPIRING)·`noticeStatus=NONE` stub. reason·심사자·암호문 미반환.
+- **잔여**: 이름/생년월 디렉터리 검색, 재승인 안내 실발송(ICARE-42), 검색 자격 집계·화면 메뉴 연결은 후속. 상세는 [관리자 심사 — 만료 조회](admin-review.md#승인-만료자-조회-icare-15-a)를 본다.
+
 본인 제출의 항목 결과는 `/api/caregiver/profile/submissions/{submissionId}/review-results` GET과 `/policy`, `/{decisionId}` GET을 제공한다. CURRENT/HISTORY·본인/동의·명시적 메타데이터 공개 정책·내부 사유/심사자 제외와 남은 사유 안내는 [본인 결과 계약](admin-review.md#돌보미-본인-항목-결과-조회)을 따른다. 결과 목록 조회는 회원 승인이나 공개 자격 변경을 수행하지 않는다.
 
 업무 변경 이벤트는 `/api/admin/notification-events` GET/`/{eventId}` GET으로 관리자 메타데이터를 조회한다. 심사와 이벤트의 원자적 저장·중복/롤백·검색/정렬/페이지 및 미구현 Dispatch/Attempt/업체 발송 범위는 [발송 데이터 모델](data-model.md#notificationevent-구현된-업무-변경-이벤트)을 따른다. 이벤트 존재를 발송 성공으로 표현하지 않는다.
@@ -167,3 +177,14 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 
 
+
+## 관리자 매칭 목록 — ICARE-28 A
+
+`GET /api/admin/match-requests`는 persistence 프로필의 ADMIN 전용 읽기 API다. 기존 ADMIN URL ACL과 서비스 역할 검사를 적용하며 미인증 401, 비ADMIN/위조 principal 403, 저장소 장애 503 `MATCH_STORAGE_UNAVAILABLE`이다. 모든 응답에 `Cache-Control: no-store`를 적용한다. 관리자 조회는 기존 관리자 조회 패턴을 따라 이용자·돌보미의 필수 동의를 요구하지 않는다.
+
+- 상태 `status`: 생략/빈 값은 전체, REQUESTED·APPROVED·CONFIRMED·CANCELLED만 허용한다.
+- 기간 `fromAt`/`toAt`: 선택 epoch milliseconds. 돌봄 일정이 `[fromAt,toAt)`와 겹치는 요청을 조회한다(`careEndAt > fromAt`, `careStartAt < toAt`). 양쪽 지정 시 fromAt < toAt, 각각 -62135596800000~253402300799999 범위다. 생성일 필터가 아니다.
+- 페이지: page 기본 0, 0~1000000; size 기본 20, 1~100. 필터 후 전체 total과 페이지 items를 반환한다.
+- 정렬: `sort=createdAt,desc` 기본. createdAt·updatedAt·careStartAt·careEndAt·status와 asc/desc만 허용하며 동률은 matchRequestId 내림차순이다. 잘못된 조회 값은 400 `INVALID_ADMIN_MATCH_SEARCH`다.
+- 응답: `{items,total,page,size}`. 각 item은 matchRequestId·demandSnapshotId·memberId·caregiverId·status·careStartAt·careEndAt·createdAt·demandId·updatedAt·cancelCause만 포함한다. 주소·아이 상세·암호문·연락처·감사 payload·민감접근 권한은 반환하지 않는다.
+- 이름 필터는 회원 이름 조회 원천이 없어 미구현이다. memberId/caregiverId를 이름으로 대체하지 않는다. 화면·메뉴와 정정 API는 이번 슬라이스에 추가하지 않는다. live fetch는 클라이언트가 필터·페이지·정렬 변경 시 동일 GET을 다시 호출하는 계약이며 polling/push를 추가하지 않는다.
