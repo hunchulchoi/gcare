@@ -18,8 +18,11 @@ public class MatchEvent {
         this(request,owner,null,"REQUESTED",request.getCreatedAt());
     }
     public MatchEvent(MatchRequest request,String owner,String from,String to,Date occurredAt) {
+        this(request,owner,"USER",from,to,occurredAt);
+    }
+    public MatchEvent(MatchRequest request,String actor,String role,String from,String to,Date occurredAt) {
         eventId=UUID.randomUUID().toString();this.request=request;fromStatus=from;toStatus=to;
-        actorMemberId=owner;actorRole="USER";this.occurredAt=new Date(occurredAt.getTime());
+        actorMemberId=actor;actorRole=role;this.occurredAt=new Date(occurredAt.getTime());
     }
 
 }

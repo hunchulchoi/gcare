@@ -105,7 +105,7 @@ SFR12의 확정 후 취소·변경 문장은 미완이다. 삭제하거나 기�
 | --- | --- |
 | 제한 단위 | 요청에 포함된 **각 원천 `childId`** × **일정**마다 활성 대상 돌보미 수 ≤ 3. 자녀 집합 전체를 단일 키로 쓰지 않는다(부분 겹침 반례 방지). |
 | 동일 일정 | 사본 `conditionPayload`의 `careStartAt`·`careEndAt`(epoch ms) **정확 동등**. 구간 겹침 판정은 v0에 넣지 않는다. |
-| 활성 상태 | `REQUESTED`, `APPROVED`만 슬롯 집계. `CANCELLED`는 슬롯 재사용. 본인 취소 API(`POST /api/match-requests/{id}/cancel`)가 구현되어 즉시 슬롯을 반환하며, 돌보미 승인·양측 확정 전이는 여전히 후속 범위다. |
+| 활성 상태 | `REQUESTED`, `APPROVED`만 슬롯 집계. `CANCELLED`는 슬롯 재사용. 본인 취소 API(`POST /api/match-requests/{id}/cancel`)가 구현되어 즉시 슬롯을 반환하며, 돌보미 승인·거절은 아래 ICARE-23 가정 v0를 적용하며 양측 확정 전이는 후속 범위다. |
 | 확정 후 | 동일 자녀·일정에 `CONFIRMED`가 있으면 신규 요청 거부. |
 | 중복 | 동일 `(childId, careStartAt, careEndAt, caregiverId)` 활성 요청 금지. |
 | 사본 참조 | `MatchRequest.demandSnapshotId` → `CareDemandSnapshot`(+ `DemandChildSnapshot`). 원천 `CareDemand` 직접 조건 비교 금지. |
@@ -113,6 +113,15 @@ SFR12의 확정 후 취소·변경 문장은 미완이다. 삭제하거나 기�
 | 돌보미 자격 | v0는 `caregiverId`(돌보미 memberId) 문자열 필수 + 서버에서 형식/본인요청 금지. 승인·활동가능 자격 검사는 검색 이슈 연동 후 강화. |
 
 검수 최소: 동일 자녀·일정 3건 후 4번째 거부; 자녀 일부 겹침으로 4번째 거부; 동일 돌보미 중복 거부; 취소 후 재요청 허용; 동시 요청에도 ≤3.
+
+## 구현 가정 v0 — 돌보미 승인·거절 (ICARE-23 A, 2026-10-14)
+
+ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하지 않는다. [매칭 요청 계약](match-requests.md#돌보미-승인거절--icare-23-a)을 따른다.
+
+- 본인 CAREGIVER·필수 동의·CSRF로 REQUESTED만 승인(APPROVED) 또는 거절(CANCELLED, cancelCause=CAREGIVER_DECLINED)한다. 각 전이에 CAREGIVER MatchEvent를 추가하고 자녀 정렬 잠금 후 요청 행 잠금을 유지한다.
+- 승인 시 동일 caregiverId의 CONFIRMED 중 시작·종료 epoch ms가 모두 정확히 같은 요청이 있으면 MATCH_SCHEDULE_CONFLICT로 거부한다. APPROVED끼리의 겹침과 구간 부분 겹침은 이 가정에서 차단하지 않는다.
+- 이미 처리된 요청은 재처리하지 않는다. 타인/없음은 동일 404이며 비CAREGIVER는 403이다. 거절은 슬롯을 반환한다.
+- 연락처 원천·공개 stub이 없어 승인 응답에 연락처를 넣지 않는다. SMS·외부 발송·상호 확정·점유는 구현하지 않는다. 후속 확정 구현 시 돌보미 일정의 동시 확정 잠금·구간 정책을 별도 정해야 한다.
 
 ## 합의 기록과 다음 구현
 

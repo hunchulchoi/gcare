@@ -44,6 +44,17 @@ public class WebBoundaryTest {
             .andExpect(content().string(not(containsString("<section data-match-requests"))));
     }
 
+    @Test public void caregiverDecisionPathsEnforceRoleWithoutPersistence() throws Exception {
+        for(String action:new String[]{"approve","decline"}) {
+            String path="/api/caregiver/match-requests/00000000-0000-4000-8000-000000000001/"+action;
+            mvc.perform(post(path).with(csrf())).andExpect(status().isUnauthorized());
+            for(MemberRole role:new MemberRole[]{MemberRole.USER,MemberRole.ADMIN})
+                mvc.perform(post(path).with(authentication(member("caregiver-a","Test",role))).with(csrf())).andExpect(status().isForbidden());
+            mvc.perform(post(path).with(user("forged").roles("CAREGIVER")).with(csrf())).andExpect(status().isForbidden());
+            mvc.perform(post(path).with(authentication(member("caregiver-a","Test",MemberRole.CAREGIVER))).with(csrf())).andExpect(status().isNotFound());
+        }
+    }
+
     @Before public void setUp() {
         mvc = webAppContextSetup(context).apply(springSecurity()).build();
     }

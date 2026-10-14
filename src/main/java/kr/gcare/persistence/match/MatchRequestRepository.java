@@ -36,7 +36,7 @@ public class MatchRequestRepository {
         entityManager.persist(request);entityManager.persist(new MatchEvent(request,owner));entityManager.flush();return request;
     }
     public List<Object[]> ownedView(String id,String owner) {
-        return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt from MatchRequest r where r.matchRequestId=:id and r.memberId=:owner",Object[].class)
+        return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause from MatchRequest r where r.matchRequestId=:id and r.memberId=:owner",Object[].class)
             .setParameter("id",id).setParameter("owner",owner).getResultList();
     }
     public List<String> requestChildIds(String id,String owner) {
@@ -51,11 +51,27 @@ public class MatchRequestRepository {
     public void appendCancellation(MatchRequest request,String owner) {
         entityManager.persist(new MatchEvent(request,owner,"REQUESTED","CANCELLED",request.getUpdatedAt()));entityManager.flush();
     }
+    public List<Object[]> caregiverView(String id,String caregiver) {
+        return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause,r.memberId from MatchRequest r where r.matchRequestId=:id and r.caregiverId=:caregiver",Object[].class)
+            .setParameter("id",id).setParameter("caregiver",caregiver).getResultList();
+    }
+    public MatchRequest lockForCaregiver(String id,String caregiver) {
+        List<MatchRequest> rows=entityManager.createQuery("select r from MatchRequest r where r.matchRequestId=:id and r.caregiverId=:caregiver",MatchRequest.class)
+            .setParameter("id",id).setParameter("caregiver",caregiver).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
+    public boolean hasConfirmedSchedule(String caregiver,long start,long end) {
+        return entityManager.createQuery("select count(r) from MatchRequest r where r.caregiverId=:caregiver and r.status='CONFIRMED' and r.careStartAt=:start and r.careEndAt=:end",Long.class)
+            .setParameter("caregiver",caregiver).setParameter("start",start).setParameter("end",end).getSingleResult()>0;
+    }
+    public void appendCaregiverDecision(MatchRequest request,String caregiver) {
+        entityManager.persist(new MatchEvent(request,caregiver,"CAREGIVER","REQUESTED",request.getStatus(),request.getUpdatedAt()));entityManager.flush();
+    }
     public long count(String owner) {
         return entityManager.createQuery("select count(r) from MatchRequest r where r.memberId=:owner",Long.class).setParameter("owner",owner).getSingleResult();
     }
     public List<Object[]> list(String owner,int page,int size) {
-        return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt from MatchRequest r where r.memberId=:owner order by r.createdAt desc,r.matchRequestId desc",Object[].class)
+        return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause from MatchRequest r where r.memberId=:owner order by r.createdAt desc,r.matchRequestId desc",Object[].class)
             .setParameter("owner",owner).setFirstResult(page*size).setMaxResults(size).getResultList();
     }
 }

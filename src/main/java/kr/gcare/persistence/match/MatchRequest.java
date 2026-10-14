@@ -22,6 +22,7 @@ public class MatchRequest {
     private Set<DemandChildSnapshot> children=new LinkedHashSet<>();
     @Column(name="caregiver_id",nullable=false,length=255,updatable=false) private String caregiverId;
     @Column(name="status",nullable=false,length=32) private String status;
+    @Column(name="cancel_cause",length=32) private String cancelCause;
     @Column(name="care_start_at",nullable=false,updatable=false) private long careStartAt;
     @Column(name="care_end_at",nullable=false,updatable=false) private long careEndAt;
     @Temporal(TemporalType.TIMESTAMP) @Column(name="created_at",nullable=false,updatable=false) private Date createdAt;
@@ -35,8 +36,13 @@ public class MatchRequest {
     public String getStatus(){return status;}
     public Date getUpdatedAt(){return new Date(updatedAt.getTime());}
     public boolean cancelRequested() {
+        return decideRequested("CANCELLED",null);
+    }
+    public boolean approveRequested(){return decideRequested("APPROVED",null);}
+    public boolean declineRequested(){return decideRequested("CANCELLED","CAREGIVER_DECLINED");}
+    private boolean decideRequested(String next,String cause) {
         if(!"REQUESTED".equals(status))return false;
-        status="CANCELLED";updatedAt=new Date();return true;
+        status=next;cancelCause=cause;updatedAt=new Date();return true;
     }
     public Date getCreatedAt(){return new Date(createdAt.getTime());}
 }

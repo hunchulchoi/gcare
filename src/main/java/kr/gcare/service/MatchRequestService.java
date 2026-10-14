@@ -36,7 +36,7 @@ public class MatchRequestService {
         int maxCount=0;for(Set<String> caregivers:active.values())maxCount=Math.max(maxCount,caregivers.size());
         if(maxCount>=3)throw new MatchRequestFailure(409,"MATCH_LIMIT_REACHED");
         MatchRequest request=repository.insert(owner,(String)source.get(0)[2],input.demandSnapshotId,input.caregiverId,schedule[0],schedule[1],copies);
-        Map<String,Object> result=view(new Object[]{request.getMatchRequestId(),input.demandSnapshotId,input.caregiverId,"REQUESTED",schedule[0],schedule[1],request.getCreatedAt(),source.get(0)[2],request.getCreatedAt()});
+        Map<String,Object> result=view(new Object[]{request.getMatchRequestId(),input.demandSnapshotId,input.caregiverId,"REQUESTED",schedule[0],schedule[1],request.getCreatedAt(),source.get(0)[2],request.getCreatedAt(),null});
         result.put("activeCount",maxCount+1);result.put("remainingSlots",2-maxCount);return result;
     }
     @Transactional public Map<String,Object> cancel(Authentication auth,String id) {
@@ -55,6 +55,28 @@ public class MatchRequestService {
         if(!request.cancelRequested())throw new MatchRequestFailure(409,"MATCH_NOT_CANCELLABLE");
         repository.appendCancellation(request,owner);
         return withSlots(owner,repository.ownedView(id,owner)).get(0);
+    }
+    @Transactional public Map<String,Object> approve(Authentication auth,String id){return caregiverDecision(auth,id,true);}
+    @Transactional public Map<String,Object> decline(Authentication auth,String id){return caregiverDecision(auth,id,false);}
+    private Map<String,Object> caregiverDecision(Authentication auth,String id,boolean approve) {
+        String actor=member(auth,"CAREGIVER");
+        if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
+            throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
+        List<Object[]> source=repository.caregiverView(id,actor);
+        if(source.isEmpty())throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
+        consents.requireRequiredConsents(auth);Object[] row=source.get(0);String owner=(String)row[10];
+        List<String> childIds=repository.requestChildIds(id,owner);
+        if(childIds.isEmpty()||childIds.size()>100)throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
+        for(String childId:childIds)if(children.findOwned(childId,owner,true,true)==null)
+            throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
+        MatchRequest request=repository.lockForCaregiver(id,actor);
+        if(request==null)throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
+        if(!"REQUESTED".equals(request.getStatus()))throw new MatchRequestFailure(409,approve?"MATCH_NOT_APPROVABLE":"MATCH_NOT_DECLINABLE");
+        if(approve&&repository.hasConfirmedSchedule(actor,((Number)row[4]).longValue(),((Number)row[5]).longValue()))
+            throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
+        if(approve)request.approveRequested();else request.declineRequested();
+        repository.appendCaregiverDecision(request,actor);
+        return withSlots(owner,repository.caregiverView(id,actor)).get(0);
     }
     public Map<String,Object> list(Authentication auth,int page,int size) {
         String owner=owner(auth);consents.requireRequiredConsents(auth);
@@ -81,10 +103,11 @@ public class MatchRequestService {
         return items;
     }
     private Map<String,Object> view(Object[] row){Map<String,Object> view=new LinkedHashMap<>();
-        String[] fields={"matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt"};
+        String[] fields={"matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause"};
         for(int i=0;i<fields.length;i++)view.put(fields[i],row[i]);view.put("max",3);return view;}
-    private String owner(Authentication auth) {
-        if(!access.hasRole(auth,"USER"))throw new MatchRequestFailure(403,"ACCESS_DENIED");
+    private String owner(Authentication auth){return member(auth,"USER");}
+    private String member(Authentication auth,String role) {
+        if(!access.hasRole(auth,role))throw new MatchRequestFailure(403,"ACCESS_DENIED");
         String owner=((MemberPrincipal)auth.getPrincipal()).getMemberId();
         if(owner.length()>255)throw new MatchRequestFailure(400,"INVALID_MEMBER_ID");return owner;
     }

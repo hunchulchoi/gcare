@@ -44,6 +44,8 @@ public class MatchRequestApiTest {
         jdbc.update("insert into gcare_consent_document (item_code,document_version,title,body,required,audience,published,effective_at) values(?,?,?,?,?,?,?,?)",
             "terms",1,"Test","Synthetic",true,"USER",true,new Timestamp(0));
         consents.changeOwn(user,"terms",1,ConsentState.AGREED,-1L);
+        jdbc.update("insert into gcare_consent_document (item_code,document_version,title,body,required,audience,published,effective_at) values(?,?,?,?,?,?,?,?)",
+            "caregiver-terms",1,"Test","Synthetic",true,"CAREGIVER",true,new Timestamp(0));
         Map<String,Object> policy=new HashMap<>();policy.put("gcare.demand.required-fields","NONE");
         policy.put("gcare.child.required-fields","NONE");
         ((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().addFirst(new MapPropertySource("match-test-policy",policy));
@@ -266,6 +268,84 @@ public class MatchRequestApiTest {
             assertTrue(ready.await(10,TimeUnit.SECONDS));start.countDown();List<Integer> statuses=new ArrayList<>();
             for(Future<Integer> call:calls)statuses.add(call.get(20,TimeUnit.SECONDS));Collections.sort(statuses);assertEquals(Arrays.asList(200,409),statuses);
             assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id=? and to_status='CANCELLED'",Integer.class,id).intValue());
+        }finally{start.countDown();executor.shutdownNow();}
+    }
+    private Authentication caregiver(String id) {
+        Authentication actor=member(id,"Synthetic",MemberRole.CAREGIVER);
+        consents.changeOwn(actor,"caregiver-terms",1,ConsentState.AGREED,-1L);return actor;
+    }
+    private MvcResult decide(Authentication actor,String id,String action,int expected)throws Exception {
+        return mvc.perform(post("/api/caregiver/match-requests/"+id+"/"+action).with(authentication(actor)).with(csrf()))
+            .andExpect(status().is(expected)).andReturn();
+    }
+    @Test public void caregiverApprovesOwnRequestAndAppendsSafeActorEvent() throws Exception {
+        String id=create(snapshot(child()),"caregiver-a");Authentication actor=caregiver("caregiver-a");
+        MvcResult response=decide(actor,id,"approve",200);JsonNode view=json.readTree(response.getResponse().getContentAsString());
+        assertEquals("APPROVED",view.get("status").asText());slots(view,1,2);assertTrue(view.get("cancelCause").isNull());
+        assertEquals("no-store",response.getResponse().getHeader("Cache-Control"));
+        for(String secret:Arrays.asList("phone","contact","address","Payload","memberId"))assertFalse(response.getResponse().getContentAsString().contains(secret));
+        Map<String,Object> event=jdbc.queryForMap("select from_status,actor_member_id,actor_role from gcare_match_event where match_request_id=? and to_status='APPROVED'",id);
+        assertEquals("REQUESTED",event.get("FROM_STATUS"));assertEquals("caregiver-a",event.get("ACTOR_MEMBER_ID"));assertEquals("CAREGIVER",event.get("ACTOR_ROLE"));
+        assertEquals("APPROVED",listed(id,100).get("status").asText());
+    }
+    @Test public void caregiverDeclinesWithCauseFreesSlotAndAllowsRerequest() throws Exception {
+        String snapshot=snapshot(child());String id=create(snapshot,"caregiver-a");create(snapshot,"caregiver-b");create(snapshot,"caregiver-c");
+        MvcResult response=decide(caregiver("caregiver-a"),id,"decline",200);JsonNode view=json.readTree(response.getResponse().getContentAsString());
+        assertEquals("CANCELLED",view.get("status").asText());assertEquals("CAREGIVER_DECLINED",view.get("cancelCause").asText());slots(view,2,1);
+        assertEquals("CAREGIVER_DECLINED",jdbc.queryForObject("select cancel_cause from gcare_match_request where match_request_id=?",String.class,id));
+        assertEquals("CAREGIVER",jdbc.queryForObject("select actor_role from gcare_match_event where match_request_id=? and to_status='CANCELLED'",String.class,id));
+        create(snapshot,"caregiver-a");slots(listed(id,100),3,0);
+    }
+    @Test public void caregiverDecisionRejectsForeignMissingRoleCsrfConsentAndProcessedStates() throws Exception {
+        String id=create(snapshot(child()),"caregiver-a");Authentication actor=caregiver("caregiver-a"),other=caregiver("caregiver-other");
+        for(String action:Arrays.asList("approve","decline")) {
+            String path="/api/caregiver/match-requests/"+id+"/"+action;
+            mvc.perform(post(path).with(csrf())).andExpect(status().isUnauthorized());
+            mvc.perform(post(path).with(authentication(actor))).andExpect(status().isForbidden());
+            for(MemberRole role:Arrays.asList(MemberRole.USER,MemberRole.ADMIN))
+                code(decide(member("caregiver-a","Synthetic",role),id,action,403),"ACCESS_DENIED");
+            code(decide(other,id,action,404),"MATCH_REQUEST_NOT_FOUND");code(decide(actor,UUID.randomUUID().toString(),action,404),"MATCH_REQUEST_NOT_FOUND");
+            decide(actor,"bad-id",action,400);
+            mvc.perform(post(path).with(authentication(actor)).with(csrf()).accept("application/xml")).andExpect(status().isNotAcceptable());
+            for(String state:Arrays.asList("APPROVED","CONFIRMED","CANCELLED")) {
+                jdbc.update("update gcare_match_request set status=? where match_request_id=?",state,id);
+                code(decide(actor,id,action,409),action.equals("approve")?"MATCH_NOT_APPROVABLE":"MATCH_NOT_DECLINABLE");
+            }
+            jdbc.update("update gcare_match_request set status='REQUESTED' where match_request_id=?",id);
+        }
+        consents.changeOwn(actor,"caregiver-terms",1,ConsentState.WITHDRAWN,0L);
+        decide(actor,id,"approve",403);decide(actor,id,"decline",403);
+        assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id=?",Integer.class,id).intValue());
+    }
+    @Test public void approvalBlocksExactConfirmedScheduleButAllowsApprovedAndPartialOverlap() throws Exception {
+        Authentication actor=caregiver("caregiver-a");String first=create(snapshot(child()),"caregiver-a"),second=create(snapshot(child()),"caregiver-a");
+        decide(actor,first,"approve",200);decide(actor,second,"approve",200);
+        jdbc.update("update gcare_match_request set status='CONFIRMED' where match_request_id=?",first);
+        String exact=create(snapshot(child()),"caregiver-a");code(decide(actor,exact,"approve",409),"MATCH_SCHEDULE_CONFLICT");
+        assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,exact));
+        String overlap=create(snapshotAt(1001,2001,child()),"caregiver-a");decide(actor,overlap,"approve",200);
+        decide(actor,exact,"decline",200);
+    }
+    @Test public void failedCaregiverEventInsertRollsBackStatusCauseAndTimestamp() throws Exception {
+        Authentication actor=caregiver("caregiver-a");
+        for(String action:Arrays.asList("approve","decline")) {
+            String id=create(snapshot(child()),"caregiver-a");Timestamp before=jdbc.queryForObject("select updated_at from gcare_match_request where match_request_id=?",Timestamp.class,id);
+            jdbc.execute("alter table gcare_match_event add constraint test_caregiver_event_failure check (actor_role <> 'CAREGIVER')");
+            try {decide(actor,id,action,409);assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));
+                assertNull(jdbc.queryForObject("select cancel_cause from gcare_match_request where match_request_id=?",String.class,id));
+                assertEquals(before,jdbc.queryForObject("select updated_at from gcare_match_request where match_request_id=?",Timestamp.class,id));
+            }finally{jdbc.execute("alter table gcare_match_event drop constraint test_caregiver_event_failure");}
+        }
+    }
+    @Test public void concurrentApproveAndDeclineHaveOneTransitionAndOneConflict() throws Exception {
+        String id=create(snapshot(child()),"caregiver-a");Authentication actor=caregiver("caregiver-a");ExecutorService executor=Executors.newFixedThreadPool(2);
+        CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
+        try {List<Future<Integer>> calls=new ArrayList<>();
+            for(String action:Arrays.asList("approve","decline"))calls.add(executor.submit(()->{ready.countDown();if(!start.await(10,TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                return mvc.perform(post("/api/caregiver/match-requests/"+id+"/"+action).with(authentication(actor)).with(csrf())).andReturn().getResponse().getStatus();}));
+            assertTrue(ready.await(10,TimeUnit.SECONDS));start.countDown();List<Integer> statuses=new ArrayList<>();
+            for(Future<Integer> call:calls)statuses.add(call.get(20,TimeUnit.SECONDS));Collections.sort(statuses);assertEquals(Arrays.asList(200,409),statuses);
+            assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id=? and actor_role='CAREGIVER'",Integer.class,id).intValue());
         }finally{start.countDown();executor.shutdownNow();}
     }
     @Test public void concurrentRequestsForLastSlotAcrossSnapshotsStayWithinThree() throws Exception {

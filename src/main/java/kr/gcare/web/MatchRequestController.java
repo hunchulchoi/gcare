@@ -14,17 +14,21 @@ import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-@RestController @Profile("persistence") @RequestMapping(value="/api/match-requests",produces="application/json")
+@RestController @Profile("persistence") @RequestMapping(produces="application/json")
 public class MatchRequestController {
     private final MatchRequestService service;
     public MatchRequestController(MatchRequestService service){this.service=service;}
     @ModelAttribute public void cache(HttpServletResponse response){response.setHeader("Cache-Control","no-store");}
-    @PostMapping(consumes="application/json") public ResponseEntity<Map<String,Object>> create(Authentication auth,@RequestBody MatchRequestInput input) {
+    @PostMapping(value="/api/match-requests",consumes="application/json") public ResponseEntity<Map<String,Object>> create(Authentication auth,@RequestBody MatchRequestInput input) {
         return new ResponseEntity<>(service.create(auth,input),HttpStatus.CREATED);
     }
-    @PostMapping("/{matchRequestId}/cancel") public Map<String,Object> cancel(Authentication auth,
+    @PostMapping("/api/match-requests/{matchRequestId}/cancel") public Map<String,Object> cancel(Authentication auth,
             @PathVariable("matchRequestId") String id){return service.cancel(auth,id);}
-    @GetMapping public Map<String,Object> list(Authentication auth,@RequestParam(value="page",defaultValue="0")int page,
+    @PostMapping("/api/caregiver/match-requests/{matchRequestId}/approve") public Map<String,Object> approve(Authentication auth,
+            @PathVariable("matchRequestId") String id){return service.approve(auth,id);}
+    @PostMapping("/api/caregiver/match-requests/{matchRequestId}/decline") public Map<String,Object> decline(Authentication auth,
+            @PathVariable("matchRequestId") String id){return service.decline(auth,id);}
+    @GetMapping("/api/match-requests") public Map<String,Object> list(Authentication auth,@RequestParam(value="page",defaultValue="0")int page,
             @RequestParam(value="size",defaultValue="20")int size){return service.list(auth,page,size);}
     @ExceptionHandler(MatchRequestFailure.class) public ResponseEntity<Map<String,String>> failure(MatchRequestFailure failure){return error(failure.getStatus(),failure.getCode());}
     @ExceptionHandler(ConsentFailure.class) public ResponseEntity<Map<String,String>> consent(ConsentFailure failure){return error(failure.getStatus(),failure.getCode());}

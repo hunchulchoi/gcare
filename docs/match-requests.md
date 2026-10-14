@@ -5,7 +5,7 @@
 ## 접근·입력·응답
 
 - persistence 프로필의 `POST /api/match-requests`: JSON `{ "demandSnapshotId": "UUID", "caregiverId": "memberId" }`. 본인 USER 및 필수 동의를 검사하고 CSRF를 적용한다. 사본 ID는 소문자 UUID, 돌보미 ID는 1~255자의 `[A-Za-z0-9][A-Za-z0-9._@:-]*`이며 본인 ID는 거부한다. 승인·활동 가능 돌보미 검증은 ICARE-19 연계 전 stub이다.
-- 성공은 201. `matchRequestId`, `demandId`, `demandSnapshotId`, `caregiverId`, `status=REQUESTED`, `careStartAt`, `careEndAt`(epoch ms), `createdAt`, `updatedAt`, `max=3`, `activeCount`, `remainingSlots`를 반환한다. `activeCount`는 요청 자녀들 중 가장 큰 활성 대상 돌보미 수이며, `remainingSlots=3-activeCount`는 모든 자녀에 함께 요청할 수 있는 최소 잔여 슬롯이다. 응답 시점 이후 다른 요청으로 달라질 수 있다.
+- 성공은 201. `matchRequestId`, `demandId`, `demandSnapshotId`, `caregiverId`, `status=REQUESTED`, `careStartAt`, `careEndAt`(epoch ms), `createdAt`, `updatedAt`, `cancelCause`(기본 null), `max=3`, `activeCount`, `remainingSlots`를 반환한다. `activeCount`는 요청 자녀들 중 가장 큰 활성 대상 돌보미 수이며, `remainingSlots=3-activeCount`는 모든 자녀에 함께 요청할 수 있는 최소 잔여 슬롯이다. 응답 시점 이후 다른 요청으로 달라질 수 있다.
 - `GET /api/match-requests?page=0&size=20`: 본인 USER·필수 동의, 본인 요청만 조회. `items`, `total`, `page`, `size`를 반환한다. 각 항목은 POST와 같은 필드에 해당 요청의 불변 자녀·일정 기준 현재 `activeCount`·`remainingSlots`·`max=3`를 포함한다(페이지 밖 요청도 집계하며 CONFIRMED가 있으면 remainingSlots=0). 생성 시각 내림차순, 동률은 요청 ID 내림차순이다. page 0~1,000,000, size 1~100. 검색·선택 정렬은 이번 슬라이스에 없다.
 - 응답은 `Cache-Control: no-store`. 주소·자녀 민감정보·암호화 envelope·사본 원문·소유자 memberId·연락처는 반환하지 않는다. 익명 401, 비USER 403 `ACCESS_DENIED`, 필수 동의 미충족 403, 타인/없는 사본 404 `DEMAND_SNAPSHOT_NOT_FOUND`, 잘못된 입력 400이다.
 - 본인 신청 내역 화면: 이용자 메뉴의 신청 내역 링크를 통해 `/user/match-requests` HTML 화면에서 목록 조회 및 취소 폼이 연결된다([화면 검증](browser-verification.md#역할별-사이트맵-체크포인트--icare-5)).
@@ -15,8 +15,17 @@
 - 조건과 자녀 집합은 저장된 `CareDemandSnapshot`·`DemandChildSnapshot`만 사용한다. 현재 수요의 조건/자녀 연결 변경은 기존 요청의 제한 단위를 바꾸지 않는다. `demandId`는 사본의 원천 수요 FK이며 조건 비교에 사용하지 않는다.
 - 원천 자녀 행을 childId 순서로 `PESSIMISTIC_WRITE` 잠근 뒤 **각 childId × 사본 시작/종료 시각 정확 동등**을 검사한다. 자녀 집합이 일부만 겹쳐도 제한을 공유한다. 구간 겹침은 v0에서 판정하지 않는다.
 - `REQUESTED`·`APPROVED`의 서로 다른 caregiverId를 집계한다. 같은 돌보미 활성 요청은 409 `DUPLICATE_MATCH_REQUEST`, 3명 초과는 409 `MATCH_LIMIT_REACHED`, 같은 자녀·일정의 `CONFIRMED` 존재는 409 `MATCH_ALREADY_CONFIRMED`다. 모든 자녀 검사 후 요청·자녀 사본 연결·append-only 생성 MatchEvent를 한 트랜잭션에 저장한다. 초기 이벤트의 fromStatus는 null, toStatus는 REQUESTED다. 실패 시 전부 롤백된다.
-- 반복 POST는 활성 중복 거절로 추가 행을 만들지 않는다. 별도 Idempotency-Key 계약은 없다. `CANCELLED`는 집계에서 제외되어 재요청할 수 있다. 슬라이스 B의 `POST /api/match-requests/{matchRequestId}/cancel`(본문 없음)은 본인 USER·필수 동의·CSRF를 검사하고 자녀 정렬 잠금 후 요청 행을 잠가 REQUESTED만 CANCELLED로 변경하며 USER MatchEvent를 원자적으로 추가한다(성공 200·기존 view와 현재 슬롯 재계산, 타인/없음 404 MATCH_REQUEST_NOT_FOUND, 그 외 상태 409 MATCH_NOT_CANCELLABLE). 승인·확정 API는 없으며 테스트의 승인·확정 상태 SQL은 합성 fixture다.
+- 반복 POST는 활성 중복 거절로 추가 행을 만들지 않는다. 별도 Idempotency-Key 계약은 없다. `CANCELLED`는 집계에서 제외되어 재요청할 수 있다. 슬라이스 B의 `POST /api/match-requests/{matchRequestId}/cancel`(본문 없음)은 본인 USER·필수 동의·CSRF를 검사하고 자녀 정렬 잠금 후 요청 행을 잠가 REQUESTED만 CANCELLED로 변경하며 USER MatchEvent를 원자적으로 추가한다(성공 200·기존 view와 현재 슬롯 재계산, 타인/없음 404 MATCH_REQUEST_NOT_FOUND, 그 외 상태 409 MATCH_NOT_CANCELLABLE). 돌보미 승인·거절은 아래 ICARE-23 A 계약을 따르며 확정 API는 없다. 테스트의 CONFIRMED SQL은 합성 fixture다.
 - v0는 본인 보관 수요/아이의 사본도 사용하며, 잠금 원천 행은 보관 행을 포함한다. 원천 행이 물리 삭제되거나 사본 조건/자녀 참조가 잘못되면 503으로 실패한다. 사본·요청·이벤트에 삭제 cascade를 두지 않는다. 후속 상태 전이도 동일 자녀 잠금 규약을 지켜야 한다.
+
+## 돌보미 승인·거절 — ICARE-23 A
+
+[개발 가정 v0](matching-policy-draft.md#구현-가정-v0--돌보미-승인거절-icare-23-a-2026-10-14)를 적용한다. `POST /api/caregiver/match-requests/{id}/approve`와 `/decline`(본문 없음)은 기존 `/api/caregiver/**` CAREGIVER URL ACL을 재사용한다. 본인 caregiverId·필수 동의·CSRF를 검사한다. USER용 `/api/match-requests/**` ACL은 유지된다.
+
+- REQUESTED만 처리한다. approve는 APPROVED, decline은 CANCELLED 및 `cancelCause=CAREGIVER_DECLINED`. 상태·시각과 `REQUESTED`에서의 CAREGIVER MatchEvent를 같은 트랜잭션으로 저장한다. 실패 시 원자적으로 롤백한다. 승인·거절 동시 호출은 한 전이만 성공한다.
+- 타인/없는 요청은 404 `MATCH_REQUEST_NOT_FOUND`, 비CAREGIVER 403 `ACCESS_DENIED`, 필수 동의 미충족 403, 잘못된 UUID 400. 이미 처리된 상태는 409 `MATCH_NOT_APPROVABLE` 또는 `MATCH_NOT_DECLINABLE`이다.
+- 승인 시 같은 caregiverId의 CONFIRMED가 시작·종료 시각 정확 동등이면 409 `MATCH_SCHEDULE_CONFLICT`. APPROVED와의 겹침·부분 구간 겹침은 v0에서 차단하지 않는다. 미래 확정의 동시성·점유 보장을 의미하지 않는다.
+- 성공 200은 기존 비민감 view 필드와 `cancelCause`, 현재 `activeCount`·`remainingSlots`·`max=3`를 반환하며 no-store다. 거절 후 동일 돌보미 재요청을 허용한다. 사용자 소유자 ID·연락처·주소·자녀 사본 원문·민감정보는 반환하지 않는다. 연락처 원천이 없어 공개 필드를 생략하며 발송 이벤트/SMS/실발송은 추가하지 않는다.
 
 ## 검증·잔여 범위
 
