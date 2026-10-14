@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('신청 내역')"></head><body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <h1>신청 내역</h1>
+  <p>본인의 돌봄 신청과 현재 잔여 슬롯을 확인합니다. 요청 중인 신청만 취소할 수 있습니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
+  <section th:if="${unavailableMessage == null}" data-match-requests class="admin-consents"
+    th:attr="data-api-url=@{/api/match-requests},data-module-url=@{/assets/page-modules.js},data-login-url=@{/login}">
+    <h2>나의 신청 목록</h2>
+    <form data-match-filters class="table-filters">
+      <div class="table-filter"><label for="match-size">페이지당 표시</label><select id="match-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <button type="submit" data-match-retry class="krds-btn medium secondary">다시 조회</button>
+    </form>
+    <p>신청 시각 내림차순으로 표시합니다. 검색·필터·사용자 선택 정렬은 아직 제공하지 않습니다. 잔여 슬롯은 같은 자녀·일정 기준이며 다른 신청으로 달라질 수 있습니다.</p>
+    <p data-match-status role="status" aria-live="polite">신청 내역을 불러오는 중입니다.</p>
+    <p data-match-feedback role="status" aria-live="polite" tabindex="-1"></p>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="신청 내역 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table data-match-table class="data-table" aria-busy="true"><caption>본인 돌봄 신청 내역</caption>
+        <thead><tr><th scope="col" aria-sort="descending">신청 시각</th><th scope="col">돌보미 식별자</th><th scope="col">돌봄 시작</th><th scope="col">돌봄 종료</th><th scope="col">상태</th><th scope="col">활성 대상 / 최대</th><th scope="col">잔여 슬롯</th><th scope="col">관리</th></tr></thead><tbody></tbody>
+      </table>
+    </div>
+    <nav class="table-pagination" aria-label="신청 내역 페이지"><button type="button" data-match-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-match-page>아직 조회하지 않았습니다.</span><button type="button" data-match-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
+    <noscript><p class="consent-notice">신청 내역 조회·취소에는 JavaScript가 필요합니다.</p></noscript>
+  </section>
+  <a th:href="@{/user/match-requests}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script>
+<script type="module" th:inline="none">
+const initialRoot=document.querySelector('[data-match-requests]');
+if(initialRoot){
+  const {registerPageModules}=await import(initialRoot.dataset.moduleUrl);
+  function register(doc){
+    const root=doc.querySelector('[data-match-requests]'),core=window.TableCore;
+    const filters=root.querySelector('[data-match-filters]'),retry=root.querySelector('[data-match-retry]');
+    const notice=root.querySelector('[data-match-status]'),feedback=root.querySelector('[data-match-feedback]');
+    const element=root.querySelector('[data-match-table]'),body=element.querySelector('tbody');
+    const prev=root.querySelector('[data-match-prev]'),next=root.querySelector('[data-match-next]'),pageLabel=root.querySelector('[data-match-page]');
+    if(!core?.createTable||!window.Swal?.fire){notice.textContent='화면 기능을 불러오지 못했습니다. 화면을 다시 불러와 주세요.';element.setAttribute('aria-busy','false');retry.disabled=true;filters.size.disabled=true;return ()=>{};}
+    const dialog=window.Swal.mixin({buttonsStyling:false,confirmButtonText:'확인',cancelButtonText:'돌아가기',hideClass:{popup:''},customClass:{confirmButton:'krds-btn medium primary',cancelButton:'krds-btn medium secondary'}});
+    const table=core.createTable({columns:['createdAt','caregiverId','careStartAt','careEndAt','status','activeCount','remainingSlots'].map(accessorKey=>({accessorKey})),data:[],state:{},getCoreRowModel:core.getCoreRowModel(),manualPagination:true,manualFiltering:true,manualSorting:true,getRowId:row=>row.matchRequestId});
+    const states={REQUESTED:'요청 중',APPROVED:'승인',CONFIRMED:'확정',CANCELLED:'취소'};
+    let active=true,locked=false,busy=false,loading=false,ready=false,page=0,total=0,sequence=0,listRequest,writeRequest,popup;
+    const listeners=[];
+    const on=(node,event,handler)=>{node.addEventListener(event,handler);listeners.push(()=>node.removeEventListener(event,handler));};
+    function controls(){retry.disabled=locked||busy;filters.size.disabled=locked||busy;prev.disabled=locked||busy||loading||!ready||page===0;next.disabled=locked||busy||loading||!ready||page>=1000000||(page+1)*Number(filters.size.value)>=total;for(const button of body.querySelectorAll('button'))button.disabled=locked||busy||loading||!ready;}
+    function say(message){feedback.textContent=message;feedback.focus();}
+    function close(){if(popup&&dialog.getPopup()===popup)dialog.close();popup=null;}
+    function lock(status){locked=true;ready=false;listRequest?.abort();close();body.replaceChildren();table.setOptions(options=>({...options,data:[]}));pageLabel.textContent='조회 권한을 확인해 주세요.';controls();notice.textContent=status===401?'세션이 만료되었습니다. 다시 로그인해 주세요.':'이용자 권한과 필수 동의를 확인해 주세요.';say(notice.textContent);if(status===401)window.location.assign(root.dataset.loginUrl);}
+    async function response(result){if(result.status===401||result.status===403){lock(result.status);throw new Error('권한과 동의를 확인해 주세요.');}if(!result.ok)throw new Error(result.status===400?'조회 조건을 확인해 주세요.':result.status===404?'신청을 찾을 수 없습니다. 목록을 다시 확인해 주세요.':result.status===409?'현재 취소할 수 없는 신청입니다. 목록을 다시 확인해 주세요.':'처리하지 못했습니다. 잠시 후 다시 조회해 주세요.');return result.json();}
+    const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+    function valid(row){return row&&uuid(row.matchRequestId)&&uuid(row.demandId)&&uuid(row.demandSnapshotId)&&typeof row.caregiverId==='string'&&255>=row.caregiverId.length&&Object.prototype.hasOwnProperty.call(states,row.status)&&(typeof row.createdAt==='number'||typeof row.createdAt==='string')&&!Number.isNaN(new Date(row.createdAt).getTime())&&Number.isSafeInteger(row.careStartAt)&&Number.isSafeInteger(row.careEndAt)&&row.careEndAt>row.careStartAt&&row.max===3&&Number.isInteger(row.activeCount)&&row.activeCount>=0&&3>=row.activeCount&&Number.isInteger(row.remainingSlots)&&row.remainingSlots>=0&&3>=row.remainingSlots;}
+    function date(value){const d=new Date(value);return Number.isNaN(d.getTime())?'시각 확인 필요':d.toLocaleString('ko-KR');}
+    function render(){body.replaceChildren();if(locked)return;for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');
+      for(const text of [date(value.createdAt),value.caregiverId,date(value.careStartAt),date(value.careEndAt),states[value.status],value.activeCount+' / '+value.max,value.remainingSlots]){const td=doc.createElement('td');td.textContent=String(text);tr.append(td);}
+      const td=doc.createElement('td');if(value.status==='REQUESTED'){const button=doc.createElement('button');button.type='button';button.className='krds-btn small tertiary';button.dataset.id=value.matchRequestId;button.textContent='신청 취소';button.setAttribute('aria-label',value.caregiverId+' 신청 취소');td.append(button);}else td.textContent='—';tr.append(td);body.append(tr);
+    }controls();}
+    async function load(){const current=++sequence;listRequest?.abort();listRequest=new AbortController();loading=true;notice.textContent='신청 내역을 불러오는 중입니다.';element.setAttribute('aria-busy','true');controls();
+      const size=Number(filters.size.value),requestedPage=page;
+      try{const result=await fetch(root.dataset.apiUrl+'?'+new URLSearchParams({page:String(requestedPage),size:String(size)}),{credentials:'same-origin',headers:{Accept:'application/json'},signal:listRequest.signal});if(!active||current!==sequence||locked)return false;const data=await response(result);if(!active||current!==sequence||locked)return false;
+        if(!data||!Array.isArray(data.items)||data.items.length>size||data.items.some(row=>!valid(row))||!Number.isSafeInteger(data.total)||0>data.total||data.page!==requestedPage||data.size!==size)throw new Error('목록 응답을 확인할 수 없습니다. 다시 조회해 주세요.');
+        if(page>0&&data.items.length===0){page=data.total>0?Math.min(1000000,Math.ceil(data.total/size)-1):0;return load();}
+        total=data.total;table.setOptions(options=>({...options,data:data.items}));ready=true;render();notice.textContent=total===0?'신청 내역이 없습니다.':'총 '+total+'건';pageLabel.textContent=(page+1)+' / '+Math.max(1,Math.ceil(total/size))+' 페이지';return true;
+      }catch(error){if(active&&current===sequence&&!locked&&error.name!=='AbortError'){ready=false;table.setOptions(options=>({...options,data:[]}));body.replaceChildren();notice.textContent=error.message;pageLabel.textContent='조회하지 못했습니다.';}return false;}
+      finally{if(active&&current===sequence){loading=false;element.setAttribute('aria-busy','false');controls();}}
+    }
+    async function cancelRequest(id,origin){
+      const row=table.getRowModel().rows.find(row=>row.original.matchRequestId===id)?.original;
+      if(!active||busy||loading||locked||!ready||row?.status!=='REQUESTED')return;
+      busy=true;controls();let sent=false,confirmed=false;writeRequest=new AbortController();
+      try{const token=doc.querySelector('meta[name="csrf-token"]')?.content,name=doc.querySelector('meta[name="csrf-header"]')?.content;
+        if(!token||!name)throw new Error('보안 정보를 확인할 수 없습니다. 화면을 다시 불러와 주세요.');
+        const decision=await dialog.fire({title:'이 신청을 취소할까요?',text:row.caregiverId+' · '+date(row.careStartAt)+' ~ '+date(row.careEndAt),showCancelButton:true,didOpen:node=>{popup=node;}});
+        if(!active||locked||decision.isConfirmed!==true)return;confirmed=true;sent=true;
+        const result=await fetch(root.dataset.apiUrl+'/'+encodeURIComponent(id)+'/cancel',{method:'POST',credentials:'same-origin',headers:{Accept:'application/json',[name]:token},signal:writeRequest.signal});if(!active)return;
+        const value=await response(result);if(!active||locked)return;if(!valid(value)||value.matchRequestId!==id||value.status!=='CANCELLED')throw new Error('취소 응답을 확인할 수 없습니다.');
+        const loaded=await load();if(active&&!locked)say('신청을 취소했습니다.'+(loaded?'':' 목록 조회는 실패했습니다. 다시 조회해 주세요.'));
+      }catch(error){if(active&&!locked&&error.name!=='AbortError'){if(sent){await load();if(active&&!locked)say('취소 결과와 현재 목록을 확인해 주세요. '+error.message);}else say(error.message);}}
+      finally{if(active){busy=false;controls();if(!confirmed&&origin?.isConnected)origin.focus();}}
+    }
+    on(filters,'submit',event=>{event.preventDefault();if(!busy&&!locked)load();});on(filters.size,'change',()=>{if(!busy&&!locked){page=0;load();}});
+    on(prev,'click',()=>{if(!prev.disabled){page--;load();}});on(next,'click',()=>{if(!next.disabled){page++;load();}});
+    on(body,'click',event=>{const button=event.target.closest('button[data-id]');if(button&&body.contains(button)&&!button.disabled)cancelRequest(button.dataset.id,button);});
+    load();return ()=>{active=false;sequence++;listRequest?.abort();writeRequest?.abort();close();listeners.forEach(remove=>remove());table.setOptions(options=>({...options,data:[]}));body.replaceChildren();retry.disabled=true;filters.size.disabled=true;prev.disabled=true;next.disabled=true;feedback.textContent='';notice.textContent='';element.setAttribute('aria-busy','false');};
+  }
+  function start(){window.gcareMatchRequestsRelease?.();window.gcareMatchRequestsRelease=registerPageModules(document,window,window.Swal,[['[data-match-requests]',register]]);}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+}
+</script>
+<footer th:replace="fragments :: footer"></footer>
+</body></html>

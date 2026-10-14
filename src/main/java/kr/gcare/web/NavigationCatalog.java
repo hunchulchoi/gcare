@@ -41,6 +41,7 @@ public class NavigationCatalog {
             links.put("동의 관리","/account/consents");
             links.put("아이정보 관리","/user/children");
             links.put("돌봄 수요 관리","/user/care-demands");
+            links.put("신청 내역","/user/match-requests");
         }
         return Collections.unmodifiableMap(links);
     }

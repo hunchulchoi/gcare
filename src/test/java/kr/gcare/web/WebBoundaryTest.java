@@ -38,6 +38,12 @@ public class WebBoundaryTest {
             .andExpect(status().isServiceUnavailable()).andExpect(content().string(not(containsString("data-profile-manager"))));
     }
 
+    @Test public void matchRequestsWithoutPersistenceReturnsUnavailableWithoutWorkingTable() throws Exception {
+        mvc.perform(get("/user/match-requests").with(authentication(member("match-page-user","Test",MemberRole.USER))))
+            .andExpect(status().isServiceUnavailable()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(content().string(not(containsString("<section data-match-requests"))));
+    }
+
     @Before public void setUp() {
         mvc = webAppContextSetup(context).apply(springSecurity()).build();
     }
