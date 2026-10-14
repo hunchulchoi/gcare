@@ -1,0 +1,10 @@
+<!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('템플릿 변경 사본')"></head><body><header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin/notification-templates}" class="krds-btn small tertiary">작성본 목록으로 돌아가기</a><h1>템플릿 변경 사본</h1><p>각 변경 당시 내용을 확인합니다. 과거 사본은 수정·삭제하지 않으며 업체 승인·실제 발송 기록이 아닙니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
+  <section th:if="${unavailableMessage == null}" data-profile-history data-notification-templates data-notification-template-history class="admin-consents"
+      th:attr="data-api-url=@{/api/admin/notification-templates/{code}/versions/{version}/history(code=${templateCode},version=${templateVersion})},data-login-url=@{/login}">
+    <h2 th:text="${templateCode + ' · 버전 ' + templateVersion}"></h2><form th:replace="notification-template-fragments :: filters(true)"></form><div th:replace="notification-template-fragments :: table(true)"></div>
+  </section>
+</main><script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script><footer th:replace="fragments :: footer"></footer></body></html>

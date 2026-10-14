@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" th:if="${_csrf != null}" th:content="${_csrf.token}">
+  <meta name="csrf-header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+  <title th:text="${title} + ' | 아이돌봄 매칭 서비스'">아이돌봄 매칭 서비스</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/krds-uiux@1.1.0/resources/css/component/output.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.min.css">
+  <link rel="stylesheet" th:href="@{/assets/site.css}">
+  <script defer src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js"></script>
+  <script type="module" th:src="@{/assets/app.js}"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.17.4/dist/cdn.min.js"></script>
+</head>
+<body>
+<header th:fragment="header" class="site-header">
+  <a class="skip-link" href="#main">본문 바로가기</a>
+  <div class="inner header-content">
+    <a th:href="@{/}" class="site-name">아이돌봄 매칭 서비스</a>
+    <nav aria-label="기본 메뉴"><a th:href="@{/sitemap}" class="krds-btn medium tertiary">서비스 전체 메뉴</a><a th:href="@{/account}" class="krds-btn medium tertiary">내 정보</a></nav>
+  </div>
+</header>
+<footer th:fragment="footer" class="site-footer">
+  <div class="inner footer-content">
+    <p>함께 돌보고, 함께 만드는 일상</p>
+    <nav class="footer-links" aria-label="하단 메뉴">
+      <a href="https://www.geps.or.kr/customerCenter_personalInfoProtect_personalInfoHandling" target="_blank" rel="noopener noreferrer" class="footer-link">개인정보 처리방침</a>
+      <a th:href="@{/sitemap}" class="footer-link">서비스 전체 메뉴</a>
+    </nav>
+  </div>
+</footer>
+<ul th:fragment="serviceMenus(menus,menuLinks,childManagement)" class="workspace-menu">
+  <li th:each="menu : ${menus}">
+    <div th:if="${childManagement and menu == '돌봄·아이정보'}" class="menu-group">
+      <strong th:text="${menu}">돌봄·아이정보</strong>
+      <a th:if="${menuLinks.containsKey('아이정보 관리')}" th:href="@{${menuLinks.get('아이정보 관리')}}">아이정보 관리</a>
+      <a th:if="${menuLinks.containsKey('돌봄 수요 관리')}" th:href="@{${menuLinks.get('돌봄 수요 관리')}}">돌봄 수요 관리</a>
+    </div>
+    <th:block th:unless="${childManagement and menu == '돌봄·아이정보'}">
+      <a th:if="${menuLinks.containsKey(menu)}" th:href="@{${menuLinks.get(menu)}}" th:text="${menu}">메뉴</a>
+      <span th:unless="${menuLinks.containsKey(menu)}" th:text="${menu}">메뉴</span>
+      <span th:unless="${menuLinks.containsKey(menu)}" class="menu-status">준비 중</span>
+    </th:block>
+  </li>
+</ul>
+</body>
+</html>

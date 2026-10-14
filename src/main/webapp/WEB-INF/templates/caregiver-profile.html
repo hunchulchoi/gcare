@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('돌보미 사전정보')"></head><body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+<a th:href="@{/caregiver}" class="krds-btn small tertiary">돌보미 메뉴로 돌아가기</a>
+<h1>돌보미 사전정보</h1><a th:href="@{/caregiver/credentials}" class="krds-btn small secondary">증빙 관리</a><p>작성 내용을 임시저장한 뒤 심사에 제출합니다. 제출본은 이후 수정한 작성 내용과 분리해 보관합니다.</p>
+<a th:href="@{/account/consents}" class="krds-btn small secondary">동의 관리</a>
+<a th:href="@{/caregiver/profile/submissions}" class="krds-btn small secondary">전체 제출 이력</a>
+<div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
+<section th:if="${unavailableMessage == null}" data-profile-manager class="child-manager" th:attr="data-api-url=@{/api/caregiver/profile},data-login-url=@{/login}">
+<p data-profile-feedback role="status" aria-live="polite">현재 작성 내용을 불러옵니다.</p>
+<p data-profile-state></p><p data-profile-policy-notice></p>
+<button type="button" data-profile-reload class="krds-btn medium tertiary">현재 작성본 다시 불러오기</button>
+<noscript><p>작성·저장·제출하려면 JavaScript를 허용해 주세요.</p></noscript>
+<form data-profile-form class="child-form" novalidate>
+<h2 data-profile-title tabindex="-1" class="consent-section-title">작성본</h2>
+<fieldset data-profile-fields class="child-fields" disabled><legend>사전정보</legend>
+<div class="table-filter"><label for="profile-gender">성별 <span data-required-for="gender"></span></label><input id="profile-gender" name="gender" type="text" maxlength="16" class="krds-input" autocomplete="off"></div>
+<div class="table-filter"><label for="profile-birthYearMonth">생년월 <span data-required-for="birthYearMonth"></span></label><input id="profile-birthYearMonth" name="birthYearMonth" type="month" min="0001-01" max="9999-12" class="krds-input" autocomplete="off"></div>
+<div class="table-filter"><label for="profile-activityTime">활동 가능 시간 <span data-required-for="activityTime"></span></label><input id="profile-activityTime" name="activityTime" type="text" maxlength="512" class="krds-input" autocomplete="off"></div>
+<div class="table-filter"><label for="profile-desiredHourlyRate">희망시급 <span data-required-for="desiredHourlyRate"></span></label><input id="profile-desiredHourlyRate" name="desiredHourlyRate" type="number" min="0" max="999999999.99" step="0.01" class="krds-input" autocomplete="off"></div>
+<div data-profile-array="qualifications" class="table-filter"><h3>자격 <span data-required-for="qualifications"></span></h3><div data-profile-items></div><button type="button" data-profile-add="qualifications" class="krds-btn small secondary">자격 항목 추가</button></div>
+<div data-profile-array="experiences" class="table-filter"><h3>경력 <span data-required-for="experiences"></span></h3><div data-profile-items></div><button type="button" data-profile-add="experiences" class="krds-btn small secondary">경력 항목 추가</button></div>
+<div data-profile-array="availableAgeBands" class="table-filter"><h3>돌봄 가능 연령대 <span data-required-for="availableAgeBands"></span></h3><div data-profile-items></div><button type="button" data-profile-add="availableAgeBands" class="krds-btn small secondary">돌봄 가능 연령대 항목 추가</button></div>
+<div data-profile-array="careTypes" class="table-filter"><h3>제공 가능 돌봄 유형 <span data-required-for="careTypes"></span></h3><div data-profile-items></div><button type="button" data-profile-add="careTypes" class="krds-btn small secondary">제공 가능 돌봄 유형 항목 추가</button></div>
+<div data-profile-array="regionCodes" class="table-filter"><h3>활동 지역 <span data-required-for="regionCodes"></span></h3><div data-profile-items></div><button type="button" data-profile-add="regionCodes" class="krds-btn small secondary">활동 지역 항목 추가</button></div>
+<div class="table-filter"><label for="profile-emergency">긴급돌봄 가능 여부 <span data-required-for="emergencyCareAvailable"></span></label><select id="profile-emergency" name="emergencyCareAvailable" class="krds-form-select"><option value="">미입력</option><option value="true">가능</option><option value="false">불가</option></select></div>
+<div class="table-filter"><label for="profile-introduction">자기소개 <span data-required-for="selfIntroduction"></span></label><textarea id="profile-introduction" name="selfIntroduction" class="krds-input" maxlength="4000" rows="5" autocomplete="off"></textarea></div>
+</fieldset><p>자격·연령·유형·지역 항목은 현재 작성용 정보입니다. 공식 자격 인정과 검색 노출은 심사·정책 연계 후 적용됩니다.</p>
+<div class="consent-actions"><button type="submit" data-profile-save class="krds-btn medium secondary" disabled>임시저장</button>
+<button type="button" data-profile-submit class="krds-btn medium primary" disabled>심사 제출</button>
+<button type="button" data-profile-clear class="krds-btn medium tertiary" disabled>작성본 삭제</button></div>
+</form><p>증빙 업로드와 관리자 심사 결과 연계는 준비 중입니다. 심사 제출이 승인을 의미하지 않습니다.</p>
+<button type="button" data-profile-submission hidden class="krds-btn medium tertiary">최근 제출 사본 확인</button>
+<a th:href="@{/caregiver/profile}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
+</section></main><footer th:replace="fragments :: footer"></footer></body></html>

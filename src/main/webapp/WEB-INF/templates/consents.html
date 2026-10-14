@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('동의 관리')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/account}" class="krds-btn small tertiary">내 정보로 돌아가기</a>
+  <h1>동의 관리</h1>
+  <p>각 항목의 내용을 확인하고 동의 여부를 선택해 주세요. 필수 항목은 해당 보호 기능을 이용하는 데 필요합니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
+    <p th:text="${unavailableMessage}">동의 항목을 불러올 수 없습니다.</p>
+    <a th:href="@{/account/consents}" class="krds-btn medium secondary">다시 불러오기</a>
+  </div>
+  <section th:if="${unavailableMessage == null}" class="consent-manager" data-consent-manager
+           th:attr="data-list-url=@{/api/me/consents},data-login-url=@{/login}">
+    <h2 class="consent-section-title">항목별 동의</h2>
+    <p data-consent-summary role="status" aria-live="polite"></p>
+    <noscript><p class="consent-notice">동의를 저장하려면 브라우저에서 JavaScript를 허용해 주세요. 아래 문안은 그대로 확인할 수 있습니다.</p></noscript>
+    <form th:each="consent : ${consents}" class="consent-card" data-consent-card
+          th:attr="data-item-code=${consent.itemCode},data-version=${consent.documentVersion},data-saved-version=${consent.savedDocumentVersion},data-revision=${consent.revision},data-state=${consent.state},data-changed-at=${consent.stateChangedAt != null ? consent.stateChangedAt.time : ''},data-required=${consent.required},data-change-url=@{/api/me/consents/{code}(code=${consent.itemCode})}">
+      <fieldset>
+        <legend th:id="'consent-title-' + ${consent.itemCode}">
+          <span data-consent-title th:text="${consent.title}">동의 항목</span>
+          <span class="consent-badge" data-consent-required th:text="${consent.required} ? '필수' : '선택'">필수</span>
+        </legend>
+        <p class="consent-document-version">문안 버전 <span data-consent-version th:text="${consent.documentVersion}">1</span></p>
+        <div class="consent-document" tabindex="0" role="region"
+             th:attr="aria-labelledby='consent-title-' + ${consent.itemCode}" data-consent-body th:text="${consent.body}">동의 문안</div>
+        <p class="consent-current" data-consent-current aria-live="polite"
+           th:text="${consent.state == null ? '아직 선택하지 않았습니다.' : ((consent.state.toString() == 'AGREED' ? '동의' : (consent.state.toString() == 'DISAGREED' ? '미동의' : '철회')) + ' 상태입니다. 저장된 문안 버전: ' + consent.savedDocumentVersion)}">현재 상태</p>
+        <div class="consent-options">
+          <div class="krds-form-check">
+            <input type="radio" name="choice" value="AGREED" disabled
+                   th:id="'agree-' + ${consent.itemCode}"
+                   th:attr="aria-describedby='consent-title-' + ${consent.itemCode}">
+            <label th:for="'agree-' + ${consent.itemCode}">동의합니다</label>
+          </div>
+          <div class="krds-form-check">
+            <input type="radio" name="choice" value="DISAGREED" disabled
+                   th:id="'disagree-' + ${consent.itemCode}"
+                   th:attr="aria-describedby='consent-title-' + ${consent.itemCode}">
+            <label th:for="'disagree-' + ${consent.itemCode}">동의하지 않습니다</label>
+          </div>
+        </div>
+        <p data-consent-hint class="consent-hint">동의한 항목을 해제하려면 동의 철회를 선택해 주세요.</p>
+        <div class="consent-actions">
+          <button type="submit" class="krds-btn medium primary" disabled>선택 저장</button>
+          <button type="button" class="krds-btn medium secondary" data-consent-withdraw disabled
+                  th:hidden="${consent.state == null or consent.state.toString() != 'AGREED'}">동의 철회</button>
+        </div>
+        <p data-consent-feedback class="consent-feedback" role="status" aria-live="polite"></p>
+      </fieldset>
+    </form>
+    <a th:href="@{/account/consents}" class="krds-btn medium secondary">화면 다시 불러오기</a>
+  </section>
+</main>
+<footer th:replace="fragments :: footer"></footer>
+</body>
+</html>

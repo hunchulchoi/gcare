@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('심사 기준 적용 사본')"></head><body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin/review-categories}" class="krds-btn small tertiary">카테고리 목록으로 돌아가기</a><h1>심사 기준 적용 사본</h1>
+  <p>기준을 적용한 당시의 정의와 정책·관리자·시각을 확인합니다. 이 사본은 수정하거나 삭제할 수 없습니다. 기준 적용이 실제 회원 승인 결과를 뜻하지 않습니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
+  <section th:if="${unavailableMessage == null}" class="child-form">
+    <h2 th:text="${publication.code + ' · ' + publication.name}"></h2>
+    <dl class="child-fields">
+      <div><dt><strong>적용 사본 ID</strong></dt><dd th:text="${publication.publicationId}"></dd></div>
+      <div><dt><strong>카테고리 코드</strong></dt><dd th:text="${publication.code}"></dd></div>
+      <div><dt><strong>이름</strong></dt><dd th:text="${publication.name}"></dd></div>
+      <div><dt><strong>심사 대상</strong></dt><dd th:text="${publication.targetKind == 'PROFILE' ? '사전정보' : publication.targetKind == 'CREDENTIAL' ? '증빙' : '기타'}"></dd></div>
+      <div><dt><strong>원본 초안 버전</strong></dt><dd th:text="${publication.sourceRevision}"></dd></div>
+      <div><dt><strong>적용 버전</strong></dt><dd th:text="${publication.appliedRevision}"></dd></div>
+      <div><dt><strong>적용 정책 버전</strong></dt><dd th:text="${publication.policyVersion}"></dd></div>
+      <div><dt><strong>관리자 ID</strong></dt><dd th:text="${publication.actorMemberId}"></dd></div>
+      <div><dt><strong>적용 시각</strong></dt><dd th:text="${#dates.format(publication.appliedAt,'yyyy-MM-dd HH:mm:ss Z')}"></dd></div>
+    </dl>
+    <a th:href="@{/admin/review-categories/{code}/history(code=${publication.code})}" class="krds-btn medium secondary">변경 이력 확인</a>
+  </section>
+</main><footer th:replace="fragments :: footer"></footer>
+</body></html>

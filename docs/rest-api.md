@@ -1,0 +1,124 @@
+# REST API 구현 계약
+
+사용자 지시: 가능한 경우 동작 파라미터 방식 대신 REST 리소스 경로와 HTTP 메서드를 사용한다. 아래 업무 API는 설계 후보이며 구현된 endpoint 목록을 의미하지 않는다.
+
+## 경로·메서드
+
+| 기능 | 리소스 경로 예시 | 메서드 |
+| --- | --- | --- |
+| 본인 아이 목록·등록 | `/api/children` | GET / POST |
+| 아이 상세·수정·삭제 | `/api/children/{childId}` | GET / PATCH / DELETE |
+| 수요 목록·등록 | `/api/care-demands` | GET / POST |
+| 수요 상세·수정·삭제 | `/api/care-demands/{demandId}` | GET / PATCH / DELETE |
+| 돌보미 검색·상세 | `/api/caregivers`, `/api/caregivers/{caregiverId}` | GET |
+| 관심 돌보미 등록·해제 | `/api/me/favorite-caregivers/{caregiverId}` | PUT / DELETE |
+| 돌보미별 매칭 요청 | `/api/match-requests` | POST |
+| 매칭 조회·허용된 상태 전이 | `/api/match-requests/{matchRequestId}` | GET / PATCH |
+| 심사 결정 등록·조회 | `/api/caregivers/{caregiverId}/review-decisions` | POST / GET |
+| 동의 상태 조회·갱신 | `/api/me/consents/{itemCode}` | GET / PUT |
+| 활동 실적·만족도/후기 | `/api/match-requests/{matchRequestId}/activity-report`, `/satisfaction-review` | GET / PUT |
+| 바우처 다건 청구 | `/api/voucher-claims` | GET / POST |
+| 권한 있는 첨부 조회 | `/api/credential-docs/{docId}/content` | GET |
+| 현재 세션 종료(구현됨) | `/api/session` | DELETE |
+
+리소스 ID는 경로에, 등록/수정 값은 JSON 본문에 전달한다. 매칭 상태를 PATCH한다고 임의 상태 변경을 허용하지 않는다. 서버의 역할·소유권·허용 전이·동의·일정/금액 제약을 통과해야 한다. URI에 행동 선택 파라미터를 붙인 GET으로 등록/취소/삭제하지 않는다.
+
+검색·필터·정렬·페이지 조건은 조회 query parameter로 유지한다. 예: `GET /api/caregivers?region=...&careType=...&sort=satisfaction,desc&page=0&size=20`. 허용 검색 필드·정렬 키·크기를 검증하며 값으로 SQL/컬럼명을 직접 조립하지 않는다. 민감정보·계좌·증빙 내용은 URL에 넣지 않는다.
+
+## 응답·보호
+
+조회는 200, 생성은 201과 Location, 내용 없는 성공 삭제는 204를 기준으로 한다. 검증 오류는 400, 미인증 401, 권한 부족 403, 없는 리소스 404, 중복/상태/일정 충돌 409를 사용한다. 외부에 존재 여부를 숨겨야 하는 리소스의 403/404 정책은 공단과 합의한다. 오류 본문에는 안전한 코드·입력 오류를 사용하고 내부 예외·민감정보를 넣지 않는다.
+
+세션 인증 API도 CSRF를 적용한다. 클라이언트가 보낸 memberId·role·ownerId는 소유권 증거가 아니다. GET/HEAD는 상태를 변경하지 않는다. POST 재시도·PUT/DELETE 반복·상태 전이는 해당 업무의 중복 및 감사 정책을 구현한다.
+
+현재 JSON REST 컨트롤러는 `produces=application/json`을 명시한다. 지원하지 않는 Accept 응답 형식은 메서드 실행 전에 406으로 거절하여 저장 후 응답 변환 실패로 변경만 남는 것을 방지한다. 동의 철회/이력·아이·수요·돌보미 작성본·증빙 업로드·심사 초안에서 저장/변경 0건을 검증했다. 각 JSON 쓰기의 Content-Type/consumes 계약과 multipart 파일 요청은 별도로 유지한다. 실제 파일 다운로드를 추가할 때는 해당 메서드에 파일 응답 형식을 명시해야 한다.
+
+Spring 4의 기본 suffix pattern과 path-extension content negotiation을 비활성화했다. 식별자 끝의 점/문자열을 잘라 다른 리소스로 처리하지 않고 전체 경로 값을 검증한다. `.json/.xml`은 자동 경로/응답 표현 별칭이 아니며 응답 형식은 Accept로 요청한다. 기존 아이·수요·프로필·첨부와 정적 JS/CSS 전송 테스트를 포함한 전체 회귀를 확인했다. 상세 RED/GREEN 증거는 [심사 초안 체크포인트](review-categories.md#rest-경로-suffix-오류-수정)에 기록한다.
+
+## 화면과 전송 경계
+
+동의 API의 구현 경로·본문·revision·이력·권한·잔여 범위는 [동의 API 계약](consent.md)에 별도로 기록했다. `persistence` profile에서 활성화하며 실제 DB 동작은 아직 미검증이다.
+
+아이 API의 실제 등록 요청 키·revision·If-Match와 동의/암호화·정책 경계는 [아이 API 계약](children.md)에 기록했다. H2 합성 데이터 검증과 운영 DB 검수를 구분한다.
+
+TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페이지 조건과 서버 결과를 동기화한다. htmx는 HTML 상세/폼 등 테이블 외 영역을 갱신한다. HTML fragment 경로와 JSON API를 구분하고 같은 테이블 DOM을 동시에 제어하지 않는다.
+
+프런트엔드는 빌드 없이 고정 버전 CDN과 native ES module로 동작한다. 알림·확인은 SweetAlert2, 디자인은 KRDS다. `/api/session`의 htmx DELETE 성공은 204 + HX-Redirect로 홈으로 이동한다. JavaScript 장애 시 POST `/logout` 폼을 유지한다.
+
+돌봄 수요의 구현 경로·일정·주소 동의·복수 아이 연결과 잔여 매칭 정책은 [수요 API 계약](care-demands.md)에 기록한다.
+
+
+관리자 심사 카테고리 초안의 PUT/DELETE·revision·변경 이력·보관·관리자 화면과 기준 적용 PUT/버튼/불변 사본 조회 계약은 [카테고리 API](review-categories.md)에 기록한다. 공개 범위는 아직 연결하지 않았다.
+
+제출별 항목 심사는 `/api/admin/profile-submissions/{submissionId}/decisions/{decisionId}` PUT/GET과 결정 목록/정책 GET을 구현했다. 불변 기준/제출/증빙 FK·암호화 사유·직전 결정/재전송·명시적 정책·권한·유효기간과 남은 결과 집계/공개/발송은 [관리자 심사 계약](admin-review.md#항목별-결정불변-이력-api-체크포인트)을 따른다. 위 표의 돌보미별 POST 경로는 설계 후보이며 구현 경로와 구분한다.
+
+본인 제출의 항목 결과는 `/api/caregiver/profile/submissions/{submissionId}/review-results` GET과 `/policy`, `/{decisionId}` GET을 제공한다. CURRENT/HISTORY·본인/동의·명시적 메타데이터 공개 정책·내부 사유/심사자 제외와 남은 사유 안내는 [본인 결과 계약](admin-review.md#돌보미-본인-항목-결과-조회)을 따른다. 결과 목록 조회는 회원 승인이나 공개 자격 변경을 수행하지 않는다.
+
+업무 변경 이벤트는 `/api/admin/notification-events` GET/`/{eventId}` GET으로 관리자 메타데이터를 조회한다. 심사와 이벤트의 원자적 저장·중복/롤백·검색/정렬/페이지 및 미구현 Dispatch/Attempt/업체 발송 범위는 [발송 데이터 모델](data-model.md#notificationevent-구현된-업무-변경-이벤트)을 따른다. 이벤트 존재를 발송 성공으로 표현하지 않는다.
+
+템플릿 작성본은 `/api/admin/notification-templates/{code}/versions/{version}` GET/PUT/DELETE와 목록/이력/사본 GET을 제공한다. 작성본/본문 암호화·revision·불변 변경 사본·조건부 보관·버전 재사용 금지·미구현 승인/발행/발송은 [템플릿 모델 계약](data-model.md#notificationtemplatedraft--notificationtemplatesnapshot-작성본-구현)을 따른다. 작성본 등록은 업체 승인이나 실제 발송 가능 판정이 아니다.
+
+관리자 작성 화면은 `/admin/notification-templates`, 버전별 변경 이력은 `/admin/notification-templates/{code}/versions/{version}/history`를 제공한다. 목록은 본문을 조회하지 않고 선택한 현재 작성본 또는 불변 변경 사본만 상세 GET한다. 보관 버전은 읽기 전용이며 저장 성공 후 현재 작성본 재조회 실패 시 성공 안내를 유지하고 폼을 잠근다. [화면 검증](data-model.md#템플릿-작성본-관리자-화면-체크포인트)에 경계를 기록한다.
+
+공통 보안 필터는 공개/인증 화면·정적 자산·401/403/503/로그인 redirect를 포함한 응답에 `Referrer-Policy: no-referrer`를 추가한다. 기본 외부 요청의 URL 전달 차단과 검증 범위는 [접근 제어 문서](access-control.md#icare-3-referrer-정책-체크포인트)에 기록한다.
+
+본인 일정 구간은 `/api/caregiver/calendar-slots/{slotId}` PUT/GET/DELETE와 목록/변경 사본 GET을 제공한다. 시간·역할/소유권·동의·암호화 사유·revision·원본/이력 롤백 계약은 [일정 API 문서](calendar-slots.md)를 따른다. 현재 저장 구간은 매칭 가능/확정 일정 판정과 연결하지 않았다.
+
+본인 일정 화면 `/caregiver/calendar`는 현재 동의를 확인한 뒤 KRDS 월간 보기·TanStack 목록·편집과 Swal 변경 사본을 제공한다. 목록 q는 일정 UUID 앞부분이며 사유를 검색 URL에 넣지 않는다. 조회/저장 후 live fetch·보관 읽기 전용·권한/화면 이탈 정리는 [일정 화면 계약](calendar-slots.md#krds-본인-일정-화면-체크포인트)을 따른다.
+
+관리자 일정 메타데이터는 `/api/admin/calendar-slots` 목록 GET과 `/{slotId}` 상세 GET을 제공한다. 정확한 회원 ID 필터/정렬과 소유권 경계를 유지하며 사유 LOB를 선택하지 않는 scalar 조회를 사용한다. 관리자 쓰기·확정 점유 연계는 남아 있으며 [관리자 일정 계약](calendar-slots.md#icare-30-관리자-일정-메타데이터-api)을 따른다.
+
+관리자 `/admin/calendar`는 월간/회원 필터·TanStack 메타데이터 목록·Swal 읽기 전용 상세를 제공한다. 본인/관리자 화면의 조회 영역은 Thymeleaf fragment와 raw ES module로 공유하며 관리자 편집 동작은 제공하지 않는다. 권한 상실 시 검색 식별자까지 제거한다. [관리자 화면 검증](calendar-slots.md#icare-30-관리자-캘린더-화면)에 범위와 남은 검수를 기록한다.
+
+일정 목록의 기간 조건은 본인/관리자 모두 [fromAt,toAt) 교차로 교정했다. fromAt에 종료하거나 toAt에 시작한 구간은 해당 조회에서 제외하고 내부 교차는 포함한다. 목록/total/달력 표시의 같은 시간 구간을 검증했으며 [월 경계 수정](calendar-slots.md#월간목록-경계-일치-수정)에 API 동작 변경과 데이터 보존 증거를 기록한다.
+
+일정 `/counts` GET은2~32개의 boundaries로 기간별 유형/보관 건수와 전체 total을 조회한다. 목록과 같은 역할/소유권/동의·필터·반개구간 조건을 적용하고 집계에는 사유/개별 ID를 포함하지 않는다. 월간 전체 메타데이터 다운로드/5000건 생략을 제거하고 날짜 상세는20건 페이지를 사용한다. [대량 조회 계약](calendar-slots.md#대량-월간-조회와-기간별-건수-api)에 검증과 운영 성능 범위를 기록한다.
+
+지원 분류 정의는 `/api/admin/voucher-categories/{code}` GET/PUT/조건부 DELETE와 목록/변경 이력 GET을 제공한다. 코드/이름·ADMIN·CSRF·revision·불변 처리자/당시 이름·원자적 롤백 계약은 [분류 정의 모델](data-model.md#voucher-category-분류-정의-api-체크포인트)을 따른다. 분류별 금액 규칙은 아래 amount-rules를 따른다. 승인·청구 적용은 별도다.
+
+## 바우처 금액 규칙 — ICARE-37
+
+`/api/admin/voucher-categories/{code}/amount-rules`에 POST(append)·GET 목록·GET `/{amountRuleId}`·DELETE(보관)를 제공한다. typed ADMIN·CSRF·JSON·`Cache-Control: no-store`를 적용한다. POST 본문은 `{"amount":양수}`만 받으며 201과 `amountRuleId`·`amountVersion`(분류별 1부터)·`amount`·`status=STORED`·`effectiveForClaims=false`를 반환한다. 목록 기본 `status=STORED`·`amountVersion` 내림차순. DELETE는 행을 지우지 않고 `ARCHIVED`로 보관해 과거 `amount`를 유지한다. 0·음수 400, 없는 분류 404, 익명 401·USER/CSRF 403. 청구 명세 연결·유효기간·한도 산식·관리자 화면은 포함하지 않는다. 화면·검증·잔여는 [금액 규칙 API](voucher-categories.md#금액-규칙-api)를 본다.
+
+위의 관리자 화면 미포함 설명은 초기 API 슬라이스의 범위이며, 후속 관리자 화면은 아래 경로에 구현했다.
+관리자 화면 `/admin/voucher-categories/{code}/amount-rules`는 기존 금액규칙 API의 목록/상세 GET·POST·DELETE만 호출한다.
+상태 필터·페이지·live fetch와 API의 고정 버전 내림차순을 제공하며 검색·사용자 선택 정렬은 지원하지 않는다.
+화면 검증 및 통합 verify 증거는 [ICARE-37 브라우저 검증](browser-verification.md#icare-37-관리자-금액규칙-화면)을 참고한다.
+진입 경로·화면 계약과 잔여 범위는 [관리자 금액규칙 화면](voucher-categories.md#관리자-금액규칙-화면--icare-37)을 따른다.
+
+## 관리자 불가 구간 시간 정정 — ICARE-30
+
+기존 `/api/admin/calendar-slots/{slotId}`에 PUT(JSON startAt/endAt/expectedRevision/changeReason)과 DELETE(If-Match+JSON changeReason)를 추가했다. 기존 미보관 BLOCKED만 변경하며 시간 정정·조건부 보관/원본 사유 보존/변경 주체와 불변 사본/AdminAuditLog를 같은 트랜잭션으로 처리한다. `/audit`은 관리자 전용 검색/종류/정렬/페이지 메타데이터, `/audit/{auditId}`은 슬롯에 바인딩된 정정 사유 상세다. 신규 등록·가능/확정 일정 변경·인력 검색 연계는 포함하지 않는다. [현재 계약과 검증](calendar-slots.md#관리자-불가-구간-시간-정정보관-api와-감사--icare-30)을 참고한다.
+
+
+관리자 시간 정정/보관 폼과 `/admin/calendar/{slotId}/audit` 검색·필터·정렬·페이지/Swal 상세 화면을 연결했다. 신규 슬롯 등록·AVAILABLE/확정 변경은 해당 폼에 제공하지 않는다. [UI 검증과 남은 연계](calendar-slots.md#관리자-시간-정정보관감사-화면--icare-30)를 참고한다.
+
+## 본인 돌봄 수요 불변 사본 조회 — ICARE-17 슬라이스 B (구현됨)
+
+다음 GET은 구현된 read-only JSON REST API이며, 위 경로 예시 표의 설계 후보와 구분한다. `persistence` profile에서 활성화하며 현재 수요/자녀 대신 COMPLETE 저장 시 보존한 사본을 조회한다.
+
+| 경로 | 응답 |
+| --- | --- |
+| `/api/care-demands/{demandId}/snapshots?page=0&size=20` | `items` 배열과 `total`, `page`, `size` |
+| `/api/care-demands/{demandId}/snapshots/{snapshotId}` | 해당 수요에 속한 사본의 비민감 조건과 `children` 배열 |
+
+두 경로 모두 GET이며 성공은 200이다. 목록은 snapshotNo 내림차순으로 정렬한다. page는 기본 0, 허용 0~1,000,000이며 size는 기본 20, 허용 1~100이다. 잘못된 정수/범위/UUID는 400이다. 마지막 페이지 이후는 빈 items와 전체 total을 반환하며 사본이 없는 본인 수요는 total=0이다. 검색·필터·선택 정렬 파라미터는 이번 슬라이스에서 제공하지 않는다.
+
+| 필드 | 목록 items 항목 | 상세 | 의미 |
+| --- | --- | --- | --- |
+| demandSnapshotId | 포함 | 포함 | 사본 UUID |
+| snapshotNo | 포함 | 포함 | 수요별 증가 번호 |
+| capturedAt | 포함 | 포함 | 동결 시각, epoch millisecond |
+| regionCode, preferredPool, contactableTime, careType | 포함 | 포함 | 동결된 지역·희망인력풀·연락 가능 시간·돌봄 유형 |
+| careStartAt, careEndAt | 포함 | 포함 | 동결된 일정, UTC epoch millisecond |
+| multiChildCare, cctvPresent | 포함 | 포함 | 동시돌봄·CCTV 조건 |
+| childCount | 포함 | 포함 | 해당 사본의 자녀 수 |
+| children | 제외 | 포함 | childId 순서의 일반 정보 배열 |
+| children[].childId, gender, relation, birthYearMonth | 제외 | 포함 | 당시 자녀 ID·성별·관계·생년월 |
+
+본인 USER 역할과 최신 필수 동의를 검사하며 보관된 수요의 사본도 같은 소유자에게 허용한다. 미인증은 401, USER 권한 부재/필수 동의 철회는 403, 타인/없는 수요 또는 다른 수요에 속한 snapshot은 404다. snapshotId만 알아도 수요·소유자 검사를 우회할 수 없다.
+
+상세주소는 마스킹 값도 없이 응답에서 제외한다. 아이 민감정보의 평문·암호문, memberId, 원본 conditionPayload/childPayload는 반환하지 않는다. 응답은 위 허용 필드만 구성하며 알 수 없는 payload 필드는 제외한다. 주소 암호문을 조회하거나 민감정보를 복호화하지 않으므로 주소 동의 설정/암호화 키가 미설정이어도 최신 필수 동의를 충족하면 이 비민감 조회는 가능하다. 응답은 `Cache-Control: no-store`를 유지한다.
+
+새 쓰기나 매칭 요청·공개·알림 기능은 추가하지 않는다. 사본 생성·불변성·암호화 저장 계약과 검증 범위는 [수요 API 상세 계약](care-demands.md#본인-사본-이력-rest--icare-17-슬라이스-b)을 따른다.
+

@@ -1,0 +1,54 @@
+import {registerPageModules} from './page-modules.js';
+import {registerProfileVisibility} from './profile-visibility.js';
+import {registerCalendarAudit} from './calendar-audit.js';
+import {registerCalendarSlots} from './calendar-slots.js';
+import { registerUiFeedback } from './ui-feedback.js';
+import { registerConsents } from './consents.js';
+import { registerAdminConsents } from './admin-consents.js';
+import { registerChildren } from './children.js';
+import { registerCareDemands } from './care-demands.js';
+import { registerCaregiverProfile } from './caregiver-profile.js';
+import { registerProfileHistory } from './profile-history.js';
+import { registerCredentials } from './credentials.js';
+import { registerInspectionHistory } from './inspection-history.js';
+import { registerReviewCategories } from './review-categories.js';
+import { registerNotificationTemplateEditor } from './notification-templates.js';
+import { registerReviewDecisionEditor } from './review-decisions.js';
+
+window.addEventListener('pageshow', event => {
+  // pagehide clears sensitive fields and disposes controllers; restore through fresh server authorization.
+  if (event.persisted) window.location.reload();
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  const dialog = window.Swal
+    ? window.Swal.mixin({
+        buttonsStyling: false,
+        customClass: {
+          confirmButton: 'krds-btn medium primary',
+          cancelButton: 'krds-btn medium secondary',
+        },
+        confirmButtonText: '확인',
+        cancelButtonText: '취소',
+      })
+    : { fire: () => Promise.reject(new Error('Confirmation service unavailable')) };
+  window.Swal = dialog;
+  const releaseFeedback=registerUiFeedback(document, dialog);
+  window.addEventListener('pagehide', releaseFeedback, { once:true });
+  registerPageModules(document, window, dialog, [
+    ['[data-profile-visibility]',registerProfileVisibility],
+    ['[data-calendar-manager]',registerCalendarSlots],
+    ['[data-calendar-audit]',registerCalendarAudit],
+    ['[data-consent-manager]',registerConsents],
+    ['[data-admin-consents]',registerAdminConsents],
+    ['[data-child-manager]',registerChildren],
+    ['[data-demand-manager]',registerCareDemands],
+    ['[data-profile-manager]',registerCaregiverProfile],
+    ['[data-profile-history]',registerProfileHistory],
+    ['[data-credential-manager]',registerCredentials],
+    ['[data-inspection-history]',registerInspectionHistory],
+    ['[data-review-categories]',registerReviewCategories],
+    ['[data-review-decision-editor]',registerReviewDecisionEditor],
+    ['[data-notification-template-editor]',registerNotificationTemplateEditor],
+  ]);
+});

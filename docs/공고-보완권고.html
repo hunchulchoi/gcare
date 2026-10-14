@@ -1,0 +1,235 @@
+<h1 class="editor-heading-block">공고 보완 권고 (벤치 대비 갭)</h1>
+<p class="editor-paragraph-block">기준일: 2026-10-13<br />
+관련: <code class="editor-code-inline">벤치마킹-데이터구조-UX.md</code><br />
+용도: 발주처 협의 / SFR 보완안 / 제안서 리스크·추가과제 정리</p>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">요약</h2>
+<p class="editor-paragraph-block">공고의 매칭·심사·알림·바우처 백본은 있음.<br />
+빠진 건 <strong>확정 후 예외처리, 분쟁/신고, 감사로그, 충족도 공식, (최소)소통채널, 일지·정기돌봄·긴급 SLA, 디자인시스템(KRDS) 명시</strong>.</p>
+<p class="editor-paragraph-block">우선순위: <strong>P0 운영필수 / P1 신뢰·완성도 / P2 차별화(협의·추가비용)</strong></p>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">P0 — 설계 시 꼭 메우기</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>항목</th>
+<th>공고 현황</th>
+<th>권고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>확정 후 취소·변경 규칙</td>
+<td>SFR-12 문장 끊김</td>
+<td>주체 / 몇시간 전 / 페널티 / 일정해제 / 알림 대상을 SFR로 명시</td>
+</tr>
+<tr>
+<td>2</td>
+<td>노쇼·미이용 처리</td>
+<td>실적·후기에 이용여부만</td>
+<td>관리자 판정 상태(<code class="editor-code-inline">NO_SHOW</code>)·재매칭·바우처 제외 규칙</td>
+</tr>
+<tr>
+<td>3</td>
+<td>분쟁·문의 채널</td>
+<td>없음</td>
+<td>신고 / 1:1문의 / 관리자 중재 티켓</td>
+</tr>
+<tr>
+<td>4</td>
+<td>알림 실패 재시도·대체채널</td>
+<td>실패 통계만</td>
+<td>재발송·SMS 폴백·인앱 알림함</td>
+</tr>
+<tr>
+<td>5</td>
+<td>개인정보 접근 감사</td>
+<td>동의이력만</td>
+<td>민감정보 열람 로그(누가·언제·어느 매칭)</td>
+</tr>
+<tr>
+<td>6</td>
+<td>조건충족도 공식</td>
+<td>“투명한 규칙”만 요구</td>
+<td>가중치(지역·일정·만족도 등) 문서화·관리자 설정</td>
+</tr>
+<tr>
+<td>S</td>
+<td>IE 브라우저 지원 제외</td>
+<td>원문 호환 목록에 IE 포함</td>
+<td>보안상 IE 제외. 지원은 Edge·Chrome·Whale·Firefox·Safari</td>
+</tr>
+<tr>
+<td>D</td>
+<td>KRDS 디자인 기준 명시</td>
+<td>SFR-02/03/04에 레이아웃·CI·반응형만 있고 KRDS 미기재</td>
+<td>디지털정부 UI/UX(KRDS)를 디자인·컴포넌트 기준으로 채택</td>
+</tr>
+</tbody>
+</table>
+<h3 class="editor-heading-block">P0 SFR 보완 문장 초안</h3>
+<p class="editor-paragraph-block"><strong>SFR-01 보완 (브라우저 호환·보안)</strong><br />
+- Internet Explorer(IE)는 지원·검수·인수 대상에서 제외한다.<br />
+- IE는 보안 업데이트 종료로 알려진 취약점에 노출되고, 현대 TLS·보안 헤더·CSP·SameSite·ES module(CDN) 등과 호환되지 않아 공격면과 우회 위험이 커진다.<br />
+- 호환성 점검 대상은 Edge, Chrome, Whale, Firefox, Safari(합의된 버전)로 한정한다. 원문에 IE가 있더라도 본 사업 실행 범위에서는 제외한다.</p>
+<p class="editor-paragraph-block"><strong>SFR-02·SFR-03·SFR-04 보완 (KRDS 디자인 기준)</strong><br />
+- 관련 조항: SFR-02(디자인 시안·CI·레이아웃·컬러·폰트 일관성), SFR-03(PC·태블릿·모바일 반응형), SFR-04(역할별 메뉴·정보구조·접근성). 원문에 KRDS 명칭은 없다.<br />
+- 화면 UI는 <a href="https://www.krds.go.kr/html/site/index.html" rel="noopener noreferrer">디지털정부 UI/UX 가이드라인(KRDS)</a>의 스타일·컴포넌트·기본/서비스 패턴을 기준으로 구성한다.<br />
+- 공단 CI는 KRDS 표준형·확장형의 적용 기준을 확인해 승인 범위에서 반영한다. 임의의 색상·폰트·간격으로 공통 규칙을 덮어쓰지 않는다.<br />
+- 입력 폼·동의·첨부·목록·검색·확인/오류 등은 해당 KRDS 패턴을 따르고, 글자 크기·대비·초점·키보드·레이블·반응형을 검수한다.<br />
+- Bootstrap 등 타 UI 프레임워크 유틸리티에 의존하지 않으며, 외부 라이브러리(표·대화상자 등)의 기본 테마가 KRDS 토큰·접근성 기준을 덮어쓰지 않게 한다.</p>
+<p class="editor-paragraph-block"><strong>SFR-12 보완 (확정 후 취소·변경)</strong><br />
+- 매칭 확정 후 사용자/돌보미/관리자별 취소·일정변경 가능 여부 및 시한(예: 돌봄 시작 N시간 전)을 설정·적용한다.<br />
+- 취소·변경 시 상대방·관리자에 알림톡을 발송하고, 돌보미 캘린더 확정 일정을 즉시 해제한다.<br />
+- 취소 사유 코드를 저장하며, 사유별 통계를 제공한다.</p>
+<p class="editor-paragraph-block"><strong>SFR-12/14/15 보완 (노쇼·미이용)</strong><br />
+- 확정 건에 대해 이용완료 / 미이용 / 노쇼 상태를 구분 등록한다.<br />
+- 노쇼·미이용은 바우처 청구 대상에서 제외하며, 관리자가 상태를 정정할 수 있다.</p>
+<p class="editor-paragraph-block"><strong>신규 SFR-A (문의·신고)</strong><br />
+- 사용자·돌보미는 매칭 건 단위로 문의·신고를 등록할 수 있다.<br />
+- 관리자는 접수·처리중·완료 상태를 관리하고 처리 이력을 남긴다.</p>
+<p class="editor-paragraph-block"><strong>신규 SFR-B (알림 실패 처리)</strong><br />
+- 알림톡(SMS) 발송 실패 건을 재시도하며, 최종 실패 시 관리자 알림함·재발송 기능을 제공한다.</p>
+<p class="editor-paragraph-block"><strong>신규 SFR-C (민감정보 열람 감사)</strong><br />
+- 매칭 확정 후 아이 민감정보·상세주소 열람 시 접근자·시각·매칭ID를 감사로그로 기록한다.</p>
+<p class="editor-paragraph-block"><strong>SFR-11 보완 (조건충족도)</strong><br />
+- 검색 정렬에 사용하는 조건충족도 산출 항목·가중치를 관리자가 조회·설정할 수 있도록 한다.<br />
+- 사용자 화면에서 정렬 기준을 안내한다.</p>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">P1 — 시장 대비 구멍 (제안서/협의안)</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>항목</th>
+<th>벤치</th>
+<th>권고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>7</td>
+<td>인앱 메시지(확정 전)</td>
+<td>맘시터·마미든든</td>
+<td>최소: 템플릿 질문/답 N회 또는 확정 전 마스킹 번호</td>
+</tr>
+<tr>
+<td>8</td>
+<td>돌봄 일지(상세)</td>
+<td>맘시터·idolbom</td>
+<td>활동/미활동 + 체크리스트·메모</td>
+</tr>
+<tr>
+<td>9</td>
+<td>반복/정기 돌봄</td>
+<td>idolbom 패턴</td>
+<td>아동별 일정 템플릿 저장·불러오기</td>
+</tr>
+<tr>
+<td>10</td>
+<td>긴급돌봄 SLA</td>
+<td>idolbom 긴급</td>
+<td>신청 마감시간·할증·노출 우선순위 규칙</td>
+</tr>
+<tr>
+<td>11</td>
+<td>돌보미→사용자 평가</td>
+<td>민간 상호리뷰</td>
+<td>노쇼 부모 필터용 간단 평가</td>
+</tr>
+<tr>
+<td>12</td>
+<td>차단/비선호</td>
+<td>Bambino</td>
+<td>“다시 안 보기” / 상호 비노출</td>
+</tr>
+<tr>
+<td>13</td>
+<td>자격·범죄경력 갱신 주기</td>
+<td>Care 지속모니터링</td>
+<td>만료·강제 재제출 주기 정책</td>
+</tr>
+<tr>
+<td>14</td>
+<td>접근성(퇴직공무원)</td>
+<td>—</td>
+<td>큰 글씨·단순 캘린더·알림톡 중심 UX 기준</td>
+</tr>
+<tr>
+<td>15</td>
+<td>검색 공백 UX</td>
+<td>UrbanSitter</td>
+<td>0건 시 조건완화 제안·대기신청</td>
+</tr>
+</tbody>
+</table>
+<h3 class="editor-heading-block">P1 협의 시 한줄 제안</h3>
+<ul class="list-disc pl-7 space-y-(--list-spacing-y)">
+<li class="not-prose space-y-2"><strong>소통</strong>: 1차는 알림톡 유지, 확정 전 “사전 질문 템플릿 3개”만 추가해도 민간 대비 갭 크게 줄어듦.  </li>
+<li class="not-prose space-y-2"><strong>일지</strong>: SFR-14를 “활동여부 + 간단 일지(선택)”로 확장.  </li>
+<li class="not-prose space-y-2"><strong>정기돌봄</strong>: SFR-10에 “돌봄 패턴(최대 N개)” 항목 추가.</li>
+</ul>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">P2 — 있으면 좋음 (40M 예산 고려 후순위)</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>항목</th>
+<th>비고</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>16</td>
+<td>화상 면접 슬롯</td>
+<td>민간 수준, 범위 큼</td>
+</tr>
+<tr>
+<td>17</td>
+<td>안전보험 연동</td>
+<td>정책·제휴 전제</td>
+</tr>
+<tr>
+<td>18</td>
+<td>웹푸시/앱푸시</td>
+<td>알림톡 보조</td>
+</tr>
+<tr>
+<td>19</td>
+<td>저장검색 알림</td>
+<td>관심 돌보미 가능일정</td>
+</tr>
+<tr>
+<td>20</td>
+<td>지도 기반 거리 필터</td>
+<td>주소 정확도·개인정보 이슈</td>
+</tr>
+<tr>
+<td>21</td>
+<td>AI 자동연계</td>
+<td>1차는 규칙정렬로 충분</td>
+</tr>
+</tbody>
+</table>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">공고 문장 리스크 (협의 체크리스트)</h2>
+<ul class="list-disc pl-7 space-y-(--list-spacing-y)">
+<li class="not-prose space-y-2">[ ] SFR-12 “매칭 확정 후 취소·변경 시” 이하 원문 누락 → 발주처에 원문 보완 요청  </li>
+<li class="not-prose space-y-2">[ ] 요구사항 총괄표 17건 vs 상세 SFR-18 → 번호/개수 정합성  </li>
+<li class="not-prose space-y-2">[ ] 활동실적 vs 만족도 양쪽 “이용/미이용” 불일치 시 어느 쪽이 진실값인지  </li>
+<li class="not-prose space-y-2">[ ] 바우처: 만족도·후기 완료 건만 청구 — 미입력 장기화 시 독려 외 강제 정책 여부  </li>
+<li class="not-prose space-y-2">[ ] 표준 계약 서식: PDF 고정 vs 매칭 항목 자동기입 범위  </li>
+<li class="not-prose space-y-2">[ ] 종합복지플랫폼 SSO·메뉴 삽입 범위(신규 모듈 vs 기존 메뉴 확장)</li>
+<li class="not-prose space-y-2">[x] 브라우저 호환: IE 제외(보안). 지원=Edge·Chrome·Whale·Firefox·Safari — SFR-01·보안권고 반영</li>
+<li class="not-prose space-y-2">[x] 디자인 기준: KRDS 채택 — SFR-02·03·04 보완 반영(원문 미기재 → 실행 기준으로 명시)</li>
+</ul>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">권장 협의 순서</h2>
+<ol class="list-decimal pl-7 space-y-(--list-spacing-y)">
+<li class="not-prose space-y-2">P0(운영·보안·KRDS 포함)을 SFR 문구로 확정 (범위·일정 영향 적고 운영 사고 방지)  </li>
+<li class="not-prose space-y-2">P1 중 소통(템플릿)·일지·확정후취소 3건을 우선 추가 협의  </li>
+<li class="not-prose space-y-2">P2는 2단계/유지보수 과제로 분리해 40M 본범위와 선 긋기</li>
+</ol>

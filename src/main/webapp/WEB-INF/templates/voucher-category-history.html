@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('지원 분류 변경 이력')"></head><body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin/voucher-categories}" class="krds-btn small tertiary">카테고리 목록으로 돌아가기</a><h1>지원 분류 변경 이력</h1>
+  <p>각 변경 시점의 이름·상태와 관리자·시각을 확인합니다. 과거 기록은 수정하거나 삭제할 수 없습니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
+  <section th:if="${unavailableMessage == null}" data-review-categories data-voucher-categories data-category-history class="admin-consents" th:attr="data-api-url=@{/api/admin/voucher-categories/{code}/history(code=${category.code})},data-login-url=@{/login}">
+    <a th:href="@{/admin/voucher-categories/{code}/amount-rules(code=${category.code})}" class="krds-btn medium secondary">금액규칙 관리</a>
+    <h2 th:text="${category.code + ' · ' + category.name}"></h2><form th:replace="voucher-category-fragments :: filters(true)"></form><div th:replace="voucher-category-fragments :: table(true)"></div>
+  </section>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script><footer th:replace="fragments :: footer"></footer>
+</body></html>

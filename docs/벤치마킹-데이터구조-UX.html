@@ -1,0 +1,165 @@
+<h1 class="editor-heading-block">아이돌봄 매칭 서비스 — 유사 서비스 벤치마킹 · 데이터 구조 · UX</h1>
+<p class="editor-paragraph-block">기준일: 2026-10-13<br />
+대상 공고: 아이돌봄 매칭 서비스 구축 및 종합 복지 플랫폼 고도화 위탁 용역<br />
+벤치 대상: 맘시터, 마미든든, 정부 아이돌봄서비스(idolbom.go.kr), Care.com / UrbanSitter / Bambino</p>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">1. 벤치 대상 포지션</h2>
+<table>
+<thead>
+<tr>
+<th>서비스</th>
+<th>모델</th>
+<th>이 공고와의 거리</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>맘시터</td>
+<td>민간 마켓플레이스. 검색→면접→채팅→계약→일지→결제</td>
+<td>UX 벤치 1순위. 결제/보험은 공공엔 과함</td>
+</tr>
+<tr>
+<td>마미든든</td>
+<td>동네 검증 시터 + 채팅·전자계약·정산</td>
+<td>원스톱 소통 UX 참고</td>
+</tr>
+<tr>
+<td>idolbom.go.kr</td>
+<td>공공 연계·패턴신청·긴급/단기·활동일지·지원금</td>
+<td>바우처·심사·공공 신뢰 벤치</td>
+</tr>
+<tr>
+<td>Care.com / UrbanSitter / Bambino</td>
+<td>백그라운드체크 뱃지, 저장검색, 응답속도, 신고</td>
+<td>신뢰·안전 UX</td>
+</tr>
+</tbody>
+</table>
+<p class="editor-paragraph-block"><strong>이 공고 포지션</strong> = 공공복지 플랫폼 안 퇴직공무원 돌보미 ↔ 수요자 매칭 + 바우처.<br />
+맘시터 풀카피가 아니라 <strong>idolbom 운영규칙 + 맘시터 검색/신뢰 UX</strong> 조합이 맞음.</p>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">2. 공고가 이미 강한 점</h2>
+<ul class="list-disc pl-7 space-y-(--list-spacing-y)">
+<li class="not-prose space-y-2">3역할(관리자 / 사용자 / 돌보미) + SSO</li>
+<li class="not-prose space-y-2">동의·민감정보 단계적 공개(확정 후 주소·아이정보)</li>
+<li class="not-prose space-y-2">매칭 상태머신 골격: 신청→승인→확정→완료 + 자동취소(3영업일)</li>
+<li class="not-prose space-y-2">일정 충돌 차단, 동일건 최대 3명 동시요청</li>
+<li class="not-prose space-y-2">심사·만료·재승인, 알림톡 이력, 바우처 사후청구</li>
+<li class="not-prose space-y-2">조건충족도 정렬(투명 규칙 요구)</li>
+</ul>
+<p class="editor-paragraph-block">→ <strong>공공 중개·감사·지원금</strong> 축은 탄탄.</p>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">3. 권장 데이터 구조 (핵심 엔티티)</h2>
+<h3 class="editor-heading-block">엔티티</h3>
+<ul class="list-disc pl-7 space-y-(--list-spacing-y)">
+<li class="not-prose space-y-2"><strong>User</strong>(공무원/수요자) — 1:N — <strong>Child</strong></li>
+<li class="not-prose space-y-2">User — 1:N — <strong>CareDemand</strong>(수요/요청조건)</li>
+<li class="not-prose space-y-2"><strong>Caregiver</strong>(돌보미) — 1:1 — <strong>CaregiverProfile</strong>(공개범위·희망시급·유형·지역)</li>
+<li class="not-prose space-y-2">Caregiver — 1:N — <strong>AvailabilitySlot</strong> / <strong>BlockedSlot</strong></li>
+<li class="not-prose space-y-2">Caregiver — 1:N — <strong>CredentialDoc</strong>(자격·범죄경력·만료일)</li>
+<li class="not-prose space-y-2">Caregiver — N — <strong>ReviewDecision</strong>(심사이력)</li>
+<li class="not-prose space-y-2"><strong>MatchRequest</strong>(demand + caregiver + status)</li>
+<li class="not-prose space-y-2"><strong>MatchEvent</strong>(상태전이 감사로그)</li>
+<li class="not-prose space-y-2"><strong>Consent</strong> + <strong>ConsentHistory</strong></li>
+<li class="not-prose space-y-2"><strong>FavoriteCaregiver</strong></li>
+<li class="not-prose space-y-2"><strong>ActivityReport</strong>(활동/미활동 + 권장: 일지본문·체크리스트)</li>
+<li class="not-prose space-y-2"><strong>SatisfactionReview</strong>(점수·후기·이용/미이용)</li>
+<li class="not-prose space-y-2"><strong>VoucherEligibleUser</strong> / <strong>VoucherClaim</strong> / <strong>VoucherPayout</strong></li>
+<li class="not-prose space-y-2"><strong>NotificationLog</strong>(채널·템플릿·성공실패·매칭 FK)</li>
+<li class="not-prose space-y-2"><strong>AdminAuditLog</strong></li>
+</ul>
+<h3 class="editor-heading-block">MatchRequest status</h3>
+<p class="editor-paragraph-block"><code class="editor-code-inline">DRAFT | REQUESTED | APPROVED | CONFIRMED | CANCELLED | COMPLETED | NO_SHOW</code></p>
+<p class="editor-paragraph-block">부가 필드: <code class="editor-code-inline">cancel_reason</code>, <code class="editor-code-inline">auto_cancel_at</code>, <code class="editor-code-inline">contact_revealed_at</code></p>
+<h3 class="editor-heading-block">상태머신</h3>
+<p class="editor-paragraph-block"re><code class="editor-code-inline">REQUESTED → APPROVED → CONFIRMED → COMPLETED
+가지: 각 단계 CANCELLED
+      승인 후 미확정 AUTO_CANCEL
+      확정 후 NO_SHOW
+</code></pre>
+<h3 class="editor-heading-block">민감정보 규칙 (DB도 동일)</h3>
+<ul class="list-disc pl-7 space-y-(--list-spacing-y)">
+<li class="not-prose space-y-2">확정 전: 아이 민감필드·상세주소 → 암호화 + 접근 거부</li>
+<li class="not-prose space-y-2">확정 후: 해당 Match의 Caregiver만 read</li>
+<li class="not-prose space-y-2">동의 철회 → 서비스 잠금 + 이력 보존</li>
+</ul>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">4. UX 플로우 권장</h2>
+<h3 class="editor-heading-block">사용자</h3>
+<ol class="list-decimal pl-7 space-y-(--list-spacing-y)">
+<li class="not-prose space-y-2">온보딩 동의 → 아이/수요 등록(임시저장)</li>
+<li class="not-prose space-y-2">조건 먼저(일시·유형·지역) → 결과 리스트(충족도·거리·평점·가능여부 뱃지)</li>
+<li class="not-prose space-y-2">카드: 자격뱃지 / 최근활동 / 평균만족 / 관심</li>
+<li class="not-prose space-y-2">상세 → 신청(남은 슬롯 “2/3명”) → 내 신청함 타임라인</li>
+<li class="not-prose space-y-2">승인되면 확정 CTA 강조(마감 카운트다운)</li>
+<li class="not-prose space-y-2">돌봄 다음날: 만족도·후기 → (대상자) 바우처 청구</li>
+</ol>
+<h3 class="editor-heading-block">돌보미</h3>
+<ol class="list-decimal pl-7 space-y-(--list-spacing-y)">
+<li class="not-prose space-y-2">프로필·증빙 제출 → 심사상태(대기/보완/승인/만료 D-day)</li>
+<li class="not-prose space-y-2">캘린더(가능/불가/확정)</li>
+<li class="not-prose space-y-2">수신함: 신청 카드 → 승인/거절(사유)</li>
+<li class="not-prose space-y-2">확정 후: 연락처·아이정보 잠금해제 UI 명확히</li>
+<li class="not-prose space-y-2">익일: 활동실적(권장: 간단 일지)</li>
+</ol>
+<h3 class="editor-heading-block">관리자</h3>
+<ul class="list-disc pl-7 space-y-(--list-spacing-y)">
+<li class="not-prose space-y-2">심사큐 / 매칭모니터 / 미입력 독려 / 바우처 / 통계·엑셀 / 알림 실패 재처리</li>
+<li class="not-prose space-y-2">운영 대시보드: 오늘 신청·승인대기·자동취소 임박·알림실패</li>
+</ul>
+<h3 class="editor-heading-block">벤치에서 가져올 UX 디테일</h3>
+<table>
+<thead>
+<tr>
+<th>패턴</th>
+<th>출처</th>
+<th>적용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>조건충족도 % + 정렬 설명</td>
+<td>공고+맘시터</td>
+<td>왜 이 순위인지 툴팁</td>
+</tr>
+<tr>
+<td>관심/즐겨찾기</td>
+<td>공고·UrbanSitter</td>
+<td>있음. “새 가능일정 알림”은 추가 추천</td>
+</tr>
+<tr>
+<td>돌봄 패턴 저장</td>
+<td>idolbom</td>
+<td>반복일정 템플릿</td>
+</tr>
+<tr>
+<td>인증 뱃지·만료일</td>
+<td>맘시터·Care</td>
+<td>심사항목별 뱃지</td>
+</tr>
+<tr>
+<td>응답시간/재이용</td>
+<td>UrbanSitter</td>
+<td>v1.1 가능</td>
+</tr>
+<tr>
+<td>채팅·면접</td>
+<td>맘시터·마미든든</td>
+<td>공고엔 없음 → 보완안 문서 참고</td>
+</tr>
+</tbody>
+</table>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">5. 화면 IA 제안</h2>
+<p class="editor-paragraph-block"re><code class="editor-code-inline">[공통] 로그인(SSO) · 동의 · 알림함 · 고객센터/신고
+
+사용자: 홈 · 내아이/수요 · 돌보미찾기 · 관심 · 신청내역 · 후기 · 바우처
+돌보미: 홈 · 내프로필/심사 · 캘린더 · 받은신청 · 활동실적 · 정산안내(선택)
+관리자: 대시보드 · 돌보미심사 · 수요자 · 매칭모니터 · 일정 · 실적/후기
+         · 바우처 · 통계/엑셀 · 알림로그 · 동의이력 · 운영설정(정렬가중치·만료일)
+</code></pre>
+<hr class="editor-hr-block" />
+<h2 class="editor-heading-block">6. 한줄 결론</h2>
+<p class="editor-paragraph-block">공고 = 매칭·심사·알림·바우처 백본은 있음.<br />
+벤치 방향 = <strong>idolbom(공공 규칙) + 맘시터(검색/신뢰 UX)</strong> 투트랙.<br />
+빠진 항목·보완 권고는 별도 문서 <code class="editor-code-inline">공고-보완권고.md</code> 참고.</p>

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('바우처 지원 분류')"></head><body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a><h1>바우처 지원 분류</h1>
+  <p>지원 분류의 코드와 이름을 관리합니다. 금액·지원 대상자 승인·청구 적용 기준은 별도로 준비 중입니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
+  <section th:if="${unavailableMessage == null}" data-review-categories data-voucher-categories class="admin-consents" th:attr="data-api-url=@{/api/admin/voucher-categories},data-history-base-url=@{/admin/voucher-categories},data-login-url=@{/login}">
+    <form data-category-form class="child-form" novalidate>
+      <h2 data-category-title class="consent-section-title">새 지원 분류</h2>
+      <fieldset data-category-fields class="child-fields" disabled><legend>분류 내용</legend>
+        <div class="table-filter"><label for="category-code">분류 코드(필수)</label><input id="category-code" name="code" required pattern="[A-Za-z0-9_\-]{1,64}" maxlength="64" class="krds-input" autocomplete="off"><p>영문·숫자·밑줄(_)·하이픈(-)을 사용합니다. 생성 후 코드는 바꿀 수 없습니다.</p></div>
+        <div class="table-filter"><label for="category-name">이름(필수)</label><input id="category-name" name="name" required maxlength="128" class="krds-input" autocomplete="off"></div>
+      </fieldset>
+      <div class="table-filter-actions"><button type="submit" data-category-save class="krds-btn medium primary" disabled>분류 저장</button><button type="button" data-category-new class="krds-btn medium secondary" disabled>새 분류 작성</button></div>
+      <p data-category-feedback role="status" aria-live="polite" tabindex="-1"></p>
+    </form>
+    <h2 class="consent-section-title">조회 조건</h2><form th:replace="voucher-category-fragments :: filters(false)"></form><div th:replace="voucher-category-fragments :: table(false)"></div>
+  </section>
+  <a th:href="@{/admin/voucher-categories}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script><footer th:replace="fragments :: footer"></footer>
+</body></html>

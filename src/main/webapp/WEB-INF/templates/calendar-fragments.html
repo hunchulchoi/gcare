@@ -1,0 +1,11 @@
+<!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><body><th:block th:fragment="view(admin)">
+<h2>월간 일정</h2><form data-calendar-filters class="table-filters"><div class="table-filter"><label for="slot-month">조회 월</label><input id="slot-month" type="month" name="month" required class="krds-input"></div>
+<div th:if="${admin}" class="table-filter"><label for="slot-member">돌보미 회원 ID</label><input id="slot-member" name="memberId" maxlength="255" class="krds-input" placeholder="전체 또는 정확한 회원 ID"></div>
+<div class="table-filter"><label for="slot-query">일정 ID 검색</label><input id="slot-query" name="q" type="search" maxlength="36" class="krds-input" placeholder="일정 ID의 앞부분"></div>
+<div class="table-filter"><label for="slot-filter-kind">유형</label><select id="slot-filter-kind" name="kind" class="krds-form-select"><option value="">전체</option><option value="AVAILABLE">가능</option><option value="BLOCKED">불가</option></select></div>
+<div class="table-filter"><label for="slot-filter-status">보관 상태</label><select id="slot-filter-status" name="status" class="krds-form-select"><option value="STORED">저장</option><option value="ARCHIVED">보관</option><option value="ALL">전체</option></select></div>
+<button data-calendar-search type="submit" class="krds-btn medium primary" disabled>조회</button><button data-calendar-retry type="button" class="krds-btn medium secondary" disabled>다시 조회</button></form>
+<p>범례: 가능 · 불가 · 보관. 날짜를 선택하면 해당 날짜의 구간을 확인합니다. 가능·불가가 겹치면 두 입력을 각각 표시합니다.</p>
+<p data-calendar-status role="status" aria-live="polite" tabindex="-1">불러오는 중입니다.</p><ol data-calendar-grid class="calendar-grid" aria-label="월간 일정 날짜"></ol>
+<h2>일정 목록</h2><p data-calendar-list-status role="status" aria-live="polite"></p><div class="data-table-scroll" tabindex="0" role="region" aria-label="일정 목록. 좌우로 이동할 수 있습니다."><table data-calendar-table class="data-table" aria-busy="true"><caption th:text="${admin ? '조회 월의 돌보미 일정' : '조회 월의 본인 일정'}">조회 월의 일정</caption><thead></thead><tbody></tbody></table></div>
+<nav aria-label="일정 목록 페이지" class="table-pagination"><button type="button" data-calendar-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-calendar-page></span><button type="button" data-calendar-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav></th:block></body></html>

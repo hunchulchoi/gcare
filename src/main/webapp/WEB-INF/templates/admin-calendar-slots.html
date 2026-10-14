@@ -1,0 +1,14 @@
+<!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="fragments :: head('돌보미 일정 조회')"></head><body><header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1"><a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a><h1>돌보미 일정 조회</h1>
+<p>저장된 돌보미별 가능·불가 구간을 조회합니다. 저장된 불가 구간의 시간을 정정하거나 보관 삭제할 수 있습니다. 신규 불가 등록·확정 일정·검색 가용성 연계는 준비 중입니다.</p>
+<div th:if="${unavailableMessage != null}" class="consent-notice" role="status" th:text="${unavailableMessage}"></div>
+<section th:if="${unavailableMessage == null}" data-calendar-manager data-admin-calendar class="admin-consents" th:attr="data-api-url=@{/api/admin/calendar-slots},data-login-url=@{/login},data-history-base-url=@{/admin/calendar}">
+<form data-calendar-form class="child-form" novalidate><h2 data-calendar-title>불가 구간을 선택해 주세요.</h2><p data-calendar-owner>목록에서 수정할 불가 구간을 선택해 주세요.</p>
+<fieldset data-calendar-fields class="child-fields" disabled><legend>불가 구간 시간 정정</legend>
+<div class="table-filter"><label for="admin-slot-start">시작(필수)</label><input id="admin-slot-start" name="startAt" type="datetime-local" step="0.001" required class="krds-input"></div>
+<div class="table-filter"><label for="admin-slot-end">종료(필수)</label><input id="admin-slot-end" name="endAt" type="datetime-local" step="0.001" required class="krds-input"></div>
+<p data-calendar-zone></p><div class="table-filter"><label for="admin-slot-reason">정정·보관 사유(필수)</label><textarea id="admin-slot-reason" name="changeReason" required rows="4" maxlength="4000" class="krds-input"></textarea><p>돌보미가 작성한 불가 사유는 유지합니다. 이 사유는 관리자 정정 이력에 기록됩니다.</p></div></fieldset>
+<div class="table-filter-actions"><button type="submit" data-calendar-save class="krds-btn medium primary" disabled>시간 정정 저장</button><button type="button" data-calendar-archive class="krds-btn medium secondary" disabled>보관 삭제</button><button type="button" data-calendar-new class="krds-btn medium tertiary" disabled>선택 해제</button></div>
+<p data-calendar-feedback role="status" aria-live="polite" tabindex="-1"></p></form>
+<th:block th:replace="calendar-fragments :: view(true)"></th:block></section>
+<a th:href="@{/admin/calendar}" class="krds-btn medium tertiary">화면 다시 불러오기</a></main><script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script><footer th:replace="fragments :: footer"></footer></body></html>

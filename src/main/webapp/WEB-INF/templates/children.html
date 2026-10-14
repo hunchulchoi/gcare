@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('아이정보 관리')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/user}" class="krds-btn small tertiary">이용자 메뉴로 돌아가기</a>
+  <h1>아이정보 관리</h1>
+  <p>돌봄 대상 아이의 정보를 관리합니다. 임시저장한 내용을 확인한 뒤 작성완료할 수 있습니다.</p>
+  <a th:href="@{/account/consents}" class="krds-btn small secondary">동의 관리</a>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
+    <p th:text="${unavailableMessage}">아이정보를 불러올 수 없습니다.</p>
+    <a th:href="@{/user/children}" class="krds-btn medium secondary">다시 불러오기</a>
+  </div>
+  <section th:if="${unavailableMessage == null}" data-child-manager class="child-manager"
+           th:attr="data-api-url=@{/api/children},data-login-url=@{/login},data-complete-available=${formPolicy.completeAvailable},data-sensitive-allowed=${formPolicy.sensitiveAllowed},data-archive-available=${formPolicy.archiveAvailable},data-required-fields=${#strings.listJoin(formPolicy.requiredFields, ',')}">
+    <h2 class="consent-section-title">등록된 아이</h2>
+    <ul data-child-list class="child-list">
+      <li th:each="child : ${children}"><button type="button" class="krds-btn medium secondary" disabled
+          th:attr="data-child-id=${child.childId}" th:text="${child.relation ?: '아이'} + ' · ' + ${child.birthYearMonth ?: '생년월 미입력'} + ' · ' + (${child.writeStatus == 'COMPLETE'} ? '작성완료' : '임시저장')">아이정보</button></li>
+      <li th:if="${#lists.isEmpty(children)}">등록된 아이가 없습니다.</li>
+    </ul>
+    <div class="consent-actions"><button type="button" data-child-new class="krds-btn medium secondary" disabled>새 아이정보 등록</button>
+      <button type="button" data-child-reload class="krds-btn medium tertiary" disabled>현재 정보 다시 불러오기</button></div>
+    <noscript><p class="consent-notice">등록된 아이의 요약은 확인할 수 있습니다. 저장·수정하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
+    <p data-child-feedback role="status" aria-live="polite"></p>
+    <form data-child-form class="child-form" novalidate>
+      <h2 data-child-form-title tabindex="-1" class="consent-section-title">새 아이정보</h2>
+      <p>작성완료 필수항목은 완료 단계에서 확인합니다. 임시저장은 빈 항목을 남길 수 있습니다.</p>
+      <fieldset data-child-general class="child-fields" disabled><legend>기본 정보</legend>
+        <div class="table-filter"><label for="child-gender">성별 <span data-required-for="gender"></span></label>
+          <input id="child-gender" name="gender" class="krds-input" maxlength="16" autocomplete="off"></div>
+        <div class="table-filter"><label for="child-relation">관계 <span data-required-for="relation"></span></label>
+          <input id="child-relation" name="relation" class="krds-input" maxlength="64" autocomplete="off"></div>
+        <div class="table-filter"><label for="child-birth">생년월 <span data-required-for="birthYearMonth"></span></label>
+          <input id="child-birth" name="birthYearMonth" type="month" class="krds-input" min="0001-01" max="9999-12" autocomplete="off"></div>
+      </fieldset>
+      <p data-child-sensitive-notice>민감정보를 입력하려면 해당 동의가 필요합니다.</p>
+      <fieldset data-child-sensitive class="child-fields" disabled><legend>돌봄에 필요한 민감정보</legend>
+        <div class="table-filter"><label for="child-allergy">알레르기</label><textarea id="child-allergy" name="allergy" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+        <div class="table-filter"><label for="child-medication">복약</label><textarea id="child-medication" name="medication" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+        <div class="table-filter"><label for="child-condition">장애·질환</label><textarea id="child-condition" name="disabilityDisease" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+        <div class="table-filter"><label for="child-notes">돌봄 유의사항</label><textarea id="child-notes" name="notes" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+      </fieldset>
+      <p data-child-policy-notice></p>
+      <div class="consent-actions">
+        <button type="submit" name="saveMode" value="DRAFT" class="krds-btn medium secondary" data-child-draft disabled>임시저장</button>
+        <button type="submit" name="saveMode" value="COMPLETE" class="krds-btn medium primary" data-child-complete disabled>작성완료</button>
+        <button type="button" data-child-archive class="krds-btn medium tertiary" hidden disabled>목록에서 삭제</button>
+      </div>
+    </form>
+    <a th:href="@{/user/children}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
+  </section>
+</main>
+<footer th:replace="fragments :: footer"></footer>
+</body>
+</html>

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('심사 카테고리 변경 이력')"></head><body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin/review-categories}" class="krds-btn small tertiary">카테고리 목록으로 돌아가기</a><h1>심사 카테고리 변경 이력</h1>
+  <p>각 변경 시점의 이름·대상·상태와 관리자·시각을 확인합니다. 과거 기록은 수정하거나 삭제할 수 없습니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
+  <section th:if="${unavailableMessage == null}" data-review-categories data-category-history class="admin-consents" th:attr="data-api-url=@{/api/admin/review-categories/{code}/history(code=${category.code})},data-login-url=@{/login}">
+    <h2 th:text="${category.code + ' · ' + category.name}"></h2><form th:replace="review-category-fragments :: filters(true)"></form><div th:replace="review-category-fragments :: table(true)"></div>
+  </section>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script><footer th:replace="fragments :: footer"></footer>
+</body></html>

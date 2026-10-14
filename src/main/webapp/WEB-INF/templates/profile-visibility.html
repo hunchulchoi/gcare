@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('프로필 공개 범위 작성본')"></head><body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin/review-categories}" class="krds-btn small tertiary">심사 기준으로 돌아가기</a><h1>프로필 공개 범위 작성본</h1>
+  <p>공개 허용 항목의 작성본을 관리합니다. 작성본을 저장해도 현재 검색·상세 공개 정보는 변경되지 않습니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
+  <section th:if="${unavailableMessage == null}" data-profile-visibility class="admin-consents" th:attr="data-api-url=@{/api/admin/profile-visibility},data-login-url=@{/login}">
+    <h2 class="consent-section-title">현재 작성본</h2><p data-visibility-saved></p><p data-visibility-policy role="status"></p>
+    <form data-visibility-form class="child-form">
+      <fieldset data-visibility-fields class="child-fields" disabled><legend>공개 허용 항목 선택</legend><p>선택한 항목이 없으면 공개 항목 없음으로 기록합니다.</p><div data-visibility-choices class="consent-options"></div></fieldset>
+      <div class="table-filter-actions"><button type="submit" data-visibility-save class="krds-btn medium primary" disabled>작성본 저장</button><button type="button" data-visibility-reload class="krds-btn medium secondary" disabled>현재 작성본 다시 불러오기</button></div>
+      <p data-visibility-feedback role="status" aria-live="polite" tabindex="-1"></p>
+    </form>
+    <h2 class="consent-section-title">변경 이력</h2>
+    <form data-visibility-filters class="table-filters">
+      <div class="table-filter"><label for="visibility-query">관리자 ID·기준 버전 검색</label><input id="visibility-query" name="q" type="search" maxlength="128" class="krds-input" disabled></div>
+      <div class="table-filter"><label for="visibility-policy-filter">기준 버전(일치)</label><input id="visibility-policy-filter" name="policyVersion" pattern="[A-Za-z0-9_\-]{1,64}" maxlength="64" class="krds-input" disabled></div>
+      <div class="table-filter"><label for="visibility-size">페이지당 표시</label><select id="visibility-size" name="size" class="krds-form-select" disabled><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled>조회</button><button type="button" data-visibility-retry class="krds-btn medium secondary" disabled>다시 조회</button></div>
+    </form>
+    <p data-visibility-status role="status" aria-live="polite" tabindex="-1"></p>
+    <div class="data-table-scroll" role="region" aria-label="공개 범위 변경 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다." tabindex="0"><table data-visibility-table class="data-table"><caption>공개 범위 작성본 변경 이력</caption><thead></thead><tbody></tbody></table></div>
+    <nav aria-label="변경 이력 페이지" class="table-pagination"><button type="button" data-visibility-prev class="krds-btn small secondary" disabled>이전 페이지</button><span data-visibility-page></span><button type="button" data-visibility-next class="krds-btn small secondary" disabled>다음 페이지</button></nav>
+  </section>
+  <a th:href="@{/admin/profile-visibility}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script><footer th:replace="fragments :: footer"></footer>
+</body></html>

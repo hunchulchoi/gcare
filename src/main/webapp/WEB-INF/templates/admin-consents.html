@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('동의 상태·이력 조회')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
+  <h1>동의 상태·이력 조회</h1>
+  <p>회원·항목별 현재 동의 상태와 문안 버전, 변경 이력을 확인합니다. 검색은 회원 식별값과 항목 코드를 대상으로 합니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
+    <p th:text="${unavailableMessage}">조회 서비스를 준비 중입니다.</p>
+    <a th:href="@{/admin/consents}" class="krds-btn medium secondary">다시 불러오기</a>
+  </div>
+  <section th:if="${unavailableMessage == null}" data-admin-consents class="admin-consents"
+           th:attr="data-current-url=@{/api/admin/consents},data-history-url=@{/api/admin/consent-history},data-login-url=@{/login}">
+    <h2 class="consent-section-title">조회 조건</h2>
+    <form data-table-filters class="table-filters">
+      <div class="table-filter"><label for="consent-mode">조회 대상</label>
+        <select id="consent-mode" name="mode" class="krds-form-select"><option value="current">현재 상태</option><option value="history">변경 이력</option></select></div>
+      <div class="table-filter"><label for="consent-query">검색어</label>
+        <input id="consent-query" name="q" type="search" maxlength="255" class="krds-input" placeholder="회원 식별값 또는 항목 코드"></div>
+      <div class="table-filter"><label for="consent-member">회원 식별값(일치)</label>
+        <input id="consent-member" name="memberId" maxlength="255" class="krds-input"></div>
+      <div class="table-filter"><label for="consent-item">항목 코드(일치)</label>
+        <input id="consent-item" name="itemCode" maxlength="64" pattern="[A-Za-z0-9_\-]*" class="krds-input"></div>
+      <div class="table-filter"><label for="consent-state">상태</label>
+        <select id="consent-state" name="state" class="krds-form-select"><option value="">전체</option><option value="AGREED">동의</option><option value="DISAGREED">미동의</option><option value="WITHDRAWN">철회</option></select></div>
+      <div class="table-filter"><label for="consent-size">페이지당 표시</label>
+        <select id="consent-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
+        <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
+    </form>
+    <noscript><p class="consent-notice">목록을 조회하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
+    <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="동의 조회 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table class="data-table" data-consent-table aria-busy="true"><caption>회원별 현재 동의 상태</caption><thead></thead><tbody></tbody></table>
+    </div>
+    <nav class="table-pagination" aria-label="목록 페이지">
+      <button type="button" class="krds-btn medium secondary" data-table-prev disabled>이전 페이지</button>
+      <span data-table-page>아직 조회하지 않았습니다.</span>
+      <button type="button" class="krds-btn medium secondary" data-table-next disabled>다음 페이지</button>
+    </nav>
+  </section>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script>
+<footer th:replace="fragments :: footer"></footer>
+</body>
+</html>

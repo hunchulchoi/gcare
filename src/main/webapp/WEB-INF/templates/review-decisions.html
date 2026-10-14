@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('제출 항목별 심사')"></head><body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin/profile-submissions}" class="krds-btn small tertiary">제출 목록으로 돌아가기</a><h1>제출 항목별 심사</h1>
+  <p>제출 당시 사전정보와 기준 사본을 확인하고 항목별 판단을 기록합니다. 항목 승인만으로 공개 자격이나 회원 승인이 확정되지는 않습니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
+  <section th:if="${unavailableMessage == null}" data-review-decision-editor data-profile-history data-review-decision-history class="admin-consents"
+      th:attr="data-api-url=@{/api/admin/profile-submissions/{id}/decisions(id=${submissionId})},data-source-url=@{/api/admin/profile-submissions/{id}(id=${submissionId})},data-source-id=${submissionId},data-category-url=@{/api/admin/review-categories},data-login-url=@{/login}">
+    <h2>제출 사본</h2><div data-review-source class="profile-snapshot" role="region" aria-label="제출 당시 사전정보">제출 사본을 불러오는 중입니다.</div>
+    <h2>심사 기준</h2><p><a th:href="@{/admin/review-categories}" target="_blank" rel="noopener noreferrer" class="krds-btn small tertiary">기준 목록 확인(새 창)</a>에서 적용된 기준 코드를 확인할 수 있습니다.</p>
+    <form data-review-criteria class="table-filters">
+      <div class="table-filter"><label for="review-code">기준 코드</label><input id="review-code" name="code" required maxlength="64" pattern="[A-Za-z0-9_\-]+" class="krds-input" disabled></div>
+      <div class="table-filter-actions"><button type="submit" class="krds-btn medium secondary" disabled>기준 불러오기</button></div>
+    </form>
+    <p data-review-criteria-summary role="status">적용된 기준을 불러와 주세요.</p>
+    <form data-review-form class="table-filters">
+      <div class="table-filter"><label for="review-file">심사할 제출 증빙</label><select id="review-file" name="credentialId" class="krds-form-select" disabled><option value="">사전정보 항목</option></select></div>
+      <div class="table-filter"><label for="review-result">판단</label><select id="review-result" name="result" class="krds-form-select" disabled><option value="">선택</option><option value="APPROVE">항목 승인</option><option value="SUPPLEMENT">보완</option><option value="REJECT">반려</option></select></div>
+      <div class="table-filter"><label for="review-from">승인 시작일</label><input id="review-from" name="validFrom" type="date" class="krds-input" disabled></div>
+      <div class="table-filter"><label for="review-to">승인 종료일</label><input id="review-to" name="validTo" type="date" class="krds-input" disabled></div>
+      <div class="table-filter"><label for="review-reason">판단 사유</label><textarea id="review-reason" name="reason" required maxlength="4000" class="krds-input" rows="4" disabled></textarea></div>
+      <div class="table-filter-actions"><button type="submit" data-review-save class="krds-btn medium primary" disabled>심사 기록 저장</button></div>
+    </form>
+    <p data-review-policy role="status">심사 정책을 확인하는 중입니다.</p>
+    <p data-review-previous role="status">직전 결정을 확인하려면 기준을 불러와 주세요.</p>
+    <p data-review-feedback role="status" aria-live="polite" tabindex="-1"></p>
+    <a th:href="@{/admin/profile-submissions/{id}/review(id=${submissionId})}" class="krds-btn medium secondary">화면 다시 불러오기</a>
+    <h2>결정 이력</h2>
+    <form data-table-filters class="table-filters">
+      <div class="table-filter"><label for="decision-query">검색어</label><input id="decision-query" name="q" type="search" maxlength="128" class="krds-input" placeholder="기준 코드·심사자 ID·결정 ID"></div>
+      <div class="table-filter"><label for="decision-result-filter">판단 필터</label><select id="decision-result-filter" name="result" class="krds-form-select"><option value="">전체</option><option value="APPROVE">항목 승인</option><option value="SUPPLEMENT">보완</option><option value="REJECT">반려</option></select></div>
+      <div class="table-filter"><label for="decision-code-filter">기준 코드(일치)</label><input id="decision-code-filter" name="categoryCode" maxlength="64" pattern="[A-Za-z0-9_\-]*" class="krds-input"></div>
+      <div class="table-filter"><label for="decision-size">페이지당 표시</label><select id="decision-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter-actions"><button type="submit" data-table-search class="krds-btn medium primary" disabled>조회</button><button type="button" data-table-retry class="krds-btn medium secondary" disabled>다시 조회</button></div>
+    </form>
+    <noscript><p class="consent-notice">심사를 이용하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
+    <p data-table-status role="status" aria-live="polite">결정 이력을 불러오는 중입니다.</p>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="결정 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다."><table data-submission-table class="data-table" aria-busy="true"><caption>제출본 항목별 결정 이력</caption><thead></thead><tbody></tbody></table></div>
+    <nav class="table-pagination" aria-label="목록 페이지"><button type="button" data-table-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-table-page>아직 조회하지 않았습니다.</span><button type="button" data-table-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
+  </section>
+</main><script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script><footer th:replace="fragments :: footer"></footer>
+</body></html>

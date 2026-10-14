@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('서비스 전체 메뉴')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <nav aria-label="현재 위치"><ol class="location-path"><li><a th:href="@{/}">홈</a></li><li aria-current="page">서비스 전체 메뉴</li></ol></nav>
+  <h1>서비스 전체 메뉴</h1>
+  <p>회원에게 부여된 역할의 메뉴를 표시합니다. 준비 중인 기능은 아직 이용할 수 없습니다.</p>
+  <details th:each="section : ${sections}" class="service-section" open>
+    <summary><h2 th:text="${section.label} + ' 서비스'">서비스</h2></summary>
+    <a th:href="@{${section.path}}" th:text="${section.label} + ' 서비스 메인으로 이동'" class="krds-btn medium secondary">서비스 메인</a>
+    <nav th:attr="aria-label=${section.label} + ' 서비스 메뉴'">
+      <ul th:replace="fragments :: serviceMenus(${section.menus},${section.menuLinks},${section.childManagement})"></ul>
+    </nav>
+  </details>
+  <a th:href="@{/account}" class="krds-btn medium tertiary">내 정보로 이동</a>
+</main>
+<footer th:replace="fragments :: footer"></footer>
+</body>
+</html>

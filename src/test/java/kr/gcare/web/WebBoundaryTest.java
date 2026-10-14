@@ -1,0 +1,227 @@
+package kr.gcare.web;
+
+import kr.gcare.config.SecurityConfig;
+import kr.gcare.config.WebConfig;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
+import static kr.gcare.support.TestMembers.member;
+import kr.gcare.security.MemberRole;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import static org.junit.Assert.assertTrue;
+
+@RunWith(SpringJUnit4ClassRunner.class)
+@WebAppConfiguration
+@ContextConfiguration(classes = {WebConfig.class, SecurityConfig.class})
+public class WebBoundaryTest {
+    @Autowired private WebApplicationContext context;
+    private MockMvc mvc;
+
+    @Test public void caregiverProfileWithoutPersistenceHasNoWorkingForm() throws Exception {
+        mvc.perform(get("/caregiver/profile").with(authentication(member("caregiver", "Test", MemberRole.CAREGIVER))))
+            .andExpect(status().isServiceUnavailable()).andExpect(content().string(not(containsString("data-profile-manager"))));
+    }
+
+    @Before public void setUp() {
+        mvc = webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test public void referrerPolicyProtectsPagesAssetsAndSecurityFailureResponses() throws Exception {
+        mvc.perform(get("/"))
+            .andExpect(status().isOk()).andExpect(header().string("Referrer-Policy", "no-referrer"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+            .andExpect(header().string("X-Frame-Options", "DENY"));
+        mvc.perform(get("/assets/app.js"))
+            .andExpect(status().isOk()).andExpect(header().string("Referrer-Policy", "no-referrer"));
+        mvc.perform(get("/account").with(authentication(member("u1", "Test", MemberRole.USER))))
+            .andExpect(status().isOk()).andExpect(header().string("Referrer-Policy", "no-referrer"));
+        mvc.perform(get("/account"))
+            .andExpect(status().isFound()).andExpect(header().string("Referrer-Policy", "no-referrer"));
+        mvc.perform(get("/api/private"))
+            .andExpect(status().isUnauthorized()).andExpect(header().string("Referrer-Policy", "no-referrer"));
+        mvc.perform(get("/admin").with(authentication(member("u1", "Test", MemberRole.USER))))
+            .andExpect(status().isForbidden()).andExpect(header().string("Referrer-Policy", "no-referrer"));
+        mvc.perform(delete("/api/session").with(authentication(member("u1", "Test", MemberRole.USER))))
+            .andExpect(status().isForbidden()).andExpect(header().string("Referrer-Policy", "no-referrer"));
+        mvc.perform(get("/login"))
+            .andExpect(status().isServiceUnavailable()).andExpect(header().string("Referrer-Policy", "no-referrer"));
+    }
+
+    @Test public void homeRendersThymeleafAndKrdsWithoutBootstrap() throws Exception {
+        mvc.perform(get("/"))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("아이돌봄 매칭 서비스")))
+            .andExpect(content().string(containsString("krds")))
+            .andExpect(content().string(not(containsString("bootstrap"))))
+            .andExpect(content().string(not(containsString("th:text"))));
+    }
+
+    @Test public void protectedPageRequiresLogin() throws Exception {
+        mvc.perform(get("/account")).andExpect(status().isFound())
+            .andExpect(redirectedUrl("/login"));
+    }
+
+    @Test public void htmxCannotInsertLoginMarkupIntoProtectedFragment() throws Exception {
+        mvc.perform(get("/account").header("HX-Request", "true"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("HX-Redirect", "/login"));
+    }
+
+    @Test public void apiDoesNotRedirectOrLeakSessionDetails() throws Exception {
+        mvc.perform(get("/api/private"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(content().contentTypeCompatibleWith("application/json"))
+            .andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+    }
+
+    @Test public void authenticatedAccountEscapesMemberName() throws Exception {
+        mvc.perform(get("/account").with(authentication(member("member-1", "<script>evil</script>", MemberRole.USER))))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("&lt;script&gt;evil&lt;/script&gt;")))
+            .andExpect(content().string(not(containsString("<script>evil</script>"))));
+    }
+
+    @Test public void logoutRequiresCsrfAndClearsSession() throws Exception {
+        mvc.perform(post("/logout").with(user("member")))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/logout").with(user("member")).with(csrf()))
+            .andExpect(status().isFound()).andExpect(redirectedUrl("/"));
+    }
+
+    @Test public void restSessionDeletionRequiresCsrfAndReturnsNoContent() throws Exception {
+        mvc.perform(delete("/api/session").with(authentication(member("u1", "이용자", MemberRole.USER))))
+            .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/session").with(authentication(member("u1", "이용자", MemberRole.USER))).with(csrf()))
+            .andExpect(status().isNoContent());
+    }
+
+    @Test public void restLogoutInvalidatesAuthenticatedSessionAndPreservesContextPath() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        SecurityContextImpl securityContext = new SecurityContextImpl();
+        securityContext.setAuthentication(member("u1", "이용자", MemberRole.USER));
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+            securityContext);
+        mvc.perform(delete("/gcare/api/session").contextPath("/gcare").servletPath("/api/session")
+            .session(session).with(csrf()).header("HX-Request", "true"))
+            .andExpect(status().isNoContent()).andExpect(header().string("HX-Redirect", "/gcare/"));
+        assertTrue("Authenticated session must be invalidated", session.isInvalid());
+    }
+
+    @Test public void loginDoesNotPretendSsoIsConnected() throws Exception {
+        mvc.perform(get("/login")).andExpect(status().isServiceUnavailable())
+            .andExpect(content().string(containsString("통합 로그인 연계 준비 중")));
+    }
+
+    @Test public void childPageWithoutPersistenceShowsUnavailableInsteadOfWorkingForm() throws Exception {
+        mvc.perform(get("/user/children").with(authentication(member("u1", "Test", MemberRole.USER))))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(content().string(not(containsString("data-child-manager"))));
+    }
+    @Test public void demandPageWithoutPersistenceShowsUnavailable() throws Exception {
+        mvc.perform(get("/user/care-demands").with(authentication(member("u1","Test",MemberRole.USER))))
+            .andExpect(status().isServiceUnavailable()).andExpect(content().string(not(containsString("data-demand-manager"))));
+    }
+    @Test public void sitemapRequiresMemberAndHtmxRedirectsSafely() throws Exception {
+        mvc.perform(get("/sitemap")).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
+        mvc.perform(get("/sitemap").header("HX-Request","true")).andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect","/login"));
+        mvc.perform(get("/sitemap").with(user("forged"))).andExpect(status().isForbidden());
+    }
+    @Test public void userSitemapShowsImplementedRoutesAndKeepsOtherRolesHidden() throws Exception {
+        mvc.perform(get("/gcare/sitemap").contextPath("/gcare").servletPath("/sitemap").with(authentication(member("u","Test",MemberRole.USER))))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(content().string(containsString("href=\"/gcare/user/children\"")))
+            .andExpect(content().string(containsString("href=\"/gcare/user/care-demands\"")))
+            .andExpect(content().string(containsString("href=\"/gcare/account/consents\"")))
+            .andExpect(content().string(containsString("돌보미 찾기")))
+            .andExpect(content().string(not(containsString("href=\"/gcare/admin"))))
+            .andExpect(content().string(not(containsString("href=\"/gcare/caregiver"))));
+    }
+    @Test public void caregiverSitemapIncludesCredentialsAndOnlyCaregiverServices() throws Exception {
+        mvc.perform(get("/sitemap").with(authentication(member("c","Test",MemberRole.CAREGIVER))))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("href=\"/caregiver/credentials\"")))
+            .andExpect(content().string(containsString("href=\"/caregiver/calendar\"")))
+            .andExpect(content().string(not(containsString("href=\"/user/children\""))))
+            .andExpect(content().string(not(containsString("href=\"/admin/profile-submissions\""))));
+    }
+    @Test public void adminSitemapIncludesImplementedAdminRoutesAndPendingFunctions() throws Exception {
+        mvc.perform(get("/sitemap").with(authentication(member("a","Test",MemberRole.ADMIN))))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("href=\"/admin/profile-submissions\"")))
+            .andExpect(content().string(containsString("href=\"/admin/voucher-categories\"")))
+            .andExpect(content().string(containsString("href=\"/admin/notification-templates\"")))
+            .andExpect(content().string(containsString("매칭 내역·정정")))
+            .andExpect(content().string(not(containsString("href=\"/user/children\""))));
+    }
+    @Test public void multiRoleSitemapListsOnlyGrantedRoleSections() throws Exception {
+        mvc.perform(get("/sitemap").with(authentication(member("both","Test",MemberRole.USER,MemberRole.CAREGIVER))))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("이용자 서비스")))
+            .andExpect(content().string(containsString("돌보미 서비스")))
+            .andExpect(content().string(not(containsString("관리자 서비스"))));
+    }
+    @Test public void workspaceAndCommonHeaderLinkToWorkingNavigation() throws Exception {
+        mvc.perform(get("/user").with(authentication(member("u","Test",MemberRole.USER))))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("href=\"/sitemap\"")))
+            .andExpect(content().string(containsString("href=\"/account/consents\"")))
+            .andExpect(content().string(not(containsString("<span>돌봄·아이정보</span>"))));
+    }
+    @Test public void visibilityPageWithoutPersistenceShowsUnavailableAndNoEditableRoot()throws Exception{
+        mvc.perform(get("/admin/profile-visibility").with(authentication(member("a","Test",MemberRole.ADMIN))))
+            .andExpect(status().isServiceUnavailable()).andExpect(content().string(not(containsString("data-profile-visibility"))));
+    }
+
+    @Test public void amountRulesApiDoesNotRedirectOrLeakSessionDetails() throws Exception {
+        String list="/api/admin/voucher-categories/amt-web/amount-rules";
+        String detail=list+"/00000000-0000-4000-8000-000000000099";
+        for(String path:new String[]{list,detail}){
+            mvc.perform(get(path))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")))
+                .andExpect(content().string(not(containsString("JSESSIONID"))));
+        }
+        mvc.perform(post(list).with(csrf()).contentType("application/json").content("{\"amount\":1}"))
+            .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+        mvc.perform(delete(detail).with(csrf()))
+            .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+        mvc.perform(get(list).with(authentication(member("u","Test",MemberRole.USER))))
+            .andExpect(status().isForbidden()).andExpect(content().string(containsString("ACCESS_DENIED")));
+    }
+
+    @Test public void careDemandSnapshotApiDoesNotRedirectOrLeakSessionDetails() throws Exception {
+        String list="/api/care-demands/00000000-0000-4000-8000-000000000021/snapshots";
+        String detail=list+"/00000000-0000-4000-8000-000000000022";
+        for(String path:new String[]{list,detail}){
+            mvc.perform(get(path))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")))
+                .andExpect(content().string(not(containsString("JSESSIONID"))));
+            mvc.perform(get(path).with(user("forged").roles("USER")))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(content().string(containsString("ACCESS_DENIED")));
+            mvc.perform(get(path).with(authentication(member("c","Test",MemberRole.CAREGIVER))))
+                .andExpect(status().isForbidden())
+                .andExpect(content().string(containsString("ACCESS_DENIED")));
+        }
+        mvc.perform(get("/api/care-demands").with(authentication(member("c","Test",MemberRole.CAREGIVER))))
+            .andExpect(status().isForbidden()).andExpect(content().string(containsString("ACCESS_DENIED")));
+    }
+}

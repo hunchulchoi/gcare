@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('내 정보')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <h1>내 정보</h1>
+  <p><span th:text="${memberName}">회원</span>님, 반갑습니다.</p>
+  <nav aria-label="역할별 서비스">
+    <a th:each="workspace : ${workspaces}" th:href="@{${workspace.path}}" th:text="${workspace.label} + ' 서비스'" class="krds-btn medium secondary">서비스</a>
+  </nav>
+  <a th:if="${roles.contains(T(kr.gcare.security.MemberRole).USER) or roles.contains(T(kr.gcare.security.MemberRole).CAREGIVER)}"
+     th:href="@{/account/consents}" class="krds-btn medium secondary">동의 관리</a>
+  <form method="post" th:action="@{/logout}" th:attr="hx-delete=@{/api/session}" hx-swap="none"><button type="submit" class="krds-btn medium tertiary">로그아웃</button></form>
+</main>
+<footer th:replace="fragments :: footer"></footer>
+</body>
+</html>

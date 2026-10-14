@@ -1,0 +1,120 @@
+package kr.gcare.web;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import kr.gcare.security.AccessPolicy;
+import kr.gcare.security.MemberRole;
+import kr.gcare.support.TestMembers;
+import org.junit.Before;
+import org.junit.Test;
+import org.springframework.security.core.Authentication;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.*;
+
+public class NavigationCatalogTest {
+    private NavigationCatalog catalog;
+
+    @Before
+    public void setUp() {
+        catalog = new NavigationCatalog(new AccessPolicy());
+    }
+
+    @Test
+    public void userLinksContainImplementedRoutesAndExcludePendingOnes() {
+        Map<String, String> links = catalog.linksFor(MemberRole.USER);
+        assertThat(links, hasEntry("동의 관리", "/account/consents"));
+        assertThat(links, hasEntry("아이정보 관리", "/user/children"));
+        assertThat(links, hasEntry("돌봄 수요 관리", "/user/care-demands"));
+
+        // Unimplemented menus must not have links
+        assertThat(links.containsKey("돌보미 찾기"), is(false));
+        assertThat(links.containsKey("관심 돌보미"), is(false));
+        assertThat(links.containsKey("신청 내역"), is(false));
+        assertThat(links.containsKey("만족도·후기"), is(false));
+        assertThat(links.containsKey("바우처 청구"), is(false));
+    }
+
+    @Test
+    public void caregiverLinksContainImplementedRoutesAndExcludePendingOnes() {
+        Map<String, String> links = catalog.linksFor(MemberRole.CAREGIVER);
+        assertThat(links, hasEntry("동의 관리", "/account/consents"));
+        assertThat(links, hasEntry("프로필·심사", "/caregiver/profile"));
+        assertThat(links, hasEntry("증빙 관리", "/caregiver/credentials"));
+        assertThat(links, hasEntry("일정 캘린더", "/caregiver/calendar"));
+
+        // Unimplemented menus must not have links
+        assertThat(links.containsKey("받은 신청"), is(false));
+        assertThat(links.containsKey("활동 실적"), is(false));
+    }
+
+    @Test
+    public void adminLinksContainImplementedRoutesAndExcludePendingOnes() {
+        Map<String, String> links = catalog.linksFor(MemberRole.ADMIN);
+        assertThat(links, hasEntry("동의 이력", "/admin/consents"));
+        assertThat(links, hasEntry("돌보미 심사", "/admin/profile-submissions"));
+        assertThat(links, hasEntry("심사 기준·공개 범위", "/admin/review-categories"));
+        assertThat(links, hasEntry("돌보미 일정", "/admin/calendar"));
+        assertThat(links, hasEntry("프로필 공개 범위", "/admin/profile-visibility"));
+        assertThat(links, hasEntry("바우처 지원 분류·금액규칙", "/admin/voucher-categories"));
+        assertThat(links, hasEntry("발송 업무 이벤트", "/admin/notification-events"));
+        assertThat(links, hasEntry("발송 템플릿 작성본", "/admin/notification-templates"));
+
+        // Unimplemented menus must not have links
+        assertThat(links.containsKey("돌보미 현황"), is(false));
+        assertThat(links.containsKey("심사 만료자"), is(false));
+        assertThat(links.containsKey("수요자 현황"), is(false));
+        assertThat(links.containsKey("매칭 내역·정정"), is(false));
+        assertThat(links.containsKey("활동 실적·만족도·후기"), is(false));
+        assertThat(links.containsKey("바우처 청구 현황"), is(false));
+        assertThat(links.containsKey("운영 통계·엑셀"), is(false));
+        assertThat(links.containsKey("알림 발송 이력"), is(false));
+    }
+
+    @Test
+    public void sectionsForUserIncludesChildManagementAndImplementedLinks() {
+        Authentication auth = TestMembers.member("u1", "이용자", MemberRole.USER);
+        List<Map<String, Object>> sections = catalog.sectionsFor(auth);
+        assertThat(sections, hasSize(1));
+
+        Map<String, Object> section = sections.get(0);
+        assertThat(section.get("label"), is("이용자"));
+        assertThat(section.get("path"), is("/user"));
+        assertThat(section.get("childManagement"), is(true));
+
+        @SuppressWarnings("unchecked")
+        Map<String, String> menuLinks = (Map<String, String>) section.get("menuLinks");
+        assertThat(menuLinks, hasEntry("동의 관리", "/account/consents"));
+        assertThat(menuLinks, hasEntry("아이정보 관리", "/user/children"));
+        assertThat(menuLinks, hasEntry("돌봄 수요 관리", "/user/care-demands"));
+    }
+
+    @Test
+    public void userNavigationProvidesConsistentCareDemandPathway() {
+        Map<String, String> userLinks = catalog.linksFor(MemberRole.USER);
+        assertThat(userLinks, hasEntry("돌봄 수요 관리", "/user/care-demands"));
+
+        List<String> userMenus = catalog.menusFor(MemberRole.USER);
+        assertThat(userMenus, hasItem("돌봄·아이정보"));
+
+        // Confirm unlinked menus remain without paths
+        for (String pending : Arrays.asList("돌보미 찾기", "관심 돌보미", "신청 내역", "만족도·후기", "바우처 청구")) {
+            assertThat(userLinks.containsKey(pending), is(false));
+        }
+    }
+    @Test
+    public void adminSitemapUsesAmountRuleLabelAndCategoryEntryPoint() {
+        String label="바우처 지원 분류·금액규칙";
+        Authentication auth=TestMembers.member("a1","관리자",MemberRole.ADMIN);
+        Map<String,Object> section=catalog.sectionsFor(auth).get(0);
+        @SuppressWarnings("unchecked") List<String> menus=(List<String>)section.get("menus");
+        @SuppressWarnings("unchecked") Map<String,String> links=(Map<String,String>)section.get("menuLinks");
+        assertThat(menus,hasItem(label));
+        assertThat(links,hasEntry(label,"/admin/voucher-categories"));
+        assertThat(menus,not(hasItem("바우처 대상·지원 기준")));
+        assertThat(catalog.menusFor(MemberRole.USER),not(hasItem(label)));
+        assertThat(catalog.menusFor(MemberRole.CAREGIVER),not(hasItem(label)));
+    }
+
+}

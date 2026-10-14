@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head(${workspaceLabel} + ' 서비스')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <h1 th:text="${workspaceLabel} + ' 서비스'">서비스</h1>
+  <p>이용 가능한 서비스 메뉴입니다. 준비 중인 기능은 아직 이용할 수 없습니다.</p>
+  <nav aria-label="서비스 전체 메뉴">
+    <ul th:replace="fragments :: serviceMenus(${menus},${menuLinks},${childManagement})"></ul>
+  </nav>
+  <a th:href="@{/account}" class="krds-btn medium tertiary">내 정보로 이동</a>
+</main>
+<footer th:replace="fragments :: footer"></footer>
+</body>
+</html>

@@ -1,0 +1,72 @@
+# ICARE-2 권한 계약
+
+현재 구현은 검증된 회원의 역할별 메뉴·URL 경계와 공통 소유권 정책이다. 실제 SSO·업무 DB·첨부파일·게시글 CRUD 연계는 미완료이며 이 문서와 정책 테스트만으로 ICARE-2 전체를 완료하지 않는다.
+
+## 인증 주체
+
+`MemberPrincipal`은 canonical `memberId`, 표시용 `displayName`, `ADMIN / USER / CAREGIVER` 역할 집합을 보관한다. 역할 집합은 생성 시 복사하고 수정 불가능하게 보관한다. 인증 제공자는 검증된 플랫폼 회원·권한만 이 타입과 `ROLE_*` 권한으로 매핑해야 한다.
+
+`AccessPolicy`는 인증된 토큰, 올바른 principal 타입, principal 역할과 토큰 권한의 일치를 함께 확인한다. 요청 본문·파라미터·일반 HTTP 헤더로 회원/역할을 정하지 않는다. 표시 이름을 회원 식별자로 비교하지 않는다.
+
+## 현재 경로와 역할
+
+| 경로 | 접근 | 설명 |
+| --- | --- | --- |
+| `/`, `/login`, `/assets/**` | 공개 | 홈·SSO 준비 안내·공개 정적 자산. 민감 증빙을 assets에 저장하지 않는다. |
+| `/account` | 검증된 회원 | 본인 표시 이름과 승인된 역할의 서비스 진입 |
+| `/user/**`, `/api/user/**`, `/files/user/**` | USER | 이용자 경로 경계 |
+| `/api/care-demands/**` | USER | 돌봄 수요 및 사본 REST. `/api/user/**` 밖이며 현재는 서비스 계층 USER 권한 및 소유권 검사가 본선이다. |
+| `/caregiver/**`, `/api/caregiver/**`, `/files/caregiver/**` | CAREGIVER | 돌보미 경로 경계 |
+| `/admin/**`, `/api/admin/**`, `/files/admin/**` | ADMIN | 운영 경로 경계 |
+| `/api/session` DELETE | CSRF 검증 | 세션 종료. 204. htmx에는 컨텍스트 경로를 반영한 HX-Redirect |
+| `/logout` POST | CSRF 검증 | JavaScript를 사용할 수 없는 경우의 표준 HTML 로그아웃 |
+
+역할을 여러 개 가진 회원은 승인된 각 서비스에 진입할 수 있다. ADMIN은 관리자 경로에서 관리 기능을 수행하며, USER/CAREGIVER 역할이 없으면 해당 역할 홈에 진입하지 않는다. 업무 리소스 API는 [REST 계약](rest-api.md)의 통합 리소스 경로를 우선하고 각 컨트롤러/서비스에 역할·소유권 검사를 추가한다. 위 네임스페이스 정책은 통합 리소스의 소유권 검사를 대신하지 않는다.
+
+## 소유권
+
+`canManageOwned(authentication, requiredRole, persistedOwnerId)`의 소유자는 서버가 조회한 영속 레코드에서 가져온다. 요청자의 ownerId를 전달하여 자기 요청을 승인하는 방식은 금지한다.
+
+- USER/CAREGIVER: 해당 역할과 canonical 회원 ID의 소유 일치가 필요하다.
+- ADMIN: 확인된 운영 리소스를 관리자 기능에서 관리한다. 정정·다운로드 감사와 개인정보 공개 범위는 각 기능에서 적용한다.
+- 소유자가 없거나 빈 값, 미인증·역할 미매핑·잘못된 principal·일반 문자열 identity는 거부한다.
+- 관리자라고 매칭 전 아이 민감정보를 공개 프로필에 반환하지 않는다. 민감정보 열람은 목적·관계·동의·매칭 상태를 추가로 검사한다.
+
+## 오류와 예외
+
+미인증 HTML은 로그인으로 이동한다. 미인증 JSON API는 `401 / AUTHENTICATION_REQUIRED`, htmx는 `401 + HX-Redirect`를 사용한다. 인증은 되었지만 권한이 부족한 API는 `403 / ACCESS_DENIED`, 일반 화면/htmx는 개인정보 없는 403 안내를 반환한다. CSRF 검증은 DELETE/POST 등 상태 변경에 적용하며 실패를 우회하지 않는다.
+
+## 돌봄 수요 및 사본 접근 경계 — ICARE-17
+
+돌봄 수요 관리 및 본인 불변 사본 이력의 접근 통제와 인가 경계다.
+
+* **화면 경로 URL ACL**:
+  - `/user/care-demands` (돌봄 수요 관리 화면) 및 `/user/care-demands/{demandId}/snapshots` (본인 사본 이력 화면)는 `/user/**` 패턴에 포함되어 Spring Security 필터 체인의 USER 역할 URL ACL에 의해 보호된다. 미인증은 로그인 페이지로 이동하며, 타 역할(CAREGIVER 등) 접근 시 403을 반환한다.
+* **REST API 접근 및 서비스 계층 인가**:
+  - `/api/care-demands/**` (돌봄 수요 및 사본 REST)는 리소스 중심 URI 설계에 따라 `/api/user/**` 네임스페이스 외부에 위치한다.
+  - 현재 이 경로의 권한 보호는 URL ACL 강제가 아닌, 서비스 계층에서 수행하는 엄격한 `USER` 역할 검증 및 회원 소유권(`persistedOwnerId == principal.memberId`) 검사가 본선 인가 경계로 동작한다 (URL ACL 강제는 보안 필터 검증 완료 전까지 확정 사실로 취급하지 않음).
+  - 미인증은 `401 / AUTHENTICATION_REQUIRED`, 권한 부재 및 필수 동의 철회는 `403 / ACCESS_DENIED`, 타인 소유 또는 존재하지 않는 수요/사본 접근은 `404`를 반환하여 리소스 존재 여부를 은닉한다.
+* **불변 사본 조회 비민감 경계**:
+  - 사본 조회 API(`GET /api/care-demands/{demandId}/snapshots?page&size`, `GET .../{snapshotId}`) 및 화면은 상세주소 암호문 복호화나 자녀 민감필드 복호화를 일체 수행하지 않는다.
+  - 비민감 조건과 자녀 3종(`gender`, `relation`, `birthYearMonth`) 일반 필드만 반환하므로 주소 동의 설정/암호화 키 부재 시에도 비민감 조회가 안전하게 허용된다.
+* **교차 링크**:
+  - 상세주소 AAD 재암호화 및 비민감 경계: [민감필드 저장 보호](sensitive-storage.md#돌봄-수요-사본의-민감정보-저장조회-경계--icare-17)
+  - 수요 사본 REST 및 화면 계약: [수요 API 상세 계약](care-demands.md#본인-사본-이력-rest--icare-17-슬라이스-b)
+
+## 남은 검수
+
+실제 SSO ID/권한 매핑, 운영 세션 만료/변조, 게시글·아이·계좌·증빙의 다른 회원 ID 접근, 관리자 정정/열람 감사, 동의/매칭 조건, 관리자가 편집하는 메뉴 구성은 해당 구현 및 운영 연계 후 검수한다. 현재 준비 중 메뉴는 완료된 기능으로 표시하지 않는다.
+
+## ICARE-3 Referrer 정책 체크포인트
+
+모든 Spring Security 응답에 `Referrer-Policy: no-referrer`를 추가했다. 비공개 화면의 URL·리소스 식별자·조회 조건이 기본 외부 자산 요청이나 외부 이동의 Referer로 전달되지 않도록 공통 필터에서 적용한다. 각 컨트롤러에서 반복 설정하지 않으며 기존 nosniff·frame DENY·캐시/CSRF/인증 경계를 유지한다. 기존 외부 링크의 `rel="noopener noreferrer"`도 유지한다. 헤더 추가는 [Spring Security 4.2 공식 custom headers 가이드](https://docs.spring.io/spring-security/site/docs/4.2.x/reference/html/headers.html#headers-custom)의 StaticHeadersWriter를 사용한다.
+
+TDD RED: WebBoundaryTest에서 공개 홈 응답의 Referrer-Policy가 null이었다. 공통 헤더 한 줄 추가 후 공개 홈/정적 JS·인증된 본인 화면·로그인 redirect·API401·역할403·CSRF403·서비스503의 동일 헤더와 기존 nosniff/frame DENY를 확인했다. JDK8 `./mvnw -B clean verify` Java152건 실패/오류/스킵0·WAR 성공. 해당 테스트는 보안 필터의 응답 경계를 검증하며 실제 운영 프록시/SSO 정책을 증명하지 않는다.
+
+합성 H2/MockMvc fixture의 관리자 화면을 Orca 브라우저에서 열고 별도 포트의 로컬 probe에 기본 fetch·이미지 요청을 보냈다. probe의 두 실제 요청 모두 Referer가 없었고 페이지 응답 헤더 및 CDN TanStack Core 로드를 확인했다. 테스트 주소/본문은 합성 값이며 `.env`/운영 DB·실제 외부 업체에는 접근하지 않았다. 기본 요청 정책의 확인이며 요청별 referrerPolicy를 별도로 덮어쓰는 코드나 전체 지원 브라우저 검수를 대신하지 않는다.
+
+운영 HTTPS/SSL 종료·프록시 응답 헤더·실제 SSO/외부 연계·전체 지원 브라우저·공단 보안 점검과 잔여 파일 검사/다운로드 정책은 남아 있다. ICARE-3는 In Progress를 유지한다.
+
+## 늦은 JSON 응답과 화면 정리
+
+일정·템플릿·심사 결정·아이/수요 공통 폼·돌보미 프로필의 요청 helper는 JSON 본문을 해석한 뒤에도 화면 active와 해당 편집기의 blocked 상태를 다시 확인한다. 해석 중 화면이 정리됐으면 AbortError로 중단해 이미 비운 필드를 다시 채우지 않는다. 일정은 합성 pagehide/지연 JSON의 브라우저 RED/GREEN, 템플릿은 Node 지연 JSON 테스트의 RED/GREEN으로 재현했다. 다른 helper는 동일한 상태 검사를 적용하고 전체 회귀를 확인했으며 각 화면의 지연 응답/실제 BFCache 브라우저 검수는 별도로 필요하다. 최신 Java158·JS65·WAR 성공. 상세 증거는 [일정 화면 체크포인트](calendar-slots.md#krds-본인-일정-화면-체크포인트)에 기록한다.

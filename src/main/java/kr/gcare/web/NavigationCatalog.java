@@ -1,0 +1,81 @@
+package kr.gcare.web;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import kr.gcare.security.AccessPolicy;
+import kr.gcare.security.MemberRole;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Component;
+
+@Component
+public class NavigationCatalog {
+    private final AccessPolicy policy;
+    private final Map<MemberRole, List<String>> menus = new EnumMap<>(MemberRole.class);
+
+    @Autowired public NavigationCatalog(AccessPolicy policy) {
+        this.policy = policy;
+        menus.put(MemberRole.USER, Arrays.asList("동의 관리", "돌봄·아이정보", "돌보미 찾기", "관심 돌보미", "신청 내역", "만족도·후기", "바우처 청구"));
+        menus.put(MemberRole.CAREGIVER, Arrays.asList("동의 관리", "프로필·심사", "증빙 관리", "일정 캘린더", "받은 신청", "활동 실적"));
+        menus.put(MemberRole.ADMIN, Arrays.asList("돌보미 심사", "심사 기준·공개 범위", "프로필 공개 범위", "돌보미 현황", "심사 만료자", "수요자 현황",
+            "매칭 내역·정정", "돌보미 일정", "활동 실적·만족도·후기", "바우처 지원 분류·금액규칙", "바우처 청구 현황", "운영 통계·엑셀", "발송 템플릿 작성본", "발송 업무 이벤트", "알림 발송 이력", "동의 이력"));
+    }
+
+    public Map<String,String> linksFor(MemberRole role) {
+        Map<String,String> links=new LinkedHashMap<>();
+        if(role==MemberRole.ADMIN){
+            links.put("동의 이력","/admin/consents");links.put("돌보미 심사","/admin/profile-submissions");
+            links.put("심사 기준·공개 범위","/admin/review-categories");links.put("돌보미 일정","/admin/calendar");
+            links.put("프로필 공개 범위","/admin/profile-visibility");
+            links.put("바우처 지원 분류·금액규칙","/admin/voucher-categories");links.put("발송 업무 이벤트","/admin/notification-events");
+            links.put("발송 템플릿 작성본","/admin/notification-templates");
+        }else if(role==MemberRole.CAREGIVER){
+            links.put("동의 관리","/account/consents");links.put("프로필·심사","/caregiver/profile");
+            links.put("증빙 관리","/caregiver/credentials");links.put("일정 캘린더","/caregiver/calendar");
+        }else if(role==MemberRole.USER){
+            links.put("동의 관리","/account/consents");
+            links.put("아이정보 관리","/user/children");
+            links.put("돌봄 수요 관리","/user/care-demands");
+        }
+        return Collections.unmodifiableMap(links);
+    }
+
+    public List<Map<String,Object>> sectionsFor(Authentication authentication){
+        List<Map<String,Object>> result=new ArrayList<>();
+        for(WorkspaceLink workspace:workspacesFor(authentication)){
+            Map<String,Object> section=new LinkedHashMap<>();
+            section.put("label",workspace.getLabel());section.put("path",workspace.getPath());
+            section.put("menus",menusFor(workspace.role));section.put("menuLinks",linksFor(workspace.role));
+            section.put("childManagement",workspace.role==MemberRole.USER);
+            result.add(Collections.unmodifiableMap(section));
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    public List<String> menusFor(MemberRole role) {
+        List<String> entries = menus.get(role);
+        return entries == null ? Collections.emptyList() : Collections.unmodifiableList(entries);
+    }
+
+    public List<WorkspaceLink> workspacesFor(Authentication authentication) {
+        List<WorkspaceLink> result = new ArrayList<>();
+        if (policy.hasRole(authentication, "USER")) result.add(new WorkspaceLink(MemberRole.USER,"이용자", "/user"));
+        if (policy.hasRole(authentication, "CAREGIVER")) result.add(new WorkspaceLink(MemberRole.CAREGIVER,"돌보미", "/caregiver"));
+        if (policy.hasRole(authentication, "ADMIN")) result.add(new WorkspaceLink(MemberRole.ADMIN,"관리자", "/admin"));
+        return Collections.unmodifiableList(result);
+    }
+
+    public static final class WorkspaceLink {
+        private final MemberRole role;
+        private final String label;
+        private final String path;
+        public WorkspaceLink(MemberRole role,String label, String path) { this.role=role;this.label = label; this.path = path; }
+        public String getLabel() { return label; }
+        public String getPath() { return path; }
+    }
+}
