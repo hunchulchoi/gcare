@@ -132,4 +132,37 @@ public class RoleBoundaryTest {
         mvc.perform(get(detail).with(authentication(member("u1","이용자",MemberRole.USER))))
             .andExpect(status().isNotFound());
     }
+    @Test public void childApiRejectsNonUserRolesBeforePersistenceRouting() throws Exception {
+        String list="/api/children",detail=list+"/00000000-0000-4000-8000-000000000041";
+        for(MemberRole role:new MemberRole[]{MemberRole.CAREGIVER,MemberRole.ADMIN}) {
+            org.springframework.security.core.Authentication actor=member("non-user","Synthetic",role);
+            for(String path:new String[]{list,list+"/form-policy",detail})
+                mvc.perform(get(path).with(authentication(actor))).andExpect(status().isForbidden())
+                    .andExpect(content().contentTypeCompatibleWith("application/json"))
+                    .andExpect(content().string(containsString("ACCESS_DENIED")));
+            mvc.perform(post(list).with(authentication(actor)).with(csrf()).contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden()).andExpect(content().string(containsString("ACCESS_DENIED")));
+            mvc.perform(put(detail).with(authentication(actor)).with(csrf()).contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden()).andExpect(content().string(containsString("ACCESS_DENIED")));
+            mvc.perform(delete(detail).with(authentication(actor)).with(csrf())).andExpect(status().isForbidden())
+                .andExpect(content().string(containsString("ACCESS_DENIED")));
+        }
+    }
+    @Test public void childApiRequiresTypedUserAndDoesNotTrustRoleParameters() throws Exception {
+        String list="/api/children",detail=list+"/00000000-0000-4000-8000-000000000042";
+        mvc.perform(get(list).with(user("forged").roles("USER"))).andExpect(status().isForbidden());
+        mvc.perform(get(list).with(authentication(member("c","Synthetic",MemberRole.CAREGIVER)))
+            .param("role","USER").header("X-Role","USER")).andExpect(status().isForbidden())
+            .andExpect(content().string(containsString("ACCESS_DENIED")));
+        for(String path:new String[]{list,list+"/form-policy",detail})
+            mvc.perform(get(path).with(authentication(member("u","Synthetic",MemberRole.USER)))).andExpect(status().isNotFound());
+        mvc.perform(post(list).with(authentication(member("u","Synthetic",MemberRole.USER))).with(csrf())
+            .contentType("application/json").content("{}")).andExpect(status().isNotFound());
+        mvc.perform(put(detail).with(authentication(member("u","Synthetic",MemberRole.USER))).with(csrf())
+            .contentType("application/json").content("{}")).andExpect(status().isNotFound());
+        mvc.perform(delete(detail).with(authentication(member("u","Synthetic",MemberRole.USER))).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(get(list).with(authentication(member("both","Synthetic",MemberRole.USER,MemberRole.CAREGIVER))))
+            .andExpect(status().isNotFound());
+    }
+
 }

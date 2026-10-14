@@ -224,4 +224,25 @@ public class WebBoundaryTest {
         mvc.perform(get("/api/care-demands").with(authentication(member("c","Test",MemberRole.CAREGIVER))))
             .andExpect(status().isForbidden()).andExpect(content().string(containsString("ACCESS_DENIED")));
     }
+    @Test public void childrenUrlAclKeepsJsonAuthenticationCsrfAndContextPathBoundaries() throws Exception {
+        String list="/api/children",detail=list+"/00000000-0000-4000-8000-000000000043";
+        for(String path:new String[]{list,list+"/form-policy",detail})
+            mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(header().doesNotExist("Location"))
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+        mvc.perform(post(list).with(csrf()).contentType("application/json").content("{}"))
+            .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+        mvc.perform(put(detail).with(csrf()).contentType("application/json").content("{}"))
+            .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+        mvc.perform(delete(detail).with(csrf())).andExpect(status().isUnauthorized())
+            .andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+        mvc.perform(post(list).with(authentication(member("u","Synthetic",MemberRole.USER))).contentType("application/json").content("{}"))
+            .andExpect(status().isForbidden()).andExpect(content().string(containsString("ACCESS_DENIED")));
+        mvc.perform(get("/gcare"+detail).contextPath("/gcare").servletPath(detail)
+            .with(authentication(member("c","Synthetic",MemberRole.CAREGIVER))))
+            .andExpect(status().isForbidden()).andExpect(content().string(containsString("ACCESS_DENIED")));
+        mvc.perform(get("/gcare"+list).contextPath("/gcare").servletPath(list))
+            .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+    }
+
 }
