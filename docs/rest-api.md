@@ -39,13 +39,13 @@ Spring 4의 기본 suffix pattern과 path-extension content negotiation을 비�
 
 동의 API의 구현 경로·본문·revision·이력·권한·잔여 범위는 [동의 API 계약](consent.md)에 별도로 기록했다. `persistence` profile에서 활성화하며 실제 DB 동작은 아직 미검증이다.
 
-아이 API의 실제 등록 요청 키·revision·If-Match와 동의/암호화·정책 경계는 [아이 API 계약](children.md)에 기록했다. H2 합성 데이터 검증과 운영 DB 검수를 구분한다.
+아이 API의 실제 등록 요청 키·revision·If-Match와 동의/암호화·정책 경계는 [아이 API 계약](children.md)에 기록했다. `/api/children/**`의 USER URL ACL 및 인가 경계는 [아이정보 접근 경계](access-control.md#아이정보-rest-접근-경계--icare-18)를 따른다. H2 합성 데이터 검증과 운영 DB 검수를 구분한다.
 
 TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페이지 조건과 서버 결과를 동기화한다. htmx는 HTML 상세/폼 등 테이블 외 영역을 갱신한다. HTML fragment 경로와 JSON API를 구분하고 같은 테이블 DOM을 동시에 제어하지 않는다.
 
 프런트엔드는 빌드 없이 고정 버전 CDN과 native ES module로 동작한다. 알림·확인은 SweetAlert2, 디자인은 KRDS다. `/api/session`의 htmx DELETE 성공은 204 + HX-Redirect로 홈으로 이동한다. JavaScript 장애 시 POST `/logout` 폼을 유지한다.
 
-돌봄 수요의 구현 경로·일정·주소 동의·복수 아이 연결과 잔여 매칭 정책은 [수요 API 계약](care-demands.md)에 기록한다.
+돌봄 수요의 구현 경로·일정·주소 동의·복수 아이 연결과 잔여 매칭 정책은 [수요 API 계약](care-demands.md)에 기록한다. `/api/care-demands/**`의 USER URL ACL 및 서비스 인가 경계는 [수요·사본 접근 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17)를 따른다.
 
 
 관리자 심사 카테고리 초안의 PUT/DELETE·revision·변경 이력·보관·관리자 화면과 기준 적용 PUT/버튼/불변 사본 조회 계약은 [카테고리 API](review-categories.md)에 기록한다. 공개 범위는 아직 연결하지 않았다.
