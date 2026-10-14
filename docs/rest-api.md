@@ -76,6 +76,10 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 지원 분류 정의는 `/api/admin/voucher-categories/{code}` GET/PUT/조건부 DELETE와 목록/변경 이력 GET을 제공한다. 코드/이름·ADMIN·CSRF·revision·불변 처리자/당시 이름·원자적 롤백 계약은 [분류 정의 모델](data-model.md#voucher-category-분류-정의-api-체크포인트)을 따른다. 분류별 금액 규칙은 아래 amount-rules를 따른다. 승인·청구 적용은 별도다.
 
+## 지원 대상자 등록·명단 업로드 — ICARE-36
+
+`/api/admin/voucher-eligible-users` POST(JSON 1건)와 `/uploads` POST(multipart CSV)를 제공한다. typed ADMIN·CSRF·`Cache-Control: no-store`. 본문은 `memberId`·`categoryCode`만이며 성공 시 `eligibilityStatus=APPROVED`·`approvedAt`을 반환한다. 중복 memberId 409, 미보관 분류만 허용, CSV는 UTF-8 BOM·행별 오류·BoundedMultipart(262144)·POI 금지를 따른다. 회원 디렉터리 존재 검사·유효기간·수정/삭제·청구 게이트는 포함하지 않는다. 상세는 [지원 대상자 계약](voucher-eligible-users.md)을 본다.
+
 ## 바우처 금액 규칙 — ICARE-37
 
 `/api/admin/voucher-categories/{code}/amount-rules`에 POST(append)·GET 목록·GET `/{amountRuleId}`·DELETE(보관)를 제공한다. typed ADMIN·CSRF·JSON·`Cache-Control: no-store`를 적용한다. POST 본문은 `{"amount":양수}`만 받으며 201과 `amountRuleId`·`amountVersion`(분류별 1부터)·`amount`·`status=STORED`·`effectiveForClaims=false`를 반환한다. 목록 기본 `status=STORED`·`amountVersion` 내림차순. DELETE는 행을 지우지 않고 `ARCHIVED`로 보관해 과거 `amount`를 유지한다. 0·음수 400, 없는 분류 404, 익명 401·USER/CSRF 403. 청구 명세 연결·유효기간·한도 산식·관리자 화면은 포함하지 않는다. 화면·검증·잔여는 [금액 규칙 API](voucher-categories.md#금액-규칙-api)를 본다.

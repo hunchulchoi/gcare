@@ -58,4 +58,16 @@ public class FileTransferResponsesTest {
         assertEquals("\"a\"\"b\"",FileTransferResponses.csvCell("a\"b"));
         assertEquals("\"a,b\"",FileTransferResponses.csvCell("a,b"));
     }
+
+    @Test public void parseExcelCsvStripsBomSkipsHeaderAndKeepsQuotedCommas() {
+        String csv="memberId,categoryCode\r\n\"a,b\",support-a\r\n";
+        byte[] bom=new byte[]{(byte)0xEF,(byte)0xBB,(byte)0xBF};
+        byte[] payload=csv.getBytes(StandardCharsets.UTF_8);
+        byte[] body=new byte[bom.length+payload.length];
+        System.arraycopy(bom,0,body,0,bom.length);
+        System.arraycopy(payload,0,body,bom.length,payload.length);
+        List<List<String>> rows=FileTransferResponses.parseExcelCsv(body,true);
+        assertEquals(1,rows.size());
+        assertEquals(Arrays.asList("a,b","support-a"),rows.get(0));
+    }
 }

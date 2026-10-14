@@ -766,7 +766,7 @@ erDiagram
 
 | 엔티티 | PK/FK | 핵심 속성 | 설명 |
 | --- | --- | --- | --- |
-| VoucherEligibleUser | memberId PK, FK; categoryCode FK | eligibilityStatus, approvedAt | 관리자 승인 대상 |
+| VoucherEligibleUser | memberId PK; categoryCode FK | eligibilityStatus, approvedAt | 관리자 승인 대상. ICARE-36 A: `gcare_voucher_eligible_user` + append-only `gcare_voucher_eligible_event`. 계약은 [지원 대상자](voucher-eligible-users.md). |
 | VoucherCategory | categoryCode PK | name, active | 지원 카테고리 |
 | VoucherAmountRule | amountRuleId PK; categoryCode FK | amountVersion, amount, effectiveFrom/To | 카테고리별 금액 버전. UK(categoryCode, amountVersion) 제안 |
 

@@ -23,6 +23,9 @@
   - 셀 이스케이프: `csvCell`을 통해 셀 내부 쌍따옴표(`"`)를 `""`로 치환하고 전체 셀을 쌍따옴표로 감쌈.
   - 줄바꿈: `\r\n` (CRLF) 표준 준수.
   - 파일 확장자가 누락된 경우 `.csv` 자동 부여.
+- **엑셀 호환 CSV 파싱 (`parseExcelCsv`)**:
+  - UTF-8 바이트에서 선두 BOM을 제거하고 RFC 4180 스타일 따옴표/쉼표/개행을 파싱한다.
+  - `skipHeader=true`이면 첫 비어 있지 않은 행을 헤더로 건너뛴다. 지원 대상자 명단 업로드(`ICARE-36`)가 재사용한다.
 
 ### 2.2 BoundedMultipart (`kr.gcare.support.BoundedMultipart`)
 - **스트림 바운딩 읽기 (`read(MultipartFile, maxBytes)`)**:

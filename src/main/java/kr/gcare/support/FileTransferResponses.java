@@ -4,11 +4,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import javax.servlet.http.HttpServletResponse;
 
-/** Shared attachment and Excel-friendly CSV download headers/bodies. */
+/** Shared attachment and Excel-friendly CSV download/parse helpers. */
 public final class FileTransferResponses {
     private FileTransferResponses() {}
 
@@ -62,6 +64,41 @@ public final class FileTransferResponses {
         StringBuilder line=new StringBuilder();
         for(int i=0;i<cells.size();i++){if(i>0)line.append(',');line.append(csvCell(cells.get(i)));}
         return line.toString();
+    }
+
+    /** Parse UTF-8 Excel CSV body. Strips leading BOM. Returns data rows only after optional header. */
+    public static List<List<String>> parseExcelCsv(byte[] body,boolean skipHeader) {
+        if(body==null)return Collections.emptyList();
+        int offset=0;
+        if(body.length>=3&&(body[0]&0xff)==0xEF&&(body[1]&0xff)==0xBB&&(body[2]&0xff)==0xBF)offset=3;
+        String text=new String(body,offset,body.length-offset,StandardCharsets.UTF_8);
+        List<List<String>> rows=new ArrayList<>();
+        StringBuilder cell=new StringBuilder();
+        List<String> line=new ArrayList<>();
+        boolean quoted=false;
+        for(int i=0;i<text.length();i++){
+            char c=text.charAt(i);
+            if(quoted){
+                if(c=='"'){
+                    if(i+1<text.length()&&text.charAt(i+1)=='"'){cell.append('"');i++;}
+                    else quoted=false;
+                } else cell.append(c);
+                continue;
+            }
+            if(c=='"'){quoted=true;continue;}
+            if(c==','){line.add(cell.toString());cell.setLength(0);continue;}
+            if(c=='\r')continue;
+            if(c=='\n'){line.add(cell.toString());cell.setLength(0);if(!isBlankRow(line))rows.add(line);line=new ArrayList<>();continue;}
+            cell.append(c);
+        }
+        if(cell.length()>0||!line.isEmpty()){line.add(cell.toString());if(!isBlankRow(line))rows.add(line);}
+        if(skipHeader&&!rows.isEmpty())rows.remove(0);
+        return rows;
+    }
+
+    private static boolean isBlankRow(List<String> row) {
+        for(String cell:row)if(cell!=null&&!cell.trim().isEmpty())return false;
+        return true;
     }
 
     private static String basename(String filename) {
