@@ -38,23 +38,57 @@
 
 두 방식 모두 확정 증거의 주체·시각·당시 조건 사본을 보존하는 안이다. 사용자의 중간 확정만으로 CONFIRMED 상태나 민감정보 접근을 만들지는 않는 것을 제안한다. 한쪽만 확정한 요청의 취소 가능 여부와 미확정 안내 대상도 함께 결정해야 한다.
 
-## 상태 전이 제안
+## 매칭 상태 전이 현황 — ICARE-22 상태 정책 정리
 
-코드명은 합의 전 후보다. 현재 저장소에는 MatchRequest와 점유·최종 확정 처리 구현이 없다. CareDemand/프로필의 DRAFT 작성본은 아래 신청 상태와 구분한다.
+> [!IMPORTANT]
+> **정책 확정 및 구현 경계 안내**:
+> - 미확정 정책을 확정 사실로 표현하지 않는다. 아래 표의 전이·코드·검사 규칙 중 일부는 개발 착수를 위한 **구현 가정 v0**이며, 공단과의 최종 합의 문안에 따라 변경될 수 있다.
+> - **구현 사실**: ICARE-21(매칭 요청 생성·자녀별 최대 3명 제한·본인 취소), ICARE-23(돌보미 승인/거절 API 및 CONFIRMED 일정 충돌 검사), ICARE-25(돌보미 수신함 목록 API 및 화면)는 현재 코드베이스에 구현되어 있다.
+> - **미구현 사실**: ICARE-24(양측 확정 및 `CONFIRMED` 전이 API), ICARE-26(익일 안내 및 3영업일 자동 취소 기한 처리), ICARE-27(확정 후 취소·변경 및 점유 해제)은 **미구현** 상태이며, “합의 완료”로 단정하지 않는다.
 
-| 현재 상태 | 행동과 주체 | 다음 상태 후보 | 함께 처리할 사항 |
+### 1. 현재 코드에 구현된 상태 전이 사실 (ICARE-21, ICARE-23, ICARE-25)
+
+현재 저장소의 `MatchRequest`, `MatchEvent`, `MatchRequestService`에 실제 구현된 상태 및 전이 규칙은 다음과 같다.
+
+| 시작 상태 | 행동 / 주체 | 전이 상태 | `cancelCause` | 발생 이벤트 (`MatchEvent`) | 슬롯 및 점유 효과 | 구현 이슈 |
+| --- | --- | --- | --- | --- | --- | --- |
+| (신청 없음) | 매칭 요청 등록<br>(USER) | `REQUESTED` | `null` | `from=null`<br>`to=REQUESTED`<br>`role=USER` | 원천 자녀 정렬 행 잠금. 동일 자녀·일정 기준 활성 돌보미 수 ≤ 3 검사 후 1슬롯 점유 | ICARE-21 |
+| `REQUESTED` | 본인 요청 취소<br>(USER) | `CANCELLED` | `null` | `from=REQUESTED`<br>`to=CANCELLED`<br>`role=USER` | 원천 자녀 잠금 후 요청 행 잠금. 슬롯 즉시 반환 (재요청 가능) | ICARE-21 |
+| `REQUESTED` | 매칭 승인<br>(CAREGIVER) | `APPROVED` | `null` | `from=REQUESTED`<br>`to=APPROVED`<br>`role=CAREGIVER` | 동일 돌보미의 `CONFIRMED` 일정과 시작·종료 시각 정확 동등 시 409 `MATCH_SCHEDULE_CONFLICT` 차단. 슬롯 유지 (활성 3명 카운트에 포함) | ICARE-23 |
+| `REQUESTED` | 매칭 거절<br>(CAREGIVER) | `CANCELLED` | `CAREGIVER_DECLINED` | `from=REQUESTED`<br>`to=CANCELLED`<br>`role=CAREGIVER` | 슬롯 즉시 반환 (동일 돌보미 재요청 허용) | ICARE-23 |
+| `CONFIRMED`<br>*(후보 상태)* | *(전이 API 없음)* | *(상태 유지)* | - | - | **현재 코드는 전이 API가 없음**. 조회 쿼리(`counts`, `hasConfirmedSchedule`)에서 신규 요청 차단(409 `MATCH_ALREADY_CONFIRMED`), `remainingSlots=0`, 승인 충돌 판정용으로만 참조되는 후보 상태(테스트 fixture로만 주입). | ICARE-24 연계 대기 |
+
+- **목록·수신함 조회**:
+  - 이용자 신청 내역(`GET /api/match-requests` 및 `/user/match-requests` 화면, ICARE-21)
+  - 돌보미 받은 신청 수신함(`GET /api/caregiver/match-requests` [CSRF 헤더 필수] 및 `/caregiver/match-requests` 화면, ICARE-25)
+  - 조회 응답은 모두 `Cache-Control: no-store` 및 주소·아이 민감정보가 배제된 비민감 view 필드(`matchRequestId`, `demandSnapshotId`, `caregiverId`, `status`, `careStartAt`, `careEndAt`, `createdAt`, `demandId`, `updatedAt`, `cancelCause`, `max=3`, `activeCount`, `remainingSlots`)만 반환한다.
+
+### 2. 구현 사실 vs 미구현 범위 비교
+
+| 업무 기능 구분 | 관련 Plane 이슈 | 현재 코드 반영 상태 | 상세 구현 / 미구현 사실 |
 | --- | --- | --- | --- |
-| 신청 없음 | 사용자 신청 | REQUESTED | 조건·자녀 사본, 요청 제한 검사, 신청 이벤트 |
-| REQUESTED | 돌보미 승인 | APPROVED | 승인 증거, 돌보미 연락처 공개 기록, 안내 이벤트 |
-| APPROVED | 첫 확정 주체의 증거 기록 | APPROVED | 선택한 순서 검증, 당사자·시각·조건 사본 유지 |
-| APPROVED | 두 번째 확정 주체의 증거 기록 | CONFIRMED | 전체 겹침 검사, 일정 점유, 정보 접근 권한과 이벤트 원자 저장 |
-| REQUESTED 또는 APPROVED | 사용자 또는 돌보미 취소 | CANCELLED | 허용 주체/시점 검사, 원인·이벤트, 슬롯 처리 |
-| APPROVED | 합의된 미확정 기한 도과 | CANCELLED | 자동 원인, 중복 실행 차단, 취소/안내 이벤트 |
-| CONFIRMED | 취소 또는 변경 | 결정 필요 | 점유·접근 회수·사본·이미 작성된 실적/후기/청구 영향 |
-| CONFIRMED | 돌봄 종료 후 실적과 후기 | COMPLETED 여부 결정 필요 | 돌보미 활동/미활동과 사용자 이용/미이용을 독립 보존 |
-| 모든 대상 상태 | 관리자 정정 | 결정 필요 | 권한·변경 사유·전후 사본·감사와 점유/접근 일관성 |
+| 매칭 요청 등록 및 3명 제한 | ICARE-21 | **구현됨** | 불변 사본(`CareDemandSnapshot`) 참조, 자녀별 최대 3명 활성 제한, 중복 요청 차단 |
+| 이용자 본인 요청 취소 | ICARE-21 | **구현됨** | `POST /api/match-requests/{id}/cancel`, `REQUESTED` 취소 및 슬롯 즉시 반환 |
+| 이용자 신청 내역 화면 | ICARE-21 | **구현됨** | `/user/match-requests` Thymeleaf SSR 목록 및 취소 폼 (브라우저 미검수) |
+| 돌보미 매칭 승인·거절 | ICARE-23 | **구현됨** | `POST /api/caregiver/match-requests/{id}/approve` 및 `/decline`, `APPROVED` / `CANCELLED(CAREGIVER_DECLINED)` 전이 |
+| 돌보미 받은 신청 수신함 | ICARE-25 | **구현됨** | `GET /api/caregiver/match-requests` (CSRF 헤더 필수) 및 `/caregiver/match-requests` 화면 (브라우저 미검수) |
+| 매칭 상태 전이 정책 결정 | ICARE-22 | **진행 중 (초안)** | 구현된 상태(v0)와 미합의 전이 쟁점을 정리 중이며 공단 최종 합의 전 |
+| 양측 확정 및 최종 확정 | ICARE-24 | **미구현** | 사용자 확정, 돌보미 최종 확정, 상호 확정 순서, `CONFIRMED` 전이 API 미구현 |
+| 미확정 자동 취소 및 기한 처리 | ICARE-26 | **미구현** | 익일 안내, 3영업일 미확정 자동 취소(`AUTO_CANCEL`), 영업일 기산점 배치 미구현 |
+| 확정 후 취소 및 변경 | ICARE-27 | **미구현** | `CONFIRMED` 후 취소 주체/시한, 일정 점유 해제, 취소 사유 코드, 후속 영향 미구현 |
 
-단순 날짜 경과나 한쪽 신고만으로 이용완료·노쇼·바우처 대상 상태를 확정하지 않는다. 어떤 사실 조합을 COMPLETED로 판정할지 정한 뒤 실적/후기와 청구를 연결한다.
+### 3. 미합의 항목 및 후속 상태 전이 후보
+
+공단 정책 합의 및 후속 슬라이스 개발을 위해 반드시 결정해야 하는 미합의 쟁점과 전이 후보는 다음과 같다. 단순 날짜 경과나 한쪽 일방 신고만으로 이용완료·노쇼·바우처 대상 상태를 확정하지 않는다.
+
+| 현재 상태 | 전이 후보 (목표 상태) | 트리거 및 주체 | 함께 처리할 사항 | 미합의 핵심 쟁점 (결정 필요) | 관련 이슈 |
+| --- | --- | --- | --- | --- | --- |
+| `APPROVED` | `APPROVED` (중간 확정 대기) | 첫 번째 주체의 확정 증거 기록 | 선택한 순서 검증, 당사자·시각·조건 사본 유지 | **상호 확정 순서**: 사용자 확정 후 돌보미 최종 확정 순서로 강제할 것인지, 순서 없이 양측 증거를 모을 것인지 결정 필요. 한쪽만 확정한 상태에서 상대방 또는 본인의 취소 허용 여부. | ICARE-22, ICARE-24 |
+| `APPROVED` | `CONFIRMED` | 두 번째 주체의 최종 확정 증거 기록 | 전체 겹침 검사, 캘린더 일정 점유 확정, 상세주소/아이 민감정보 접근 권한 개방, 타 대기 요청 취소/정리 | **최종 확정 시 타 요청 처리**: 동일 자녀·일정의 다른 돌보미에 대한 대기 요청(`REQUESTED`/`APPROVED`)을 자동 취소할지 여부. 돌보미 일정 캘린더 실제 점유(`BLOCKED`/`CONFIRMED`) 연동 규약. 상세주소·아이 민감정보 복호화 키 개방 시점. | ICARE-24 |
+| `APPROVED` | `CANCELLED`<br>(또는 `AUTO_CANCEL`) | 미확정 기한 도과<br>(스케줄러/배치) | 자동 취소 사유 기록, 양측 안내 이벤트 발송, 슬롯 즉시 반환 | **영업일 기산점 및 마감 시각**: 돌보미 승인 당일을 영업일 산입할지 여부, 토·일·공휴일 판정 기준(공공 데이터 연계 여부), 익일 안내 발송 시점, 3영업일 만료 시점(자정 vs 18시 업무종료 등). 기한 만료 직전 확정 시도와의 동시성 우선순위. | ICARE-26 |
+| `CONFIRMED` | `CANCELLED` 또는 변경 상태 | 확정 후 취소 신청<br>(사용자 또는 돌보미) | 캘린더 점유 해제, 상세정보 열람 권한 회수, 취소 사유 코드 보존, 알림 발송 | **확정 후 취소 허용 시한 및 영향**: 돌봄 시작 전 몇 시간/며칠 전까지 취소 가능한지, 당일 취소 시 위약금/페널티 정책, 이미 연결된 일지/실적/바우처 청구 영향. | ICARE-27 |
+| `CONFIRMED` | `COMPLETED` 또는 `NO_SHOW` | 돌봄 일정 종료 후 당사자 확인 | 돌보미 활동 실적, 사용자 이용 내역 및 후기, 바우처 청구 자격 부여 | **이용완료 판정 기준**: 단순 날짜/시간 경과로 자동 완료 처리하지 않음. 돌보미 활동/미활동과 사용자 이용/미이용을 각각 독립 기록하는 방안과, 양측 신고 불일치 시 관리자 개입 기준. | ICARE-31~35 |
+| 모든 상태 | 관리자 정정 상태 | 관리자 정정 액션<br>(ADMIN) | `AdminAuditLog` 기록, 변경 사유 및 전후 사본 보존, 점유·권한 정합성 유지 | 관리자의 상태 강제 정정 권한 범위 및 감사 증적 보존 규약. | ICARE-28 |
 
 ## 자녀가 일부 겹치는 요청 제한
 
