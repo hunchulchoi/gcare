@@ -482,7 +482,7 @@ erDiagram
 
 #### Child (현재 원천)
 
-구현 체크포인트: [아이 JPA·REST 계약](children.md)에서 Child 엔티티·본인 CRUD와 [민감필드 저장 보호](sensitive-storage.md)의 versioned binary envelope를 연결했다. revision·등록 요청 키·보관 시각은 구현 보강 필드다. H2 합성 데이터로 경계를 검증했으며 수요 연결·확정 후 공개·운영 DB/키/정책 승인은 아직 완료하지 않았다.
+구현 체크포인트: [아이 JPA·REST 계약](children.md)에서 Child 엔티티·본인 CRUD와 [민감필드 저장 보호](sensitive-storage.md)의 versioned binary envelope를 연결했다. `/api/children/**`의 USER URL ACL 및 인가 경계는 [아이정보 접근 경계](access-control.md#아이정보-rest-접근-경계--icare-18)를 따른다. revision·등록 요청 키·보관 시각은 구현 보강 필드다. H2 합성 데이터로 경계를 검증했으며 수요 연결·확정 후 공개·운영 DB/키/정책 승인은 아직 완료하지 않았다.
 
 | 속성 | PK/FK | 필수 | 보호 | 논리 타입 | 설명 |
 | --- | --- | --- | --- | --- | --- |
@@ -501,7 +501,7 @@ erDiagram
 
 #### CareDemand (현재 편집본)
 
-구현 체크포인트: [수요 API 계약](care-demands.md)에서 현재 작성본·아이 연결·주소 암호화·본인 CRUD 및 [불변 사본·REST·화면](care-demands.md#complete-불변-사본--icare-17-슬라이스-a)을 연결했다. 매칭 요청(`MatchRequest`) 연계·확정 공개·운영 환경은 아직 남아 있다.
+구현 체크포인트: [수요 API 계약](care-demands.md)에서 현재 작성본·아이 연결·주소 암호화·본인 CRUD 및 [불변 사본·REST·화면](care-demands.md#complete-불변-사본--icare-17-슬라이스-a)을 연결했다. `/api/care-demands/**` 및 화면의 USER URL ACL/인가 경계는 [수요·사본 접근 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17)를 따른다. 매칭 요청(`MatchRequest`) 연계·확정 공개·운영 환경은 아직 남아 있다.
 
 | 속성 | PK/FK | 필수 | 보호 | 논리 타입 | 설명 |
 | --- | --- | --- | --- | --- | --- |
