@@ -127,7 +127,7 @@ conditionPayload에는 지역·희망인력풀·연락 가능 시간·돌봄 유
 ### 비민감 원칙 및 화면 표시 제약
 * **민감정보 배제**: 상세주소, 주소 암호문, 아이 상세 민감정보는 화면 어디에도 전달하거나 표시하지 않는다.
 * **자녀 정보 범위**: 사본 상세 조회 시 포함되는 대상 자녀 정보는 동결된 비민감 기본 필드인 `성별(gender)`, `관계(relation)`, `생년월(birthYearMonth)` 3종으로 한정한다.
-* **소유권 및 역할 경계**: `USER` 권한이 없으면 403, 타인 수요 또는 없는 수요의 사본 화면 접근은 404를 반환한다.
+* **소유권 및 역할 경계**: `USER` 권한이 없으면 403, 타인 수요 또는 없는 수요의 사본 화면 접근은 404를 반환한다. 화면 URL ACL 및 서비스 계층 소유권 인가 경계는 [권한 계약](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17)을 따른다.
 
 ### 프런트엔드 스택 및 TanStack/Live Fetch 여부
 * **스택**: KRDS 표준 CSS 클래스(`krds-btn`, `data-table`, `inner page-content`), Thymeleaf SSR, Alpine.js, SweetAlert2를 사용한다. Bootstrap은 사용하지 않는다.
