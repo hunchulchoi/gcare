@@ -1,0 +1,35 @@
+package kr.gcare.web;
+
+import java.util.*;
+import javax.persistence.PersistenceException;
+import javax.servlet.http.HttpServletResponse;
+import kr.gcare.service.*;
+import org.springframework.context.annotation.Profile;
+import org.springframework.dao.*;
+import org.springframework.http.*;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.core.Authentication;
+import org.springframework.transaction.TransactionException;
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+@RestController @Profile("persistence") @RequestMapping(value="/api/match-requests",produces="application/json")
+public class MatchRequestController {
+    private final MatchRequestService service;
+    public MatchRequestController(MatchRequestService service){this.service=service;}
+    @ModelAttribute public void cache(HttpServletResponse response){response.setHeader("Cache-Control","no-store");}
+    @PostMapping(consumes="application/json") public ResponseEntity<Map<String,Object>> create(Authentication auth,@RequestBody MatchRequestInput input) {
+        return new ResponseEntity<>(service.create(auth,input),HttpStatus.CREATED);
+    }
+    @GetMapping public Map<String,Object> list(Authentication auth,@RequestParam(value="page",defaultValue="0")int page,
+            @RequestParam(value="size",defaultValue="20")int size){return service.list(auth,page,size);}
+    @ExceptionHandler(MatchRequestFailure.class) public ResponseEntity<Map<String,String>> failure(MatchRequestFailure failure){return error(failure.getStatus(),failure.getCode());}
+    @ExceptionHandler(ConsentFailure.class) public ResponseEntity<Map<String,String>> consent(ConsentFailure failure){return error(failure.getStatus(),failure.getCode());}
+    @ExceptionHandler(DataIntegrityViolationException.class) public ResponseEntity<Map<String,String>> conflict(Exception ignored){return error(409,"MATCH_WRITE_CONFLICT");}
+    @ExceptionHandler({HttpMessageNotReadableException.class,MethodArgumentTypeMismatchException.class,ServletRequestBindingException.class})
+    public ResponseEntity<Map<String,String>> input(Exception ignored){return error(400,"INVALID_MATCH_REQUEST");}
+    @ExceptionHandler({DataAccessException.class,PersistenceException.class,TransactionException.class})
+    public ResponseEntity<Map<String,String>> storage(Exception ignored){return error(503,"MATCH_STORAGE_UNAVAILABLE");}
+    private ResponseEntity<Map<String,String>> error(int status,String code){return new ResponseEntity<>(Collections.singletonMap("code",code),HttpStatus.valueOf(status));}
+}

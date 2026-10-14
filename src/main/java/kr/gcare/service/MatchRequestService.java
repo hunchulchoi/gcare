@@ -1,0 +1,68 @@
+package kr.gcare.service;
+
+import java.util.*;
+import com.fasterxml.jackson.databind.*;
+import kr.gcare.persistence.child.ChildRepository;
+import kr.gcare.persistence.match.*;
+import kr.gcare.security.*;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service @Transactional(readOnly=true)
+public class MatchRequestService {
+    private final MatchRequestRepository repository; private final ChildRepository children;
+    private final AccessPolicy access; private final ConsentService consents;
+    public MatchRequestService(MatchRequestRepository repository,ChildRepository children,AccessPolicy access,ConsentService consents) {
+        this.repository=repository;this.children=children;this.access=access;this.consents=consents;
+    }
+    @Transactional public Map<String,Object> create(Authentication auth,MatchRequestInput input) {
+        String owner=owner(auth);validate(input,owner);consents.requireRequiredConsents(auth);
+        List<Object[]> source=repository.snapshot(input.demandSnapshotId,owner);
+        if(source.isEmpty())throw new MatchRequestFailure(404,"DEMAND_SNAPSHOT_NOT_FOUND");
+        long[] schedule=schedule((String)source.get(0)[1]);
+        List<Object[]> copies=repository.childReferences(input.demandSnapshotId);
+        if(copies.isEmpty()||copies.size()>100)throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
+        Map<String,Set<String>> active=new LinkedHashMap<>();
+        // Lock stable original child rows in order, including archived rows, across all snapshots.
+        for(Object[] copy:copies){String child=(String)copy[1];
+            if(children.findOwned(child,owner,true,true)==null)throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
+            active.put(child,new HashSet<>());}
+        List<Object[]> counts=repository.counts(active.keySet(),schedule[0],schedule[1]);
+        for(Object[] row:counts)if("CONFIRMED".equals(row[1]))throw new MatchRequestFailure(409,"MATCH_ALREADY_CONFIRMED");
+        for(Object[] row:counts){String caregiver=(String)row[2];
+            if(input.caregiverId.equals(caregiver))throw new MatchRequestFailure(409,"DUPLICATE_MATCH_REQUEST");
+            active.get((String)row[0]).add(caregiver);}
+        int maxCount=0;for(Set<String> caregivers:active.values())maxCount=Math.max(maxCount,caregivers.size());
+        if(maxCount>=3)throw new MatchRequestFailure(409,"MATCH_LIMIT_REACHED");
+        MatchRequest request=repository.insert(owner,(String)source.get(0)[2],input.demandSnapshotId,input.caregiverId,schedule[0],schedule[1],copies);
+        Map<String,Object> result=view(new Object[]{request.getMatchRequestId(),input.demandSnapshotId,input.caregiverId,"REQUESTED",schedule[0],schedule[1],request.getCreatedAt(),source.get(0)[2],request.getCreatedAt()});
+        result.put("activeCount",maxCount+1);result.put("remainingSlots",2-maxCount);return result;
+    }
+    public Map<String,Object> list(Authentication auth,int page,int size) {
+        String owner=owner(auth);consents.requireRequiredConsents(auth);
+        if(page<0||page>1000000||size<1||size>100)throw new MatchRequestFailure(400,"INVALID_MATCH_PAGE");
+        List<Map<String,Object>> items=new ArrayList<>();for(Object[] row:repository.list(owner,page,size))items.add(view(row));
+        Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(owner));result.put("page",page);result.put("size",size);return result;
+    }
+    private Map<String,Object> view(Object[] row){Map<String,Object> view=new LinkedHashMap<>();
+        String[] fields={"matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt"};
+        for(int i=0;i<fields.length;i++)view.put(fields[i],row[i]);view.put("max",3);return view;}
+    private String owner(Authentication auth) {
+        if(!access.hasRole(auth,"USER"))throw new MatchRequestFailure(403,"ACCESS_DENIED");
+        String owner=((MemberPrincipal)auth.getPrincipal()).getMemberId();
+        if(owner.length()>255)throw new MatchRequestFailure(400,"INVALID_MEMBER_ID");return owner;
+    }
+    private void validate(MatchRequestInput input,String owner) {
+        if(input==null||input.demandSnapshotId==null||!input.demandSnapshotId.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
+            throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
+        if(input.caregiverId==null||!input.caregiverId.matches("[A-Za-z0-9][A-Za-z0-9._@:-]{0,254}")||owner.equals(input.caregiverId))
+            throw new MatchRequestFailure(400,"INVALID_MATCH_CAREGIVER");
+    }
+    private long[] schedule(String payload) {
+        try{JsonNode node=new ObjectMapper().readTree(payload);JsonNode start=node.get("careStartAt"),end=node.get("careEndAt");
+            if(start==null||end==null||!start.isIntegralNumber()||!end.isIntegralNumber()||!start.canConvertToLong()||!end.canConvertToLong()
+                ||start.longValue() < -62135596800000L||end.longValue() > 253402300799999L||end.longValue()<=start.longValue())throw new IllegalArgumentException();return new long[]{start.longValue(),end.longValue()};
+        }catch(java.io.IOException|RuntimeException failure){throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");}
+    }
+}

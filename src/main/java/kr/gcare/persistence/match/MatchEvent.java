@@ -1,0 +1,20 @@
+package kr.gcare.persistence.match;
+
+import java.util.*;
+import javax.persistence.*;
+
+@Entity @Table(name="gcare_match_event")
+public class MatchEvent {
+    @Id @Column(name="event_id",length=36,updatable=false) private String eventId;
+    @ManyToOne(optional=false,fetch=FetchType.LAZY)
+    @JoinColumn(name="match_request_id",nullable=false,updatable=false) private MatchRequest request;
+    @Column(name="from_status",length=32,updatable=false) private String fromStatus;
+    @Column(name="to_status",nullable=false,length=32,updatable=false) private String toStatus;
+    @Column(name="actor_member_id",nullable=false,length=255,updatable=false) private String actorMemberId;
+    @Column(name="actor_role",nullable=false,length=32,updatable=false) private String actorRole;
+    @Temporal(TemporalType.TIMESTAMP) @Column(name="occurred_at",nullable=false,updatable=false) private Date occurredAt;
+    protected MatchEvent() { }
+    public MatchEvent(MatchRequest request,String owner) {
+        eventId=UUID.randomUUID().toString();this.request=request;toStatus="REQUESTED";actorMemberId=owner;actorRole="USER";occurredAt=request.getCreatedAt();
+    }
+}

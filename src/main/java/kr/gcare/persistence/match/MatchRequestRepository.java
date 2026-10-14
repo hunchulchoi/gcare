@@ -1,0 +1,36 @@
+package kr.gcare.persistence.match;
+
+import java.util.*;
+import javax.persistence.*;
+import kr.gcare.persistence.demand.*;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class MatchRequestRepository {
+    @PersistenceContext private EntityManager entityManager;
+    public List<Object[]> snapshot(String id,String owner) {
+        return entityManager.createQuery("select s.demandSnapshotId,s.conditionPayload,s.demand.demandId from CareDemandSnapshot s where s.demandSnapshotId=:id and s.memberId=:owner",Object[].class)
+            .setParameter("id",id).setParameter("owner",owner).getResultList();
+    }
+    public List<Object[]> childReferences(String snapshot) {
+        return entityManager.createQuery("select c.childSnapshotId,c.childId from DemandChildSnapshot c where c.demandSnapshot.demandSnapshotId=:id order by c.childId",Object[].class)
+            .setParameter("id",snapshot).getResultList();
+    }
+    public List<Object[]> counts(Collection<String> children,long start,long end) {
+        return entityManager.createQuery("select c.childId,r.status,r.caregiverId,count(r) from MatchRequest r join r.children c where c.childId in :children and r.careStartAt=:start and r.careEndAt=:end and r.status in ('REQUESTED','APPROVED','CONFIRMED') group by c.childId,r.status,r.caregiverId",Object[].class)
+            .setParameter("children",children).setParameter("start",start).setParameter("end",end).getResultList();
+    }
+    public MatchRequest insert(String owner,String demandId,String snapshot,String caregiver,long start,long end,List<Object[]> childRows) {
+        List<DemandChildSnapshot> children=new ArrayList<>();
+        for(Object[] row:childRows)children.add(entityManager.getReference(DemandChildSnapshot.class,(String)row[0]));
+        MatchRequest request=new MatchRequest(owner,entityManager.getReference(CareDemand.class,demandId),entityManager.getReference(CareDemandSnapshot.class,snapshot),caregiver,start,end,children);
+        entityManager.persist(request);entityManager.persist(new MatchEvent(request,owner));entityManager.flush();return request;
+    }
+    public long count(String owner) {
+        return entityManager.createQuery("select count(r) from MatchRequest r where r.memberId=:owner",Long.class).setParameter("owner",owner).getSingleResult();
+    }
+    public List<Object[]> list(String owner,int page,int size) {
+        return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt from MatchRequest r where r.memberId=:owner order by r.createdAt desc,r.matchRequestId desc",Object[].class)
+            .setParameter("owner",owner).setFirstResult(page*size).setMaxResults(size).getResultList();
+    }
+}

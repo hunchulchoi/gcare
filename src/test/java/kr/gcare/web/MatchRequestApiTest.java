@@ -1,0 +1,187 @@
+package kr.gcare.web;
+
+import java.sql.Timestamp;
+import java.util.*;
+import java.util.concurrent.*;
+import javax.sql.DataSource;
+import com.fasterxml.jackson.databind.*;
+import kr.gcare.config.*;
+import kr.gcare.persistence.consent.ConsentState;
+import kr.gcare.security.MemberRole;
+import kr.gcare.service.ConsentService;
+import kr.gcare.support.PersistenceTestConfig;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.test.context.*;
+import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.web.servlet.*;
+import org.springframework.web.context.WebApplicationContext;
+import static kr.gcare.support.TestMembers.member;
+import static org.junit.Assert.*;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@RunWith(SpringJUnit4ClassRunner.class) @WebAppConfiguration @ActiveProfiles("persistence")
+@ContextConfiguration(classes={PersistenceTestConfig.class,SecurityConfig.class,WebConfig.class})
+public class MatchRequestApiTest {
+    @Autowired private WebApplicationContext context;
+    @Autowired private DataSource dataSource;
+    @Autowired private ConsentService consents;
+    private MockMvc mvc; private JdbcTemplate jdbc;
+    private final ObjectMapper json=new ObjectMapper();
+    private final Authentication user=member("match-owner","Test",MemberRole.USER);
+    @Before public void setup() {
+        jdbc=new JdbcTemplate(dataSource);cleanup();
+        jdbc.update("delete from gcare_consent_history");jdbc.update("delete from gcare_consent");jdbc.update("delete from gcare_consent_document");
+        jdbc.update("insert into gcare_consent_document (item_code,document_version,title,body,required,audience,published,effective_at) values(?,?,?,?,?,?,?,?)",
+            "terms",1,"Test","Synthetic",true,"USER",true,new Timestamp(0));
+        consents.changeOwn(user,"terms",1,ConsentState.AGREED,-1L);
+        Map<String,Object> policy=new HashMap<>();policy.put("gcare.demand.required-fields","NONE");
+        policy.put("gcare.child.required-fields","NONE");
+        ((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().addFirst(new MapPropertySource("match-test-policy",policy));
+        mvc=webAppContextSetup(context).apply(springSecurity()).build();
+    }
+    @After public void cleanup() {
+        if(jdbc==null)return;
+        for(String table:Arrays.asList("gcare_match_event","gcare_match_request_child","gcare_match_request","gcare_demand_child_snapshot","gcare_care_demand_snapshot","gcare_demand_child","gcare_care_demand","gcare_child"))
+            if(!jdbc.queryForList("select table_name from information_schema.tables where table_name=?",table.toUpperCase(Locale.ROOT)).isEmpty())jdbc.update("delete from "+table);
+        if(context!=null)((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().remove("match-test-policy");
+    }
+    private String child() throws Exception {
+        MvcResult r=mvc.perform(post("/api/children").with(authentication(user)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString())
+            .contentType("application/json").content("{\"writeStatus\":\"COMPLETE\",\"expectedRevision\":-1}"))
+            .andExpect(status().isCreated()).andReturn();return json.readTree(r.getResponse().getContentAsString()).get("childId").asText();
+    }
+    private String snapshot(String... children) throws Exception {return snapshotAt(1000L,2000L,children);}
+    private String snapshotAt(long start,long end,String... children) throws Exception {
+        Map<String,Object> body=new LinkedHashMap<>();body.put("writeStatus","COMPLETE");body.put("expectedRevision",-1);
+        body.put("careStartAt",start);body.put("careEndAt",end);body.put("multiChildCare",children.length>1);body.put("childIds",Arrays.asList(children));
+        MvcResult r=mvc.perform(post("/api/care-demands").with(authentication(user)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString())
+            .contentType("application/json").content(json.writeValueAsString(body))).andExpect(status().isCreated()).andReturn();
+        String id=json.readTree(r.getResponse().getContentAsString()).get("demandId").asText();
+        return jdbc.queryForObject("select demand_snapshot_id from gcare_care_demand_snapshot where demand_id=?",String.class,id);
+    }
+    private MvcResult request(Authentication actor,String snapshot,String caregiver,int expected) throws Exception {
+        Map<String,Object> body=new LinkedHashMap<>();body.put("demandSnapshotId",snapshot);body.put("caregiverId",caregiver);
+        return mvc.perform(post("/api/match-requests").with(authentication(actor)).with(csrf()).contentType("application/json").content(json.writeValueAsString(body)))
+            .andExpect(status().is(expected)).andReturn();
+    }
+    private String create(String snapshot,String caregiver) throws Exception {
+        return json.readTree(request(user,snapshot,caregiver,201).getResponse().getContentAsString()).get("matchRequestId").asText();
+    }
+    private void code(MvcResult result,String expected)throws Exception {assertEquals(expected,json.readTree(result.getResponse().getContentAsString()).get("code").asText());}
+    @Test public void threeSucceedFourthRejectedAndReturnsRemainingSlots() throws Exception {
+        String snapshot=snapshot(child());
+        for(int i=1;i<=3;i++) {JsonNode view=json.readTree(request(user,snapshot,"caregiver-"+i,201).getResponse().getContentAsString());
+            assertEquals(3,view.get("max").asInt());assertEquals(i,view.get("activeCount").asInt());assertEquals(3-i,view.get("remainingSlots").asInt());}
+        code(request(user,snapshot,"caregiver-4",409),"MATCH_LIMIT_REACHED");
+        assertEquals(3,jdbc.queryForObject("select count(*) from gcare_match_request",Integer.class).intValue());
+        assertEquals(3,jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class).intValue());
+    }
+    @Test public void partialChildOverlapCannotBypassLimitAndIsAtomic() throws Exception {
+        String a=child(),b=child(),c=child();String ab=snapshot(a,b),bc=snapshot(b,c);
+        for(int i=0;i<3;i++)create(ab,"caregiver-"+i);
+        code(request(user,bc,"caregiver-new",409),"MATCH_LIMIT_REACHED");
+        create(snapshot(c),"caregiver-new");
+        assertEquals(4,jdbc.queryForObject("select count(*) from gcare_match_request",Integer.class).intValue());
+    }
+    @Test public void duplicateAcrossSnapshotsRejectedAndCancellationFreesSlot() throws Exception {
+        String a=child(),first=snapshot(a),second=snapshot(a);String id=create(first,"caregiver-a");
+        code(request(user,second,"caregiver-a",409),"DUPLICATE_MATCH_REQUEST");
+        create(first,"caregiver-b");create(first,"caregiver-c");
+        jdbc.update("update gcare_match_request set status='CANCELLED' where match_request_id=?",id);
+        create(second,"caregiver-a");
+        assertEquals(4,jdbc.queryForObject("select count(*) from gcare_match_request",Integer.class).intValue());
+    }
+    @Test public void approvedCountsConfirmedBlocksAndDifferentScheduleAllowed() throws Exception {
+        String a=child(),snapshot=snapshot(a);String id=create(snapshot,"caregiver-a");
+        jdbc.update("update gcare_match_request set status='APPROVED' where match_request_id=?",id);
+        create(snapshot,"caregiver-b");create(snapshot,"caregiver-c");
+        code(request(user,snapshot,"caregiver-d",409),"MATCH_LIMIT_REACHED");
+        jdbc.update("update gcare_match_request set status='CONFIRMED' where match_request_id=?",id);
+        code(request(user,snapshot,"caregiver-d",409),"MATCH_ALREADY_CONFIRMED");
+        create(snapshotAt(1001,2001,a),"caregiver-d");
+    }
+    @Test public void currentDemandChangesDoNotChangeSnapshotQuota() throws Exception {
+        String a=child(),b=child(),snapshot=snapshot(a);for(int i=0;i<3;i++)create(snapshot,"caregiver-"+i);
+        jdbc.update("update gcare_care_demand set care_start_at=?,care_end_at=?",new Timestamp(3000),new Timestamp(4000));
+        jdbc.update("delete from gcare_demand_child");
+        code(request(user,snapshot(a,b),"caregiver-next",409),"MATCH_LIMIT_REACHED");
+    }
+    @Test public void ownListIsPagedAndDoesNotExposePayloads() throws Exception {
+        String snapshot=snapshot(child());create(snapshot,"caregiver-a");create(snapshot,"caregiver-b");
+        MvcResult r=mvc.perform(get("/api/match-requests").param("size","1").with(authentication(user)))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn();
+        JsonNode view=json.readTree(r.getResponse().getContentAsString());assertEquals(2,view.get("total").asInt());assertEquals(1,view.get("items").size());
+        assertFalse(r.getResponse().getContentAsString().contains("Payload"));assertFalse(r.getResponse().getContentAsString().contains("address"));
+        Authentication other=member("other-match-user","Test",MemberRole.USER);consents.changeOwn(other,"terms",1,ConsentState.AGREED,-1L);
+        r=mvc.perform(get("/api/match-requests").with(authentication(other))).andExpect(status().isOk()).andReturn();
+        assertEquals(0,json.readTree(r.getResponse().getContentAsString()).get("total").asInt());
+        for(String[] bounds:new String[][]{{"page","-1"},{"page","1000001"},{"size","0"},{"size","101"},{"page","x"}})
+            mvc.perform(get("/api/match-requests").with(authentication(user)).param(bounds[0],bounds[1])).andExpect(status().isBadRequest());
+    }
+    @Test public void deniesAnonymousNonUserForeignSnapshotSelfInvalidInputAndMissingConsent() throws Exception {
+        String snapshot=snapshot(child());
+        mvc.perform(get("/api/match-requests")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/match-requests").with(csrf()).contentType("application/json").content("{}" )).andExpect(status().isUnauthorized());
+        for(MemberRole role:Arrays.asList(MemberRole.CAREGIVER,MemberRole.ADMIN)) {
+            Authentication actor=member("match-owner","Test",role);
+            mvc.perform(get("/api/match-requests").with(authentication(actor))).andExpect(status().isForbidden());
+            code(request(actor,snapshot,"caregiver-a",403),"ACCESS_DENIED");
+        }
+        Authentication other=member("other-match-user","Test",MemberRole.USER);consents.changeOwn(other,"terms",1,ConsentState.AGREED,-1L);
+        code(request(other,snapshot,"caregiver-a",404),"DEMAND_SNAPSHOT_NOT_FOUND");
+        request(user,snapshot,"match-owner",400);request(user,snapshot," ",400);request(user,"bad-id","caregiver-a",400);
+        mvc.perform(post("/api/match-requests").with(authentication(user)).contentType("application/json").content("{}" )).andExpect(status().isForbidden());
+        mvc.perform(post("/api/match-requests").with(authentication(user)).with(csrf()).contentType("application/json").content("{\"memberId\":\"other\"}" )).andExpect(status().isBadRequest());
+        consents.changeOwn(user,"terms",1,ConsentState.WITHDRAWN,0L);
+        request(user,snapshot,"caregiver-a",403);mvc.perform(get("/api/match-requests").with(authentication(user))).andExpect(status().isForbidden());
+    }
+    @Test public void failedEventInsertRollsBackRequestAndLinks() throws Exception {
+        String snapshot=snapshot(child());
+        jdbc.execute("alter table gcare_match_event add constraint test_match_event_failure check (to_status <> 'REQUESTED')");
+        try {request(user,snapshot,"caregiver-a",409);
+            assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_request",Integer.class).intValue());
+            assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_request_child",Integer.class).intValue());
+        }finally{jdbc.execute("alter table gcare_match_event drop constraint test_match_event_failure");}
+    }
+    @Test public void malformedSnapshotFailsClosedAndArchivedSourceRetainsQuota() throws Exception {
+        String a=child(),snapshot=snapshot(a);create(snapshot,"caregiver-a");
+        jdbc.update("update gcare_care_demand set archived_at=?",new Timestamp(5000));
+        jdbc.update("update gcare_child set archived_at=?",new Timestamp(5000));
+        create(snapshot,"caregiver-b");create(snapshot,"caregiver-c");
+        code(request(user,snapshot,"caregiver-d",409),"MATCH_LIMIT_REACHED");
+        jdbc.update("update gcare_care_demand_snapshot set condition_payload='{}' where demand_snapshot_id=?",snapshot);
+        code(request(user,snapshot,"caregiver-d",503),"MATCH_SNAPSHOT_UNAVAILABLE");
+    }
+    @Test public void unsupportedAcceptDoesNotWriteAndUnknownSnapshotIsNotFound() throws Exception {
+        String snapshot=snapshot(child());
+        mvc.perform(post("/api/match-requests").with(authentication(user)).with(csrf()).accept("application/xml")
+            .contentType("application/json").content("{\"demandSnapshotId\":\""+snapshot+"\",\"caregiverId\":\"caregiver-a\"}"))
+            .andExpect(status().isNotAcceptable());
+        assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_request",Integer.class).intValue());
+        request(user,UUID.randomUUID().toString(),"caregiver-a",404);
+    }
+    @Test public void concurrentRequestsForLastSlotAcrossSnapshotsStayWithinThree() throws Exception {
+        String a=child(),first=snapshot(a),second=snapshot(a);create(first,"caregiver-a");create(first,"caregiver-b");
+        ExecutorService executor=Executors.newFixedThreadPool(2);CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
+        try {List<Future<Integer>> calls=new ArrayList<>();
+            for(int i=0;i<2;i++){final String s=i==0?first:second,caregiver="race-"+i;
+                calls.add(executor.submit(()->{ready.countDown();if(!start.await(10,TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                    Map<String,String> body=new HashMap<>();body.put("demandSnapshotId",s);body.put("caregiverId",caregiver);
+                    return mvc.perform(post("/api/match-requests").with(authentication(user)).with(csrf()).contentType("application/json")
+                        .content(json.writeValueAsString(body))).andReturn().getResponse().getStatus();}));}
+            assertTrue(ready.await(10,TimeUnit.SECONDS));start.countDown();List<Integer> statuses=new ArrayList<>();
+            for(Future<Integer> call:calls)statuses.add(call.get(20,TimeUnit.SECONDS));Collections.sort(statuses);assertEquals(Arrays.asList(201,409),statuses);
+            assertEquals(3,jdbc.queryForObject("select count(*) from gcare_match_request where status='REQUESTED'",Integer.class).intValue());
+        }finally{start.countDown();executor.shutdownNow();}
+    }
+}

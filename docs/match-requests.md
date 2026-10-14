@@ -1,0 +1,24 @@
+# 매칭 요청 REST — ICARE-21 슬라이스 A
+
+[구현 가정 v0](matching-policy-draft.md#구현-가정-v0--최대-3명-요청-icare-21-2026-10-14)를 적용한 개발 체크포인트다. 공단 최종 합의나 운영 검수 완료를 의미하지 않는다.
+
+## 접근·입력·응답
+
+- persistence 프로필의 `POST /api/match-requests`: JSON `{ "demandSnapshotId": "UUID", "caregiverId": "memberId" }`. 본인 USER 및 필수 동의를 검사하고 CSRF를 적용한다. 사본 ID는 소문자 UUID, 돌보미 ID는 1~255자의 `[A-Za-z0-9][A-Za-z0-9._@:-]*`이며 본인 ID는 거부한다. 승인·활동 가능 돌보미 검증은 ICARE-19 연계 전 stub이다.
+- 성공은 201. `matchRequestId`, `demandId`, `demandSnapshotId`, `caregiverId`, `status=REQUESTED`, `careStartAt`, `careEndAt`(epoch ms), `createdAt`, `updatedAt`, `max=3`, `activeCount`, `remainingSlots`를 반환한다. `activeCount`는 요청 자녀들 중 가장 큰 활성 대상 돌보미 수이며, `remainingSlots=3-activeCount`는 모든 자녀에 함께 요청할 수 있는 최소 잔여 슬롯이다. 응답 시점 이후 다른 요청으로 달라질 수 있다.
+- `GET /api/match-requests?page=0&size=20`: 본인 USER·필수 동의, 본인 요청만 조회. `items`, `total`, `page`, `size`를 반환한다. 항목은 POST 메타데이터 중 `activeCount`·`remainingSlots`를 제외한 필드이며 생성 시각 내림차순, 동률은 요청 ID 내림차순이다. page 0~1,000,000, size 1~100. 검색·선택 정렬은 이번 슬라이스에 없다.
+- 응답은 `Cache-Control: no-store`. 주소·자녀 민감정보·암호화 envelope·사본 원문·소유자 memberId·연락처는 반환하지 않는다. 익명 401, 비USER 403 `ACCESS_DENIED`, 필수 동의 미충족 403, 타인/없는 사본 404 `DEMAND_SNAPSHOT_NOT_FOUND`, 잘못된 입력 400이다.
+
+## 제한·저장 계약
+
+- 조건과 자녀 집합은 저장된 `CareDemandSnapshot`·`DemandChildSnapshot`만 사용한다. 현재 수요의 조건/자녀 연결 변경은 기존 요청의 제한 단위를 바꾸지 않는다. `demandId`는 사본의 원천 수요 FK이며 조건 비교에 사용하지 않는다.
+- 원천 자녀 행을 childId 순서로 `PESSIMISTIC_WRITE` 잠근 뒤 **각 childId × 사본 시작/종료 시각 정확 동등**을 검사한다. 자녀 집합이 일부만 겹쳐도 제한을 공유한다. 구간 겹침은 v0에서 판정하지 않는다.
+- `REQUESTED`·`APPROVED`의 서로 다른 caregiverId를 집계한다. 같은 돌보미 활성 요청은 409 `DUPLICATE_MATCH_REQUEST`, 3명 초과는 409 `MATCH_LIMIT_REACHED`, 같은 자녀·일정의 `CONFIRMED` 존재는 409 `MATCH_ALREADY_CONFIRMED`다. 모든 자녀 검사 후 요청·자녀 사본 연결·append-only 생성 MatchEvent를 한 트랜잭션에 저장한다. 초기 이벤트의 fromStatus는 null, toStatus는 REQUESTED다. 실패 시 전부 롤백된다.
+- 반복 POST는 활성 중복 거절로 추가 행을 만들지 않는다. 별도 Idempotency-Key 계약은 없다. `CANCELLED`는 집계에서 제외되어 재요청할 수 있다. 이번 슬라이스에는 취소·승인·확정 상태변경 API가 없다. 테스트의 상태 SQL은 합성 fixture이며 운영 전이 구현이 아니다.
+- v0는 본인 보관 수요/아이의 사본도 사용하며, 잠금 원천 행은 보관 행을 포함한다. 원천 행이 물리 삭제되거나 사본 조건/자녀 참조가 잘못되면 503으로 실패한다. 사본·요청·이벤트에 삭제 cascade를 두지 않는다. 후속 상태 전이도 동일 자녀 잠금 규약을 지켜야 한다.
+
+## 검증·잔여 범위
+
+- JDK8 `./mvnw -B -Dtest=MatchRequestApiTest test`: RED 8건/실패 8건(API 미존재 404), `/tmp/gcare-match-request-red.log`. 초기 구현 실행은 8건/오류 1건(합성 TIMESTAMP SQL fixture), `/tmp/gcare-match-request-green.log`.
+- JDK8 `./mvnw -B -Dtest=MatchRequestApiTest,CareDemandApiTest,ChildApiTest test`: GREEN 38건/실패 0/오류 0, `/tmp/gcare-match-request-green-final.log`. MatchRequest 11건에 부분 겹침·중복·취소 재사용·APPROVED/CONFIRMED·사본 불변 조건·동시 마지막 슬롯·권한/동의·감사 저장 롤백을 포함한다.
+- H2 합성 검증이며 운영 DB의 격리 수준·잠금·동시성·스키마/인덱스는 미검증이다. 승인 검색·관심 돌보미·상태머신·양측 확정·일정 점유·알림 실발송·화면·SSO·운영 배포는 후속 범위다. URL ACL 추가는 SecurityConfig 담당자의 별도 슬라이스이며 현재는 서비스가 USER를 강제한다.
