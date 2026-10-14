@@ -145,6 +145,7 @@ Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridg
 * **대상 아이 정보 제한**: 사본 상세 조회 시 당시 연결된 대상 아이 정보는 `성별(gender)`, `관계(relation)`, `생년월(birthYearMonth)` 비민감 기본 필드 3종만 표시한다.
 * **불변 사본 안내**: 사본은 수정·삭제가 불가능한 과거 시점의 기록임을 사용자에게 명시한다.
 * **REST API 연계**: `GET /api/care-demands/{demandId}/snapshots?page&size` 및 `GET /api/care-demands/{demandId}/snapshots/{snapshotId}` 계약을 변경 없이 호출한다.
+* **권한 및 인가 경계**: 화면(`/user/**`)의 USER URL ACL 보호 및 서비스 계층 소유권 인가 계약은 [권한 계약](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17)을 따른다.
 
 ### 프런트엔드 스택 및 상태 처리
 * **KRDS 준수**: KRDS 표준 버튼(`krds-btn`), 테이블(`data-table`), 본문 영역(`inner page-content`) 클래스를 적용했다. Bootstrap은 사용하지 않았다.
@@ -158,7 +159,7 @@ Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridg
   3. `snapshotsPageRendersSnapshotListAndExcludesSensitiveFields`: 정상 조회 200, 뷰 이름 `care-demand-snapshots`, 민감필드 배제 확인
   4. `snapshotsPageReturnsNotFoundWhenDemandDoesNotExist`: 미존재 수요 404 및 메시지 확인
 * 명령: `./mvnw -B test -Dtest=CareDemandPageTest,NavigationCatalogTest,WebBoundaryTest` (28건 성공, 실패 0).
-* 잔여: 실제 운영 SSO/JNDI 연계 환경에서의 브라우저 E2E 검수, 모바일/스크린 리더 접근성 인수.
+* 잔여: 실제 운영 SSO/JNDI 연계 환경에서의 브라우저 E2E 검수(합성 fixture 주입 외 실제 운영 SSO 인증은 미검증 유지), 모바일/스크린 리더 접근성 인수.
 
 
 ## ICARE-37 관리자 금액규칙 화면
