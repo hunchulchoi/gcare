@@ -122,3 +122,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 새 쓰기나 매칭 요청·공개·알림 기능은 추가하지 않는다. 사본 생성·불변성·암호화 저장 계약과 검증 범위는 [수요 API 상세 계약](care-demands.md#본인-사본-이력-rest--icare-17-슬라이스-b)을 따른다.
 
+## 매칭 요청 — ICARE-21 (예정)
+
+돌보미별 매칭 요청 `POST /api/match-requests` 및 상태 조회/전이 경로는 개발 착수 예정이며, 동일 자녀·동일 일정 기준 활성 요청 최대 3명 제한·불변 사본(`CareDemandSnapshot`) 참조 등 개발 규칙은 [매칭 정책 구현 가정 v0](matching-policy-draft.md#구현-가정-v0--최대-3명-요청-icare-21-2026-10-14)을 따른다. 영속성 및 엔티티 구현 상세는 후속 계약 문서(`docs/match-requests.md`, 예정)와 연계된다.
+
