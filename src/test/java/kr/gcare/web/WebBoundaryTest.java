@@ -111,6 +111,12 @@ public class WebBoundaryTest {
             .andExpect(status().isNoContent());
     }
 
+    @Test public void restSessionDeletionAllowsAnonymousLogoutWithCsrfAsNoContent() throws Exception {
+        // logoutRequestMatcher: anonymous DELETE+CSRF is idempotent 204 (not 401).
+        mvc.perform(delete("/api/session").with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/session")).andExpect(status().isForbidden());
+    }
+
     @Test public void restLogoutInvalidatesAuthenticatedSessionAndPreservesContextPath() throws Exception {
         MockHttpSession session = new MockHttpSession();
         SecurityContextImpl securityContext = new SecurityContextImpl();

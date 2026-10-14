@@ -63,7 +63,7 @@
 
 ## 남은 검수
 
-실제 SSO ID/권한 매핑, 운영 세션 만료/변조, 게시글·아이·계좌·증빙의 다른 회원 ID 접근, 관리자 정정/열람 감사, 동의/매칭 조건, 관리자가 편집하는 메뉴 구성은 해당 구현 및 운영 연계 후 검수한다. 현재 준비 중 메뉴는 완료된 기능으로 표시하지 않는다. `GET /api/me/consents` MockMvc: 익명 401·USER/CAREGIVER 200·ADMIN-only 서비스 403은 `ConsentPersistenceTest`/`WebBoundaryTest`로 확인했다. `/api/session`·exact-path antMatchers 엣지 MockMvc는 미검증이다.
+실제 SSO ID/권한 매핑, 운영 세션 만료/변조, 게시글·아이·계좌·증빙의 다른 회원 ID 접근, 관리자 정정/열람 감사, 동의/매칭 조건, 관리자가 편집하는 메뉴 구성은 해당 구현 및 운영 연계 후 검수한다. 현재 준비 중 메뉴는 완료된 기능으로 표시하지 않는다. `GET /api/me/consents` MockMvc: 익명 401·USER/CAREGIVER 200·ADMIN-only 서비스 403은 `ConsentPersistenceTest`/`WebBoundaryTest`로 확인했다. `DELETE /api/session` MockMvc: 회원+CSRF 204·익명+CSRF 204(멱등 logout)·CSRF 없음 403은 `WebBoundaryTest` 기존/보강분. exact-path antMatchers 엣지는 미검증이다.
 
 ## ICARE-3 Referrer 정책 체크포인트
 
