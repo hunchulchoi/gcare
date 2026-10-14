@@ -39,10 +39,31 @@ public class MatchRequestService {
         Map<String,Object> result=view(new Object[]{request.getMatchRequestId(),input.demandSnapshotId,input.caregiverId,"REQUESTED",schedule[0],schedule[1],request.getCreatedAt(),source.get(0)[2],request.getCreatedAt()});
         result.put("activeCount",maxCount+1);result.put("remainingSlots",2-maxCount);return result;
     }
+    @Transactional public Map<String,Object> cancel(Authentication auth,String id) {
+        String owner=owner(auth);
+        if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
+            throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
+        if(repository.ownedView(id,owner).isEmpty())throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
+        consents.requireRequiredConsents(auth);
+        List<String> childIds=repository.requestChildIds(id,owner);
+        if(childIds.isEmpty()||childIds.size()>100)throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
+        // Creation and cancellation acquire original child locks before the request lock.
+        for(String childId:childIds)if(children.findOwned(childId,owner,true,true)==null)
+            throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
+        MatchRequest request=repository.lockOwned(id,owner);
+        if(request==null)throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
+        if(!request.cancelRequested())throw new MatchRequestFailure(409,"MATCH_NOT_CANCELLABLE");
+        repository.appendCancellation(request,owner);
+        return withSlots(owner,repository.ownedView(id,owner)).get(0);
+    }
     public Map<String,Object> list(Authentication auth,int page,int size) {
         String owner=owner(auth);consents.requireRequiredConsents(auth);
         if(page<0||page>1000000||size<1||size>100)throw new MatchRequestFailure(400,"INVALID_MATCH_PAGE");
-        List<Object[]> rows=repository.list(owner,page,size);List<String> ids=new ArrayList<>();
+        List<Map<String,Object>> items=withSlots(owner,repository.list(owner,page,size));
+        Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(owner));result.put("page",page);result.put("size",size);return result;
+    }
+    private List<Map<String,Object>> withSlots(String owner,List<Object[]> rows) {
+        List<String> ids=new ArrayList<>();
         for(Object[] row:rows)ids.add((String)row[0]);
         Map<String,Map<String,Set<String>>> targets=new HashMap<>();Set<String> confirmed=new HashSet<>();
         for(Object[] target:repository.listSlotTargets(owner,ids)) {
@@ -57,7 +78,7 @@ public class MatchRequestService {
             Map<String,Object> item=view(row);item.put("activeCount",activeCount);
             item.put("remainingSlots",confirmed.contains(id)?0:Math.max(0,3-activeCount));items.add(item);
         }
-        Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(owner));result.put("page",page);result.put("size",size);return result;
+        return items;
     }
     private Map<String,Object> view(Object[] row){Map<String,Object> view=new LinkedHashMap<>();
         String[] fields={"matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt"};

@@ -32,5 +32,11 @@ public class MatchRequest {
         this.careStartAt=start;this.careEndAt=end;this.children.addAll(children);this.status="REQUESTED";this.createdAt=new Date();this.updatedAt=new Date(createdAt.getTime());
     }
     public String getMatchRequestId(){return matchRequestId;}
+    public String getStatus(){return status;}
+    public Date getUpdatedAt(){return new Date(updatedAt.getTime());}
+    public boolean cancelRequested() {
+        if(!"REQUESTED".equals(status))return false;
+        status="CANCELLED";updatedAt=new Date();return true;
+    }
     public Date getCreatedAt(){return new Date(createdAt.getTime());}
 }

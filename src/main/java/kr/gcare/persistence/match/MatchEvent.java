@@ -15,6 +15,11 @@ public class MatchEvent {
     @Temporal(TemporalType.TIMESTAMP) @Column(name="occurred_at",nullable=false,updatable=false) private Date occurredAt;
     protected MatchEvent() { }
     public MatchEvent(MatchRequest request,String owner) {
-        eventId=UUID.randomUUID().toString();this.request=request;toStatus="REQUESTED";actorMemberId=owner;actorRole="USER";occurredAt=request.getCreatedAt();
+        this(request,owner,null,"REQUESTED",request.getCreatedAt());
     }
+    public MatchEvent(MatchRequest request,String owner,String from,String to,Date occurredAt) {
+        eventId=UUID.randomUUID().toString();this.request=request;fromStatus=from;toStatus=to;
+        actorMemberId=owner;actorRole="USER";this.occurredAt=new Date(occurredAt.getTime());
+    }
+
 }

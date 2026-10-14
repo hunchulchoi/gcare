@@ -22,6 +22,8 @@ public class MatchRequestController {
     @PostMapping(consumes="application/json") public ResponseEntity<Map<String,Object>> create(Authentication auth,@RequestBody MatchRequestInput input) {
         return new ResponseEntity<>(service.create(auth,input),HttpStatus.CREATED);
     }
+    @PostMapping("/{matchRequestId}/cancel") public Map<String,Object> cancel(Authentication auth,
+            @PathVariable("matchRequestId") String id){return service.cancel(auth,id);}
     @GetMapping public Map<String,Object> list(Authentication auth,@RequestParam(value="page",defaultValue="0")int page,
             @RequestParam(value="size",defaultValue="20")int size){return service.list(auth,page,size);}
     @ExceptionHandler(MatchRequestFailure.class) public ResponseEntity<Map<String,String>> failure(MatchRequestFailure failure){return error(failure.getStatus(),failure.getCode());}

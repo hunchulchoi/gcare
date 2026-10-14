@@ -35,6 +35,22 @@ public class MatchRequestRepository {
         MatchRequest request=new MatchRequest(owner,entityManager.getReference(CareDemand.class,demandId),entityManager.getReference(CareDemandSnapshot.class,snapshot),caregiver,start,end,children);
         entityManager.persist(request);entityManager.persist(new MatchEvent(request,owner));entityManager.flush();return request;
     }
+    public List<Object[]> ownedView(String id,String owner) {
+        return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt from MatchRequest r where r.matchRequestId=:id and r.memberId=:owner",Object[].class)
+            .setParameter("id",id).setParameter("owner",owner).getResultList();
+    }
+    public List<String> requestChildIds(String id,String owner) {
+        return entityManager.createQuery("select c.childId from MatchRequest r join r.children c where r.matchRequestId=:id and r.memberId=:owner order by c.childId",String.class)
+            .setParameter("id",id).setParameter("owner",owner).getResultList();
+    }
+    public MatchRequest lockOwned(String id,String owner) {
+        List<MatchRequest> rows=entityManager.createQuery("select r from MatchRequest r where r.matchRequestId=:id and r.memberId=:owner",MatchRequest.class)
+            .setParameter("id",id).setParameter("owner",owner).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
+    public void appendCancellation(MatchRequest request,String owner) {
+        entityManager.persist(new MatchEvent(request,owner,"REQUESTED","CANCELLED",request.getUpdatedAt()));entityManager.flush();
+    }
     public long count(String owner) {
         return entityManager.createQuery("select count(r) from MatchRequest r where r.memberId=:owner",Long.class).setParameter("owner",owner).getSingleResult();
     }
