@@ -1,6 +1,8 @@
 package kr.gcare.service;
 
 import java.util.*;
+import javax.persistence.EntityManager;
+import javax.persistence.PersistenceContext;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MatchRequestService {
     private final MatchRequestRepository repository; private final ChildRepository children;
     private final AccessPolicy access; private final ConsentService consents;
+    @PersistenceContext private EntityManager entityManager;
     public MatchRequestService(MatchRequestRepository repository,ChildRepository children,AccessPolicy access,ConsentService consents) {
         this.repository=repository;this.children=children;this.access=access;this.consents=consents;
     }
@@ -113,8 +116,27 @@ public class MatchRequestService {
         }
         List<Object[]> rows=caregiverSide?repository.caregiverView(id,actor):repository.ownedView(id,actor);
         Map<String,Object> result=withSlots(owner,rows).get(0);result.putAll(confirmationEvidence(request));
-        // Disclosure awaits an agreed consent/key-access policy; confirmation never decrypts source snapshots.
-        result.put("sensitiveAccessAvailable",false);return result;
+        result.put("sensitiveAccessAvailable",caregiverSide&&allowSensitiveAccess(request,actor));return result;
+    }
+    @Transactional public Map<String,Object> sensitiveAccess(Authentication auth,String id) {
+        String actor=member(auth,"CAREGIVER");consents.requireRequiredConsents(auth);
+        if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
+            throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
+        // The same false response for missing and unassigned requests prevents existence disclosure.
+        MatchRequest request=repository.lockForCaregiver(id,actor);
+        return Collections.singletonMap("sensitiveAccessAvailable",request!=null&&allowSensitiveAccess(request,actor));
+    }
+    private boolean allowSensitiveAccess(MatchRequest request,String actor) {
+        if(!"CONFIRMED".equals(request.getStatus())||!actor.equals(request.getCaregiverId())
+                ||!request.isUserConfirmed()||!request.isCaregiverConfirmed())return false;
+        Date allowedAt=new Date();Map<String,Object> evidence=new LinkedHashMap<>();
+        evidence.put("type","SENSITIVE_ACCESS_ALLOWED");evidence.put("matchRequestId",request.getMatchRequestId());
+        evidence.put("allowedAt",allowedAt.getTime());
+        String payload;try{payload=new ObjectMapper().writeValueAsString(evidence);}
+        catch(JsonProcessingException failure){throw new MatchRequestFailure(503,"MATCH_EVIDENCE_UNAVAILABLE");}
+        // Gate permission is audited before returning true; source snapshots remain encrypted and unread.
+        entityManager.persist(new MatchEvent(request,actor,"CAREGIVER",request.getStatus(),request.getStatus(),allowedAt,payload));
+        entityManager.flush();return true;
     }
     private Map<String,Object> confirmationEvidence(MatchRequest request) {
         Map<String,Object> evidence=new LinkedHashMap<>();evidence.put("userConfirmed",request.isUserConfirmed());

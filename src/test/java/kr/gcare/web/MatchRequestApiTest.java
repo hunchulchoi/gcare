@@ -408,22 +408,82 @@ public class MatchRequestApiTest {
             MvcResult second=confirmMatch(caregiverFirst?user:actor,id,!caregiverFirst,200);view=json.readTree(second.getResponse().getContentAsString());
             assertEquals("CONFIRMED",view.get("status").asText());assertTrue(view.get("userConfirmed").asBoolean());assertTrue(view.get("caregiverConfirmed").asBoolean());
             assertFalse(view.get("userConfirmedAt").isNull());assertFalse(view.get("caregiverConfirmedAt").isNull());assertFalse(view.get("confirmedAt").isNull());
-            assertFalse(view.get("sensitiveAccessAvailable").asBoolean());slots(view,0,0);
+            assertEquals(!caregiverFirst,view.get("sensitiveAccessAvailable").asBoolean());slots(view,0,0);
             assertEquals("no-store",second.getResponse().getHeader("Cache-Control"));
             for(String secret:Arrays.asList("address","allergy","Payload","phone","memberId"))assertFalse(second.getResponse().getContentAsString().contains(secret));
             JsonNode replay=json.readTree(confirmMatch(user,id,false,200).getResponse().getContentAsString());
             assertEquals(view.get("updatedAt"),replay.get("updatedAt"));confirmMatch(actor,id,true,200);
-            assertEquals(2,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id=? and evidence_snapshot is not null",Integer.class,id).intValue());
+            assertEquals(2,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id=? and evidence_snapshot is not null and evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%'",Integer.class,id).intValue());
             assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule where match_request_id=?",Integer.class,id).intValue());
-            String payload=jdbc.queryForObject("select evidence_snapshot from gcare_match_event where match_request_id=? and to_status='CONFIRMED'",String.class,id);
+            String payload=jdbc.queryForObject("select evidence_snapshot from gcare_match_event where match_request_id=? and to_status='CONFIRMED' and evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%'",String.class,id);
             assertEquals(view.get("demandSnapshotId"),json.readTree(payload).get("demandSnapshotId"));
             assertTrue(json.readTree(payload).get("userConfirmed").asBoolean());assertTrue(json.readTree(payload).get("caregiverConfirmed").asBoolean());
         }
     }
+    private MvcResult sensitiveGate(Authentication actor,String id,int expected)throws Exception {
+        return mvc.perform(post("/api/caregiver/match-requests/"+id+"/sensitive-access")
+            .with(authentication(actor)).with(csrf())).andExpect(status().is(expected)).andReturn();
+    }
+    @Test public void sensitiveGateAllowsOnlyConfirmedAssignedCaregiverAndAuditsEachGrant()throws Exception {
+        Authentication actor=caregiver("gate-caregiver"),other=caregiver("other-gate-caregiver");
+        String id=create(snapshot(child()),"gate-caregiver");
+        assertFalse(json.readTree(sensitiveGate(actor,id,200).getResponse().getContentAsString()).get("sensitiveAccessAvailable").asBoolean());
+        String otherMatch=create(snapshotAt(3000,4000,child()),"gate-caregiver");
+        confirmMatch(actor,id,true,200);confirmMatch(user,id,false,200);
+        assertFalse(json.readTree(sensitiveGate(actor,otherMatch,200).getResponse().getContentAsString()).get("sensitiveAccessAvailable").asBoolean());
+        for(String target:Arrays.asList(id,UUID.randomUUID().toString()))
+            assertFalse(json.readTree(sensitiveGate(other,target,200).getResponse().getContentAsString()).get("sensitiveAccessAvailable").asBoolean());
+        int before=jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class);
+        for(int i=0;i<2;i++) {
+            MvcResult result=sensitiveGate(actor,id,200);JsonNode view=json.readTree(result.getResponse().getContentAsString());
+            assertTrue(view.get("sensitiveAccessAvailable").asBoolean());assertEquals(1,view.size());
+            assertEquals("no-store",result.getResponse().getHeader("Cache-Control"));
+        }
+        assertEquals(before+2,jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class).intValue());
+        for(Map<String,Object> event:jdbc.queryForList("select actor_member_id,actor_role,occurred_at,evidence_snapshot from gcare_match_event where evidence_snapshot like '%SENSITIVE_ACCESS_ALLOWED%'")) {
+            assertEquals("gate-caregiver",event.get("ACTOR_MEMBER_ID"));assertEquals("CAREGIVER",event.get("ACTOR_ROLE"));
+            JsonNode evidence=json.readTree((String)event.get("EVIDENCE_SNAPSHOT"));assertEquals(id,evidence.get("matchRequestId").asText());
+            // Hibernate stores timestamps in UTC; JDBC default-zone conversion must not alter this assertion.
+            assertEquals(((Timestamp)event.get("OCCURRED_AT")).toLocalDateTime().toInstant(java.time.ZoneOffset.UTC).toEpochMilli(),evidence.get("allowedAt").asLong());
+        }
+        for(String state:Arrays.asList("CANCELLED","COMPLETED","APPROVED")) {
+            jdbc.update("update gcare_match_request set status=? where match_request_id=?",state,id);
+            assertFalse(json.readTree(sensitiveGate(actor,id,200).getResponse().getContentAsString()).get("sensitiveAccessAvailable").asBoolean());
+        }
+        assertEquals(before+2,jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class).intValue());
+    }
+    @Test public void sensitiveGateRequiresRoleConsentCsrfAndSuccessfulAudit()throws Exception {
+        Authentication actor=caregiver("gate-caregiver");String id=create(snapshot(child()),"gate-caregiver");
+        String path="/api/caregiver/match-requests/"+id+"/sensitive-access";
+        mvc.perform(post(path).with(csrf())).andExpect(status().isUnauthorized());
+        sensitiveGate(user,id,403);sensitiveGate(member("admin","Test",MemberRole.ADMIN),id,403);
+        mvc.perform(post(path).with(authentication(actor))).andExpect(status().isForbidden());
+        sensitiveGate(actor,"bad-id",400);
+        confirmMatch(user,id,false,200);confirmMatch(actor,id,true,200);
+        consents.changeOwn(actor,"caregiver-terms",1,ConsentState.WITHDRAWN,0L);sensitiveGate(actor,id,403);
+        consents.changeOwn(actor,"caregiver-terms",1,ConsentState.AGREED,1L);
+        int before=jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class);
+        jdbc.execute("alter table gcare_match_event add constraint test_gate_audit_failure check (evidence_snapshot is null or evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%') nocheck");
+        try {sensitiveGate(actor,id,503);assertEquals(before,jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class).intValue());}
+        finally {jdbc.execute("alter table gcare_match_event drop constraint test_gate_audit_failure");}
+    }
+    @Test public void sensitiveAuditFailureRollsBackFinalConfirmationAndScheduleClaim()throws Exception {
+        Authentication actor=caregiver("gate-caregiver");String id=create(snapshot(child()),"gate-caregiver");
+        confirmMatch(user,id,false,200);
+        jdbc.execute("alter table gcare_match_event add constraint test_gate_confirm_failure check (evidence_snapshot is null or evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%') nocheck");
+        try {
+            confirmMatch(actor,id,true,503);
+            assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));
+            assertFalse(jdbc.queryForObject("select caregiver_confirmed from gcare_match_request where match_request_id=?",Boolean.class,id));
+            assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());
+            assertEquals(2,jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class).intValue());
+        } finally {jdbc.execute("alter table gcare_match_event drop constraint test_gate_confirm_failure");}
+        assertTrue(json.readTree(confirmMatch(actor,id,true,200).getResponse().getContentAsString()).get("sensitiveAccessAvailable").asBoolean());
+    }
     @Test public void confirmingSameSideTwiceDoesNotAddEvidenceOrTouchTimestamp()throws Exception {
         String id=create(snapshot(child()),"caregiver-a");JsonNode first=json.readTree(confirmMatch(user,id,false,200).getResponse().getContentAsString());
         JsonNode again=json.readTree(confirmMatch(user,id,false,200).getResponse().getContentAsString());assertEquals(first,again);
-        assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id=? and evidence_snapshot is not null",Integer.class,id).intValue());
+        assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id=? and evidence_snapshot is not null and evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%'",Integer.class,id).intValue());
         assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());
     }
     @Test public void confirmationEnforcesRoleOwnerConsentCsrfAndCancelledBoundary()throws Exception {
@@ -483,7 +543,7 @@ public class MatchRequestApiTest {
             Collections.sort(statuses);assertEquals(Arrays.asList(200,409),statuses);
             assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_request where status='CONFIRMED'",Integer.class).intValue());
             assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());
-            assertEquals(3,jdbc.queryForObject("select count(*) from gcare_match_event where evidence_snapshot is not null",Integer.class).intValue());
+            assertEquals(3,jdbc.queryForObject("select count(*) from gcare_match_event where evidence_snapshot is not null and evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%'",Integer.class).intValue());
         }finally{start.countDown();executor.shutdownNow();}
     }
     @Test public void simultaneousBothSidesOnOneRequestPreserveBothEvidenceWithOneFinalEvent()throws Exception {
@@ -494,8 +554,8 @@ public class MatchRequestApiTest {
                 return mvc.perform(post((side?"/api/caregiver":"/api")+"/match-requests/"+id+"/confirm").with(authentication(side?actor:user)).with(csrf())).andReturn().getResponse().getStatus();}));
             assertTrue(ready.await(10,TimeUnit.SECONDS));start.countDown();for(Future<Integer> call:calls)assertEquals(200,call.get(20,TimeUnit.SECONDS).intValue());
             assertEquals("CONFIRMED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));
-            assertEquals(2,jdbc.queryForObject("select count(*) from gcare_match_event where evidence_snapshot is not null",Integer.class).intValue());
-            assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_event where to_status='CONFIRMED'",Integer.class).intValue());
+            assertEquals(2,jdbc.queryForObject("select count(*) from gcare_match_event where evidence_snapshot is not null and evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%'",Integer.class).intValue());
+            assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_event where to_status='CONFIRMED' and evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%'",Integer.class).intValue());
         }finally{start.countDown();executor.shutdownNow();}
     }
     @Test public void concurrentRequestsForLastSlotAcrossSnapshotsStayWithinThree() throws Exception {
