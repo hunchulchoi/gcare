@@ -46,7 +46,7 @@ CredentialFileValidation은 승인 설정을 매번 확인한다. 설정이 없�
 
 gcare_credential_doc은 작성본 FK, 파일 버전 UUID·유형·유형별 순번·등록 키·암호화한 원본 파일명/내용·SHA-256 원본 해시·MIME·용량·등록 시각·QUARANTINED 상태·revision을 저장한다. 파일 내용/식별 메타데이터 컬럼은 updatable=false이고 내용 교체 대신 새 행을 추가한다. 유형별 버전과 소유자별 등록 키는 UNIQUE다. 업로드는 본인 Working 행 잠금을 공유하여 유형별 순번을 정하고 생성한다. Working payload 삭제는 파일 버전을 cascade 삭제하지 않는다.
 
-같은 키·유형·파일명·원본 해시의 재시도는 기존 행을 반환한다. 같은 키로 다른 내용/파일명을 보내면 409다. 재시도에도 현재 동의·허용 정책을 검사한다. 파일 크기 선언만 믿지 않고 InputStream 실제 읽기 길이도 제한한다. 반환 평문 버퍼와 읽기용 임시 버퍼는 처리 후 지운다. JVM/서블릿/ByteArrayOutputStream의 모든 복사본의 메모리 파기까지 보장하지 않는다.
+같은 키·유형·파일명·원본 해시의 재시도는 기존 행을 반환한다. 같은 키로 다른 내용/파일명을 보내면 409다. 재시도에도 현재 동의·허용 정책을 검사한다. 파일 크기 선언만 믿지 않고 [공통 BoundedMultipart](file-transfer.md#22-boundedmultipart-krgcaresupportboundedmultipart)를 사용하여 InputStream 실제 읽기 길이도 제한한다. 반환 평문 버퍼와 읽기용 임시 버퍼는 처리 후 지운다. JVM/서블릿/ByteArrayOutputStream의 모든 복사본의 메모리 파기까지 보장하지 않는다.
 
 목록/상세는 메타데이터 projection으로 파일 내용 LOB를 읽지 않는다. 파일명도 권한·동의 확인 후 복호화한다. 목록은 유형 오름차순/버전 내림차순이고 페이지 크기 1~100, 기본 20이다. 본인 작성본이 없거나 지워진 상태에서는 새 업로드를 409로 거부한다. 기존 버전 메타데이터와 격리 상태는 유지된다.
 
