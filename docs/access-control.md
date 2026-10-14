@@ -16,6 +16,7 @@
 | `/account` | 검증된 회원 | 본인 표시 이름과 승인된 역할의 서비스 진입 |
 | `/user/**`, `/api/user/**`, `/files/user/**` | USER | 이용자 경로 경계 |
 | `/api/care-demands/**` | USER | 돌봄 수요 및 사본 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권 검사를 함께 적용한다. |
+| `/api/children/**` | USER | 아이정보 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권 검사를 함께 적용한다. |
 | `/caregiver/**`, `/api/caregiver/**`, `/files/caregiver/**` | CAREGIVER | 돌보미 경로 경계 |
 | `/admin/**`, `/api/admin/**`, `/files/admin/**` | ADMIN | 운영 경로 경계 |
 | `/api/session` DELETE | CSRF 검증 | 세션 종료. 204. htmx에는 컨텍스트 경로를 반영한 HX-Redirect |
@@ -52,6 +53,12 @@
 * **교차 링크**:
   - 상세주소 AAD 재암호화 및 비민감 경계: [민감필드 저장 보호](sensitive-storage.md#돌봄-수요-사본의-민감정보-저장조회-경계--icare-17)
   - 수요 사본 REST 및 화면 계약: [수요 API 상세 계약](care-demands.md#본인-사본-이력-rest--icare-17-슬라이스-b)
+
+## 아이정보 REST 접근 경계 — ICARE-18
+
+* **REST API URL ACL**: Spring Security는 `.antMatchers("/api/children/**").access("@accessPolicy.hasRole(authentication, 'USER')")`를 적용한다. 미인증은 `401 / AUTHENTICATION_REQUIRED`, 비USER(CAREGIVER/ADMIN 포함)는 persistence 활성 여부와 관계없이 필터에서 `403 / ACCESS_DENIED`다. 권한 없는 요청은 컨트롤러 경로 탐색까지 통과하지 않는다.
+* **서비스 계층 소유권 검사**: URL ACL을 통과한 뒤에도 `ChildService`는 USER 역할과 canonical 회원 ID를 다시 확인하고 영속 아이의 소유자를 함께 조회한다. 타인 또는 존재하지 않는 아이는 `404 / CHILD_NOT_FOUND`다. 요청의 role/owner 값으로 소유권 검사를 대체하지 않으며 기존 CSRF·업무별 동의·민감정보 보호도 유지한다.
+* **검증 및 상세 계약**: [아이정보 계약](children.md)의 URL ACL 체크포인트를 따른다. 선행 RED 44건/실패3 → GREEN 44건/실패0/오류0: `/tmp/gcare-children-acl-red.log`, `/tmp/gcare-children-acl-green.log`. 이는 URL 필터·서비스 경계 검증이며 운영 SSO/DB 검수는 별도다.
 
 ## 남은 검수
 
