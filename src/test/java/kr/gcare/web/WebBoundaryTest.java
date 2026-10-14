@@ -230,6 +230,14 @@ public class WebBoundaryTest {
         mvc.perform(get("/api/care-demands").with(authentication(member("c","Test",MemberRole.CAREGIVER))))
             .andExpect(status().isForbidden()).andExpect(content().string(containsString("ACCESS_DENIED")));
     }
+
+    @Test public void childrenAndCareDemandExactPathsRejectCaregiverIncludingTrailingSlash() throws Exception {
+        org.springframework.security.core.Authentication caregiver=member("c-exact","Test",MemberRole.CAREGIVER);
+        for(String path:new String[]{"/api/children","/api/children/","/api/care-demands","/api/care-demands/"})
+            mvc.perform(get(path).with(authentication(caregiver))).andExpect(status().isForbidden())
+                .andExpect(content().string(containsString("ACCESS_DENIED")));
+    }
+
     @Test public void childrenUrlAclKeepsJsonAuthenticationCsrfAndContextPathBoundaries() throws Exception {
         String list="/api/children",detail=list+"/00000000-0000-4000-8000-000000000043";
         for(String path:new String[]{list,list+"/form-policy",detail})
