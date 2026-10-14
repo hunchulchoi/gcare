@@ -57,16 +57,18 @@ public class MatchRequestApiTest {
             if(!jdbc.queryForList("select table_name from information_schema.tables where table_name=?",table.toUpperCase(Locale.ROOT)).isEmpty())jdbc.update("delete from "+table);
         if(context!=null)((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().remove("match-test-policy");
     }
-    private String child() throws Exception {
-        MvcResult r=mvc.perform(post("/api/children").with(authentication(user)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString())
+    private String child() throws Exception {return child(user);}
+    private String child(Authentication actor) throws Exception {
+        MvcResult r=mvc.perform(post("/api/children").with(authentication(actor)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString())
             .contentType("application/json").content("{\"writeStatus\":\"COMPLETE\",\"expectedRevision\":-1}"))
             .andExpect(status().isCreated()).andReturn();return json.readTree(r.getResponse().getContentAsString()).get("childId").asText();
     }
     private String snapshot(String... children) throws Exception {return snapshotAt(1000L,2000L,children);}
-    private String snapshotAt(long start,long end,String... children) throws Exception {
+    private String snapshotAt(long start,long end,String... children) throws Exception {return snapshotFor(user,start,end,children);}
+    private String snapshotFor(Authentication actor,long start,long end,String... children) throws Exception {
         Map<String,Object> body=new LinkedHashMap<>();body.put("writeStatus","COMPLETE");body.put("expectedRevision",-1);
         body.put("careStartAt",start);body.put("careEndAt",end);body.put("multiChildCare",children.length>1);body.put("childIds",Arrays.asList(children));
-        MvcResult r=mvc.perform(post("/api/care-demands").with(authentication(user)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString())
+        MvcResult r=mvc.perform(post("/api/care-demands").with(authentication(actor)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString())
             .contentType("application/json").content(json.writeValueAsString(body))).andExpect(status().isCreated()).andReturn();
         String id=json.readTree(r.getResponse().getContentAsString()).get("demandId").asText();
         return jdbc.queryForObject("select demand_snapshot_id from gcare_care_demand_snapshot where demand_id=?",String.class,id);
@@ -347,6 +349,49 @@ public class MatchRequestApiTest {
             for(Future<Integer> call:calls)statuses.add(call.get(20,TimeUnit.SECONDS));Collections.sort(statuses);assertEquals(Arrays.asList(200,409),statuses);
             assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id=? and actor_role='CAREGIVER'",Integer.class,id).intValue());
         }finally{start.countDown();executor.shutdownNow();}
+    }
+    private JsonNode received(Authentication actor,int page,int size)throws Exception {
+        MvcResult result=mvc.perform(get("/api/caregiver/match-requests").with(authentication(actor)).with(csrf().asHeader())
+            .param("page",String.valueOf(page)).param("size",String.valueOf(size)))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn();
+        return json.readTree(result.getResponse().getContentAsString());
+    }
+    @Test public void caregiverListPagesOwnRequestsAcrossUsersWithGlobalSlotsAndSafeFields()throws Exception {
+        Authentication actor=caregiver("caregiver-a"),secondUser=member("second-demand-owner","Synthetic",MemberRole.USER);
+        consents.changeOwn(secondUser,"terms",1,ConsentState.AGREED,-1L);
+        String firstSnapshot=snapshot(child()),first=create(firstSnapshot,"caregiver-a");create(firstSnapshot,"caregiver-peer-b");
+        String secondSnapshot=snapshotFor(secondUser,1000,2000,child(secondUser));
+        String second=json.readTree(request(secondUser,secondSnapshot,"caregiver-a",201).getResponse().getContentAsString()).get("matchRequestId").asText();
+        request(secondUser,secondSnapshot,"caregiver-peer-c",201);request(secondUser,secondSnapshot,"caregiver-peer-d",201);
+        create(snapshot(child()),"caregiver-other");
+        jdbc.update("update gcare_match_request set created_at=? where match_request_id=?",new Timestamp(1000),first);
+        jdbc.update("update gcare_match_request set created_at=? where match_request_id=?",new Timestamp(2000),second);
+        JsonNode page=received(actor,0,1);assertEquals(2,page.get("total").asInt());assertEquals(1,page.get("items").size());
+        JsonNode item=page.get("items").get(0);assertEquals(second,item.get("matchRequestId").asText());slots(item,3,0);
+        Set<String> fields=new HashSet<>();item.fieldNames().forEachRemaining(fields::add);
+        assertEquals(new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","max","activeCount","remainingSlots")),fields);
+        item=received(actor,1,1).get("items").get(0);assertEquals(first,item.get("matchRequestId").asText());slots(item,2,1);
+        assertEquals(0,received(actor,2,1).get("items").size());assertEquals(0,received(caregiver("caregiver-empty"),0,20).get("total").asInt());
+        decide(actor,second,"decline",200);item=received(actor,0,1).get("items").get(0);
+        assertEquals("CAREGIVER_DECLINED",item.get("cancelCause").asText());slots(item,2,1);
+    }
+    @Test public void caregiverListRequiresValidCsrfHeaderEvenForGet()throws Exception {
+        Authentication actor=caregiver("caregiver-a");String path="/api/caregiver/match-requests";
+        mvc.perform(get(path).with(authentication(actor))).andExpect(status().isForbidden());
+        mvc.perform(get(path).with(authentication(actor)).with(csrf().asHeader().useInvalidToken())).andExpect(status().isForbidden());
+        received(actor,0,20);
+    }
+    @Test public void caregiverListEnforcesRoleConsentAndPageBounds()throws Exception {
+        Authentication actor=caregiver("caregiver-a");String path="/api/caregiver/match-requests";
+        mvc.perform(get(path).with(csrf().asHeader())).andExpect(status().isUnauthorized());
+        for(MemberRole role:Arrays.asList(MemberRole.USER,MemberRole.ADMIN))
+            mvc.perform(get(path).with(authentication(member("caregiver-a","Synthetic",role))).with(csrf().asHeader()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path).with(user("forged").roles("CAREGIVER")).with(csrf().asHeader())).andExpect(status().isForbidden());
+        for(String[] bounds:new String[][]{{"page","-1"},{"page","1000001"},{"size","0"},{"size","101"},{"page","x"}})
+            mvc.perform(get(path).with(authentication(actor)).with(csrf().asHeader()).param(bounds[0],bounds[1])).andExpect(status().isBadRequest());
+        consents.changeOwn(actor,"caregiver-terms",1,ConsentState.WITHDRAWN,0L);
+        mvc.perform(get(path).with(authentication(actor)).with(csrf().asHeader())).andExpect(status().isForbidden());
     }
     @Test public void concurrentRequestsForLastSlotAcrossSnapshotsStayWithinThree() throws Exception {
         String a=child(),first=snapshot(a),second=snapshot(a);create(first,"caregiver-a");create(first,"caregiver-b");

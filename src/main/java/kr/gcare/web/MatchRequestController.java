@@ -3,6 +3,10 @@ package kr.gcare.web;
 import java.util.*;
 import javax.persistence.PersistenceException;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import org.springframework.security.web.csrf.CsrfToken;
 import kr.gcare.service.*;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.*;
@@ -30,6 +34,15 @@ public class MatchRequestController {
             @PathVariable("matchRequestId") String id){return service.decline(auth,id);}
     @GetMapping("/api/match-requests") public Map<String,Object> list(Authentication auth,@RequestParam(value="page",defaultValue="0")int page,
             @RequestParam(value="size",defaultValue="20")int size){return service.list(auth,page,size);}
+    @GetMapping("/api/caregiver/match-requests") public Map<String,Object> caregiverList(Authentication auth,
+            @RequestParam(value="page",defaultValue="0")int page,@RequestParam(value="size",defaultValue="20")int size,HttpServletRequest request){
+        // This resource explicitly requires a CSRF header for GET as well as the decision POSTs.
+        CsrfToken token=(CsrfToken)request.getAttribute(CsrfToken.class.getName());
+        String supplied=token==null?null:request.getHeader(token.getHeaderName());
+        if(token==null||supplied==null||!MessageDigest.isEqual(token.getToken().getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8)))
+            throw new MatchRequestFailure(403,"ACCESS_DENIED");
+        return service.caregiverList(auth,page,size);
+    }
     @ExceptionHandler(MatchRequestFailure.class) public ResponseEntity<Map<String,String>> failure(MatchRequestFailure failure){return error(failure.getStatus(),failure.getCode());}
     @ExceptionHandler(ConsentFailure.class) public ResponseEntity<Map<String,String>> consent(ConsentFailure failure){return error(failure.getStatus(),failure.getCode());}
     @ExceptionHandler(DataIntegrityViolationException.class) public ResponseEntity<Map<String,String>> conflict(Exception ignored){return error(409,"MATCH_WRITE_CONFLICT");}

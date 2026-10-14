@@ -84,11 +84,19 @@ public class MatchRequestService {
         List<Map<String,Object>> items=withSlots(owner,repository.list(owner,page,size));
         Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(owner));result.put("page",page);result.put("size",size);return result;
     }
-    private List<Map<String,Object>> withSlots(String owner,List<Object[]> rows) {
+    public Map<String,Object> caregiverList(Authentication auth,int page,int size) {
+        String actor=member(auth,"CAREGIVER");consents.requireRequiredConsents(auth);
+        if(page<0||page>1000000||size<1||size>100)throw new MatchRequestFailure(400,"INVALID_MATCH_PAGE");
+        List<Map<String,Object>> items=withSlots(actor,repository.listForCaregiver(actor,page,size),true);
+        Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.countForCaregiver(actor));result.put("page",page);result.put("size",size);return result;
+    }
+    private List<Map<String,Object>> withSlots(String owner,List<Object[]> rows){return withSlots(owner,rows,false);}
+    private List<Map<String,Object>> withSlots(String member,List<Object[]> rows,boolean caregiver) {
         List<String> ids=new ArrayList<>();
         for(Object[] row:rows)ids.add((String)row[0]);
         Map<String,Map<String,Set<String>>> targets=new HashMap<>();Set<String> confirmed=new HashSet<>();
-        for(Object[] target:repository.listSlotTargets(owner,ids)) {
+        List<Object[]> slotTargets=caregiver?repository.caregiverSlotTargets(member,ids):repository.listSlotTargets(member,ids);
+        for(Object[] target:slotTargets) {
             String id=(String)target[0];
             if("CONFIRMED".equals(target[2])){confirmed.add(id);continue;}
             targets.computeIfAbsent(id,key->new HashMap<>()).computeIfAbsent((String)target[1],key->new HashSet<>()).add((String)target[3]);

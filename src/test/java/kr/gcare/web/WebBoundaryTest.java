@@ -55,6 +55,12 @@ public class WebBoundaryTest {
         }
     }
 
+    @Test public void caregiverMatchPageWithoutPersistenceHasNoWorkingTable()throws Exception {
+        mvc.perform(get("/caregiver/match-requests").with(authentication(member("caregiver-a","Test",MemberRole.CAREGIVER))))
+            .andExpect(status().isServiceUnavailable()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(content().string(not(containsString("<section data-caregiver-match-requests"))));
+    }
+
     @Before public void setUp() {
         mvc = webAppContextSetup(context).apply(springSecurity()).build();
     }

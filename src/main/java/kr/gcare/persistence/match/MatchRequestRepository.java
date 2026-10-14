@@ -20,14 +20,16 @@ public class MatchRequestRepository {
         return entityManager.createQuery("select c.childId,r.status,r.caregiverId,count(r) from MatchRequest r join r.children c where c.childId in :children and r.careStartAt=:start and r.careEndAt=:end and r.status in ('REQUESTED','APPROVED','CONFIRMED') group by c.childId,r.status,r.caregiverId",Object[].class)
             .setParameter("children",children).setParameter("start",start).setParameter("end",end).getResultList();
     }
-    public List<Object[]> listSlotTargets(String owner,Collection<String> requestIds) {
+    public List<Object[]> listSlotTargets(String owner,Collection<String> requestIds){return slotTargets(owner,requestIds,false);}
+    public List<Object[]> caregiverSlotTargets(String caregiver,Collection<String> requestIds){return slotTargets(caregiver,requestIds,true);}
+    private List<Object[]> slotTargets(String member,Collection<String> requestIds,boolean caregiver) {
         if(requestIds.isEmpty())return Collections.emptyList();
         return entityManager.createQuery("select distinct subject.matchRequestId,linked.childId,peer.status,peer.caregiverId "
             +"from MatchRequest subject join subject.children linked, MatchRequest peer join peer.children peerChild "
-            +"where subject.memberId=:owner and subject.matchRequestId in :ids and linked.childId=peerChild.childId "
+            +"where "+(caregiver?"subject.caregiverId":"subject.memberId")+"=:member and subject.matchRequestId in :ids and linked.childId=peerChild.childId "
             +"and subject.careStartAt=peer.careStartAt and subject.careEndAt=peer.careEndAt "
             +"and peer.status in ('REQUESTED','APPROVED','CONFIRMED')",Object[].class)
-            .setParameter("owner",owner).setParameter("ids",requestIds).getResultList();
+            .setParameter("member",member).setParameter("ids",requestIds).getResultList();
     }
     public MatchRequest insert(String owner,String demandId,String snapshot,String caregiver,long start,long end,List<Object[]> childRows) {
         List<DemandChildSnapshot> children=new ArrayList<>();
@@ -66,6 +68,14 @@ public class MatchRequestRepository {
     }
     public void appendCaregiverDecision(MatchRequest request,String caregiver) {
         entityManager.persist(new MatchEvent(request,caregiver,"CAREGIVER","REQUESTED",request.getStatus(),request.getUpdatedAt()));entityManager.flush();
+    }
+    public long countForCaregiver(String caregiver) {
+        return entityManager.createQuery("select count(r) from MatchRequest r where r.caregiverId=:caregiver",Long.class)
+            .setParameter("caregiver",caregiver).getSingleResult();
+    }
+    public List<Object[]> listForCaregiver(String caregiver,int page,int size) {
+        return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause from MatchRequest r where r.caregiverId=:caregiver order by r.createdAt desc,r.matchRequestId desc",Object[].class)
+            .setParameter("caregiver",caregiver).setFirstResult(page*size).setMaxResults(size).getResultList();
     }
     public long count(String owner) {
         return entityManager.createQuery("select count(r) from MatchRequest r where r.memberId=:owner",Long.class).setParameter("owner",owner).getSingleResult();
