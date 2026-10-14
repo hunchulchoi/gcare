@@ -128,6 +128,39 @@ public class MatchRequestApiTest {
         for(String[] bounds:new String[][]{{"page","-1"},{"page","1000001"},{"size","0"},{"size","101"},{"page","x"}})
             mvc.perform(get("/api/match-requests").with(authentication(user)).param(bounds[0],bounds[1])).andExpect(status().isBadRequest());
     }
+    private JsonNode listed(String requestId,int size) throws Exception {
+        MvcResult result=mvc.perform(get("/api/match-requests").param("size",String.valueOf(size)).with(authentication(user)))
+            .andExpect(status().isOk()).andReturn();
+        for(JsonNode item:json.readTree(result.getResponse().getContentAsString()).get("items"))
+            if(requestId.equals(item.get("matchRequestId").asText()))return item;
+        throw new AssertionError("request absent from page");
+    }
+    private void slots(JsonNode item,int active,int remaining) {
+        assertNotNull("activeCount",item.get("activeCount"));assertNotNull("remainingSlots",item.get("remainingSlots"));
+        assertEquals(active,item.get("activeCount").asInt());assertEquals(remaining,item.get("remainingSlots").asInt());assertEquals(3,item.get("max").asInt());
+    }
+    @Test public void listSlotsAggregateAcrossSnapshotsPartialChildrenAndOutsidePage() throws Exception {
+        String a=child(),b=child(),c=child();String ab=snapshot(a,b),bc=snapshot(b,c);
+        String first=create(ab,"caregiver-a");slots(listed(first,100),1,2);
+        String second=create(bc,"caregiver-b");slots(listed(first,100),2,1);
+        String third=create(snapshot(b),"caregiver-c");slots(listed(first,100),3,0);
+        jdbc.update("update gcare_match_request set created_at=? where match_request_id=?",new Timestamp(0),first);
+        slots(listed(third,1),3,0);
+        jdbc.update("update gcare_match_request set status='APPROVED' where match_request_id=?",second);
+        jdbc.update("update gcare_match_request set status='CANCELLED' where match_request_id=?",third);
+        slots(listed(first,100),2,1);slots(listed(third,100),2,1);
+        String different=create(snapshotAt(1001,2001,b),"caregiver-a");slots(listed(different,100),1,2);
+        String separate=create(snapshot(c),"caregiver-d");slots(listed(separate,100),2,1);
+        jdbc.update("update gcare_care_demand set care_start_at=?,care_end_at=?",new Timestamp(3000),new Timestamp(4000));
+        jdbc.update("delete from gcare_demand_child");slots(listed(first,100),2,1);
+    }
+    @Test public void listSlotsRefreshAfterAllCancelledAndConfirmedBlocksRemaining() throws Exception {
+        String a=child(),snapshot=snapshot(a);String first=create(snapshot,"caregiver-a"),second=create(snapshot,"caregiver-b");
+        jdbc.update("update gcare_match_request set status='CANCELLED'");slots(listed(first,100),0,3);
+        jdbc.update("update gcare_match_request set status='REQUESTED' where match_request_id=?",first);
+        jdbc.update("update gcare_match_request set status='CONFIRMED' where match_request_id=?",second);
+        slots(listed(first,100),1,0);slots(listed(second,100),1,0);
+    }
     @Test public void deniesAnonymousNonUserForeignSnapshotSelfInvalidInputAndMissingConsent() throws Exception {
         String snapshot=snapshot(child());
         mvc.perform(get("/api/match-requests")).andExpect(status().isUnauthorized());

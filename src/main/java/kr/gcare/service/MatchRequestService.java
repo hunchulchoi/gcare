@@ -42,7 +42,21 @@ public class MatchRequestService {
     public Map<String,Object> list(Authentication auth,int page,int size) {
         String owner=owner(auth);consents.requireRequiredConsents(auth);
         if(page<0||page>1000000||size<1||size>100)throw new MatchRequestFailure(400,"INVALID_MATCH_PAGE");
-        List<Map<String,Object>> items=new ArrayList<>();for(Object[] row:repository.list(owner,page,size))items.add(view(row));
+        List<Object[]> rows=repository.list(owner,page,size);List<String> ids=new ArrayList<>();
+        for(Object[] row:rows)ids.add((String)row[0]);
+        Map<String,Map<String,Set<String>>> targets=new HashMap<>();Set<String> confirmed=new HashSet<>();
+        for(Object[] target:repository.listSlotTargets(owner,ids)) {
+            String id=(String)target[0];
+            if("CONFIRMED".equals(target[2])){confirmed.add(id);continue;}
+            targets.computeIfAbsent(id,key->new HashMap<>()).computeIfAbsent((String)target[1],key->new HashSet<>()).add((String)target[3]);
+        }
+        List<Map<String,Object>> items=new ArrayList<>();
+        for(Object[] row:rows) {
+            String id=(String)row[0];int activeCount=0;
+            for(Set<String> caregivers:targets.getOrDefault(id,Collections.emptyMap()).values())activeCount=Math.max(activeCount,caregivers.size());
+            Map<String,Object> item=view(row);item.put("activeCount",activeCount);
+            item.put("remainingSlots",confirmed.contains(id)?0:Math.max(0,3-activeCount));items.add(item);
+        }
         Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(owner));result.put("page",page);result.put("size",size);return result;
     }
     private Map<String,Object> view(Object[] row){Map<String,Object> view=new LinkedHashMap<>();

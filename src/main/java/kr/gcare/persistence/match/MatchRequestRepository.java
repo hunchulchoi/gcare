@@ -20,6 +20,15 @@ public class MatchRequestRepository {
         return entityManager.createQuery("select c.childId,r.status,r.caregiverId,count(r) from MatchRequest r join r.children c where c.childId in :children and r.careStartAt=:start and r.careEndAt=:end and r.status in ('REQUESTED','APPROVED','CONFIRMED') group by c.childId,r.status,r.caregiverId",Object[].class)
             .setParameter("children",children).setParameter("start",start).setParameter("end",end).getResultList();
     }
+    public List<Object[]> listSlotTargets(String owner,Collection<String> requestIds) {
+        if(requestIds.isEmpty())return Collections.emptyList();
+        return entityManager.createQuery("select distinct subject.matchRequestId,linked.childId,peer.status,peer.caregiverId "
+            +"from MatchRequest subject join subject.children linked, MatchRequest peer join peer.children peerChild "
+            +"where subject.memberId=:owner and subject.matchRequestId in :ids and linked.childId=peerChild.childId "
+            +"and subject.careStartAt=peer.careStartAt and subject.careEndAt=peer.careEndAt "
+            +"and peer.status in ('REQUESTED','APPROVED','CONFIRMED')",Object[].class)
+            .setParameter("owner",owner).setParameter("ids",requestIds).getResultList();
+    }
     public MatchRequest insert(String owner,String demandId,String snapshot,String caregiver,long start,long end,List<Object[]> childRows) {
         List<DemandChildSnapshot> children=new ArrayList<>();
         for(Object[] row:childRows)children.add(entityManager.getReference(DemandChildSnapshot.class,(String)row[0]));
