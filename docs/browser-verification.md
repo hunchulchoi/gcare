@@ -109,7 +109,7 @@ JDK8 ./mvnw -B clean verify Java160건 실패/오류/스킵0·WAR 성공, node -
 
 | 역할 | 현재 연결된 화면 (URL) | 준비 중 메뉴 |
 | --- | --- | --- |
-| 이용자 | 동의 관리 (`/account/consents`), 아이정보 관리 (`/user/children`, [USER URL ACL·서비스 소유권 경계](access-control.md#아이정보-rest-접근-경계--icare-18)), 돌봄 수요 관리 (`/user/care-demands`, [페이지 역할·소유권 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17), 항목별 사본 이력 `/user/care-demands/{demandId}/snapshots`) | 돌보미 찾기, 관심 돌보미, 신청 내역, 만족도·후기, 바우처 청구 |
+| 이용자 | 동의 관리 (`/account/consents`), 아이정보 관리 (`/user/children`, [USER URL ACL·서비스 소유권 경계](access-control.md#아이정보-rest-접근-경계--icare-18)), 돌봄 수요 관리 (`/user/care-demands`, [페이지 역할·소유권 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17), 항목별 사본 이력 `/user/care-demands/{demandId}/snapshots`) | 돌보미 찾기, 관심 돌보미, 신청 내역 (ICARE-21 [MatchRequest API](match-requests.md) 및 [URL ACL](access-control.md#매칭-요청-rest-url-acl--icare-21)은 구현되었으나 화면·메뉴 미연결로 '준비 중' 유지), 만족도·후기, 바우처 청구 |
 | 돌보미 | 동의 관리 (`/account/consents`), 프로필·심사 (`/caregiver/profile`), 증빙 관리 (`/caregiver/credentials`), 일정 캘린더 (`/caregiver/calendar`) | 받은 신청, 활동 실적 |
 | 관리자 | 동의 이력 (`/admin/consents`), 돌보미 심사 (`/admin/profile-submissions`), 심사 기준·공개 범위 (`/admin/review-categories`), 돌보미 일정 (`/admin/calendar`), 프로필 공개 범위 (`/admin/profile-visibility`), 바우처 지원 분류·금액규칙 (`/admin/voucher-categories` → 분류 변경 이력 → `/admin/voucher-categories/{code}/amount-rules`), 발송 업무 이벤트 (`/admin/notification-events`), 발송 템플릿 작성본 (`/admin/notification-templates`) | 돌보미 현황, 심사 만료자, 수요자 현황, 매칭 내역·정정, 활동 실적·만족도·후기, 바우처 청구 현황, 운영 통계·엑셀, 알림 발송 이력 |
 
