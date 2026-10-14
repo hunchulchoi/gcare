@@ -105,7 +105,7 @@ SFR12의 확정 후 취소·변경 문장은 미완이다. 삭제하거나 기�
 | --- | --- |
 | 제한 단위 | 요청에 포함된 **각 원천 `childId`** × **일정**마다 활성 대상 돌보미 수 ≤ 3. 자녀 집합 전체를 단일 키로 쓰지 않는다(부분 겹침 반례 방지). |
 | 동일 일정 | 사본 `conditionPayload`의 `careStartAt`·`careEndAt`(epoch ms) **정확 동등**. 구간 겹침 판정은 v0에 넣지 않는다. |
-| 활성 상태 | `REQUESTED`, `APPROVED`만 슬롯 집계. `CANCELLED`는 슬롯 재사용. |
+| 활성 상태 | `REQUESTED`, `APPROVED`만 슬롯 집계. `CANCELLED`는 슬롯 재사용. 본인 취소 API(`POST /api/match-requests/{id}/cancel`)가 구현되어 즉시 슬롯을 반환하며, 돌보미 승인·양측 확정 전이는 여전히 후속 범위다. |
 | 확정 후 | 동일 자녀·일정에 `CONFIRMED`가 있으면 신규 요청 거부. |
 | 중복 | 동일 `(childId, careStartAt, careEndAt, caregiverId)` 활성 요청 금지. |
 | 사본 참조 | `MatchRequest.demandSnapshotId` → `CareDemandSnapshot`(+ `DemandChildSnapshot`). 원천 `CareDemand` 직접 조건 비교 금지. |
