@@ -186,5 +186,5 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 기간 `fromAt`/`toAt`: 선택 epoch milliseconds. 돌봄 일정이 `[fromAt,toAt)`와 겹치는 요청을 조회한다(`careEndAt > fromAt`, `careStartAt < toAt`). 양쪽 지정 시 fromAt < toAt, 각각 -62135596800000~253402300799999 범위다. 생성일 필터가 아니다.
 - 페이지: page 기본 0, 0~1000000; size 기본 20, 1~100. 필터 후 전체 total과 페이지 items를 반환한다.
 - 정렬: `sort=createdAt,desc` 기본. createdAt·updatedAt·careStartAt·careEndAt·status와 asc/desc만 허용하며 동률은 matchRequestId 내림차순이다. 잘못된 조회 값은 400 `INVALID_ADMIN_MATCH_SEARCH`다.
-- 응답: `{items,total,page,size}`. 각 item은 matchRequestId·demandSnapshotId·memberId·caregiverId·status·careStartAt·careEndAt·createdAt·demandId·updatedAt·cancelCause만 포함한다. 주소·아이 상세·암호문·연락처·감사 payload·민감접근 권한은 반환하지 않는다.
-- 이름 필터는 회원 이름 조회 원천이 없어 미구현이다. memberId/caregiverId를 이름으로 대체하지 않는다. 화면·메뉴와 정정 API는 이번 슬라이스에 추가하지 않는다. live fetch는 클라이언트가 필터·페이지·정렬 변경 시 동일 GET을 다시 호출하는 계약이며 polling/push를 추가하지 않는다.
+- 응답: `{items,total,page,size,nameSearchAvailable:false}`. 각 item은 matchRequestId·demandSnapshotId·memberId·caregiverId·status·careStartAt·careEndAt·createdAt·demandId·updatedAt·cancelCause만 포함한다. 주소·아이 상세·암호문·연락처·감사 payload·민감접근 권한은 반환하지 않는다.
+- 이름 필터는 회원 이름 조회 원천이 없어 미구현이다. `name` 또는 `displayName` 파라미터가 있으면 빈 값도 400 `INVALID_ADMIN_MATCH_FILTER`로 거부하고, 목록의 `nameSearchAvailable=false`로 미지원 상태를 알린다. 이름 검색은 회원 디렉터리 선행 후 연결한다. memberId/caregiverId를 이름으로 대체하지 않는다. q 검색은 제공하지 않는다. 화면·메뉴와 정정 API는 이번 슬라이스에 추가하지 않는다. live fetch는 클라이언트가 필터·페이지·정렬 변경 시 동일 GET을 다시 호출하는 계약이며 polling/push를 추가하지 않는다.
