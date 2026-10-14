@@ -15,7 +15,7 @@
 - 조건과 자녀 집합은 저장된 `CareDemandSnapshot`·`DemandChildSnapshot`만 사용한다. 현재 수요의 조건/자녀 연결 변경은 기존 요청의 제한 단위를 바꾸지 않는다. `demandId`는 사본의 원천 수요 FK이며 조건 비교에 사용하지 않는다.
 - 원천 자녀 행을 childId 순서로 `PESSIMISTIC_WRITE` 잠근 뒤 **각 childId × 사본 시작/종료 시각 정확 동등**을 검사한다. 자녀 집합이 일부만 겹쳐도 제한을 공유한다. 구간 겹침은 v0에서 판정하지 않는다.
 - `REQUESTED`·`APPROVED`의 서로 다른 caregiverId를 집계한다. 같은 돌보미 활성 요청은 409 `DUPLICATE_MATCH_REQUEST`, 3명 초과는 409 `MATCH_LIMIT_REACHED`, 같은 자녀·일정의 `CONFIRMED` 존재는 409 `MATCH_ALREADY_CONFIRMED`다. 모든 자녀 검사 후 요청·자녀 사본 연결·append-only 생성 MatchEvent를 한 트랜잭션에 저장한다. 초기 이벤트의 fromStatus는 null, toStatus는 REQUESTED다. 실패 시 전부 롤백된다.
-- 반복 POST는 활성 중복 거절로 추가 행을 만들지 않는다. 별도 Idempotency-Key 계약은 없다. `CANCELLED`는 집계에서 제외되어 재요청할 수 있다. 슬라이스 B의 `POST /api/match-requests/{matchRequestId}/cancel`(본문 없음)은 본인 USER·필수 동의·CSRF를 검사하고 자녀 정렬 잠금 후 요청 행을 잠가 REQUESTED만 CANCELLED로 변경하며 USER MatchEvent를 원자적으로 추가한다(성공 200·기존 view와 현재 슬롯 재계산, 타인/없음 404 MATCH_REQUEST_NOT_FOUND, 그 외 상태 409 MATCH_NOT_CANCELLABLE). 돌보미 승인·거절은 아래 ICARE-23 A 계약을 따르며 확정 API는 없다. 테스트의 CONFIRMED SQL은 합성 fixture다.
+- 반복 POST는 활성 중복 거절로 추가 행을 만들지 않는다. 별도 Idempotency-Key 계약은 없다. `CANCELLED`는 집계에서 제외되어 재요청할 수 있다. 슬라이스 B의 `POST /api/match-requests/{matchRequestId}/cancel`(본문 없음)은 본인 USER·필수 동의·CSRF를 검사하고 자녀 정렬 잠금 후 요청 행을 잠가 REQUESTED만 CANCELLED로 변경하며 USER MatchEvent를 원자적으로 추가한다(성공 200·기존 view와 현재 슬롯 재계산, 타인/없음 404 MATCH_REQUEST_NOT_FOUND, 그 외 상태 409 MATCH_NOT_CANCELLABLE). 돌보미 승인·거절은 아래 ICARE-23 A 계약, 양측 확정은 아래 ICARE-24 A 계약을 따른다.
 - v0는 본인 보관 수요/아이의 사본도 사용하며, 잠금 원천 행은 보관 행을 포함한다. 원천 행이 물리 삭제되거나 사본 조건/자녀 참조가 잘못되면 503으로 실패한다. 사본·요청·이벤트에 삭제 cascade를 두지 않는다. 후속 상태 전이도 동일 자녀 잠금 규약을 지켜야 한다.
 
 ## 돌보미 승인·거절 — ICARE-23 A
@@ -27,6 +27,10 @@
 - 승인 시 같은 caregiverId의 CONFIRMED가 시작·종료 시각 정확 동등이면 409 `MATCH_SCHEDULE_CONFLICT`. APPROVED와의 겹침·부분 구간 겹침은 v0에서 차단하지 않는다. 미래 확정의 동시성·점유 보장을 의미하지 않는다.
 - 성공 200은 기존 비민감 view 필드와 `cancelCause`, 현재 `activeCount`·`remainingSlots`·`max=3`를 반환하며 no-store다. 거절 후 동일 돌보미 재요청을 허용한다. 사용자 소유자 ID·연락처·주소·자녀 사본 원문·민감정보는 반환하지 않는다. 연락처 원천이 없어 공개 필드를 생략하며 발송 이벤트/SMS/실발송은 추가하지 않는다.
 - 돌보미 수신함 화면: 돌보미 메뉴의 받은 신청 링크를 통해 `/caregiver/match-requests` HTML 화면에서 접수 목록 열람과 승인/거절 처리가 연결된다([REST](rest-api.md#돌보미-받은-신청-수신함--icare-25-구현됨)·[화면 검증](browser-verification.md#역할별-사이트맵-체크포인트--icare-5)).
+
+## 양측 확정 — ICARE-24 A
+
+[양측 확정 개발 가정 v0](matching-policy-draft.md#구현-가정-v0--양측-확정-icare-24-a-2026-10-14)를 적용한다. `POST /api/match-requests/{id}/confirm`(이용자) 및 `POST /api/caregiver/match-requests/{id}/confirm`(돌보미)은 양측 확정 증거(`userConfirmed`, `caregiverConfirmed`)를 수집하고, 양측 증거가 모두 모이면 `CONFIRMED` 전이와 함께 돌보미 일정 슬롯을 원자적으로 점유한다(동일 돌보미·일정 중복 확정 시 409 `MATCH_SCHEDULE_CONFLICT` 차단, 상세 API 계약은 [REST 명세](rest-api.md#매칭-양측-확정--icare-24-구현됨)를 본다).
 
 ## 검증·잔여 범위
 

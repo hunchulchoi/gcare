@@ -146,4 +146,14 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - **응답**: `items`, `total`, `page`, `size`를 반환하며 `Cache-Control: no-store`다. 각 항목은 `matchRequestId`, `demandSnapshotId`, `caregiverId`, `status`, `careStartAt`, `careEndAt`, `createdAt`, `demandId`, `updatedAt`, `cancelCause`, `max=3`, `activeCount`, `remainingSlots` 비민감 필드로만 구성된다(사용자 상세주소·아이 민감정보·연락처는 배제).
 - **화면 경로**: 돌보미 전용 수신함 화면 `/caregiver/match-requests`가 연결되어 목록 열람과 승인/거절 액션을 제공한다([화면 검증](browser-verification.md#역할별-사이트맵-체크포인트--icare-5)).
 
+## 매칭 양측 확정 — ICARE-24 (구현됨)
+
+이용자의 매칭 확정 `POST /api/match-requests/{matchRequestId}/confirm` 및 돌보미의 매칭 확정 `POST /api/caregiver/match-requests/{matchRequestId}/confirm`(본문 없음)이 `persistence` 프로필에 구현되었다.
+- **접근·인가**: 이용자는 `/api/match-requests/**` USER URL ACL 및 본인 소유권을, 돌보미는 `/api/caregiver/**` CAREGIVER URL ACL 및 본인 `caregiverId`를 검사하며, 양측 모두 최신 필수 동의와 CSRF 토큰을 요구한다(미인증 401, 권한 부재/동의 미충족 403 `ACCESS_DENIED`, 타인/미존재 404 `MATCH_REQUEST_NOT_FOUND`, 잘못된 UUID 400).
+- **상태 및 전이**: `REQUESTED` 또는 `APPROVED` 상태에서 호출 가능하며(CANCELLED 등은 409 `MATCH_NOT_CONFIRMABLE`), 어느 쪽이 먼저 증거를 제출해도 된다. 첫 번째 호출은 현재 상태를 유지하며 `userConfirmed` 또는 `caregiverConfirmed` 증거와 시각을 기록한다. 두 번째 호출 시 양측 증거가 충족되어 `CONFIRMED`로 원자적 전이하고 `confirmedAt`을 기록한다. 이미 보존된 증거의 동일 당사자 재전송은 200 성공 및 기존 상태/시각을 유지한다.
+- **원자적 일정 점유 및 충돌 방지**: 두 번째 확정으로 `CONFIRMED` 전이 시 `MatchConfirmedSchedule`의 `(caregiverId, careStartAt, careEndAt)` unique 제약을 통해 정확히 같은 일정의 중복 점유를 원자적으로 차단한다. 이미 확정된 일정과 겹치면 409 `MATCH_SCHEDULE_CONFLICT`를 반환하고 실패한 전이의 모든 증거·상태를 롤백한다.
+- **응답 및 비민감 원칙**: 성공은 200과 비민감 view 필드, 양측 증거 플래그(`userConfirmed`, `caregiverConfirmed`), 증거 시각(`userConfirmedAt`, `caregiverConfirmedAt`, `confirmedAt`), `sensitiveAccessAvailable=false`(민감정보 비공개 stub)를 반환하며 `Cache-Control: no-store`다. 상세주소·아이 민감정보·소유자 연락처는 복호화하거나 공개하지 않는다.
+- 상세 계약과 검증은 [매칭 정책 초안 — 양측 확정](matching-policy-draft.md#구현-가정-v0--양측-확정-icare-24-a-2026-10-14) 및 [매칭 요청 계약](match-requests.md#양측-확정--icare-24-a)을 따른다.
+
+
 
