@@ -4,7 +4,7 @@
 
 SFR-10 아이 알레르기·복약·장애/질환·유의사항과 상세주소 등 민감필드를 평문으로 DB에 저장하지 않기 위한 `SensitiveFieldCipher`를 구현했다. JDK 8의 표준 JCE만 사용하며 암호화 전용 라이브러리를 추가하지 않는다. `PersistenceConfig`에서 빈을 제공한다.
 
-아이 엔티티·본인 CRUD와 KRDS 화면에서 동의·소유권 검사 후 암호화 저장/복호화하도록 연결했다. [아이 API·화면 계약](children.md)에 경계를 기록했다. 확정 매칭 열람은 아직 구현하지 않았다. 이 구성요소는 인증·소유권·동의·확정 매칭의 열람 권한 검사를 대신하지 않는다.
+아이 엔티티·본인 CRUD와 KRDS 화면에서 동의·소유권 검사 후 암호화 저장/복호화하도록 연결했다. [아이 API·화면 계약](children.md)에 경계를 기록했다. `/api/children/**`의 USER URL ACL 및 인가 경계는 [아이정보 접근 경계](access-control.md#아이정보-rest-접근-경계--icare-18)를 따른다. 확정 매칭 열람은 아직 구현하지 않았다. 이 구성요소는 인증·소유권·동의·확정 매칭의 열람 권한 검사를 대신하지 않는다.
 
 ## 암호화 형식
 
@@ -43,6 +43,7 @@ SFR-10 아이 알레르기·복약·장애/질환·유의사항과 상세주소 
   - [수요 API 계약 — COMPLETE 불변 사본](care-demands.md#complete-불변-사본--icare-17-슬라이스-a)
   - [JPA 영속성 연계 — 엔티티 사본 및 금액 규칙 영속성 메모](persistence.md#엔티티-사본-및-금액-규칙-영속성-메모)
   - [논리 데이터 모델 — CareDemandSnapshot](data-model.md#caredemandsnapshot-제출요청-시점-불변)
+  - [수요·사본 접근 통제 계약](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17)
 
 ## 증거·잔여 작업
 
