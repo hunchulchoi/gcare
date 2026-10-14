@@ -152,8 +152,18 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - **접근·인가**: 이용자는 `/api/match-requests/**` USER URL ACL 및 본인 소유권을, 돌보미는 `/api/caregiver/**` CAREGIVER URL ACL 및 본인 `caregiverId`를 검사하며, 양측 모두 최신 필수 동의와 CSRF 토큰을 요구한다(미인증 401, 권한 부재/동의 미충족 403 `ACCESS_DENIED`, 타인/미존재 404 `MATCH_REQUEST_NOT_FOUND`, 잘못된 UUID 400).
 - **상태 및 전이**: `REQUESTED` 또는 `APPROVED` 상태에서 호출 가능하며(CANCELLED 등은 409 `MATCH_NOT_CONFIRMABLE`), 어느 쪽이 먼저 증거를 제출해도 된다. 첫 번째 호출은 현재 상태를 유지하며 `userConfirmed` 또는 `caregiverConfirmed` 증거와 시각을 기록한다. 두 번째 호출 시 양측 증거가 충족되어 `CONFIRMED`로 원자적 전이하고 `confirmedAt`을 기록한다. 이미 보존된 증거의 동일 당사자 재전송은 200 성공 및 기존 상태/시각을 유지한다.
 - **원자적 일정 점유 및 충돌 방지**: 두 번째 확정으로 `CONFIRMED` 전이 시 `MatchConfirmedSchedule`의 `(caregiverId, careStartAt, careEndAt)` unique 제약을 통해 정확히 같은 일정의 중복 점유를 원자적으로 차단한다. 이미 확정된 일정과 겹치면 409 `MATCH_SCHEDULE_CONFLICT`를 반환하고 실패한 전이의 모든 증거·상태를 롤백한다.
-- **응답 및 비민감 원칙**: 성공은 200과 비민감 view 필드, 양측 증거 플래그(`userConfirmed`, `caregiverConfirmed`), 증거 시각(`userConfirmedAt`, `caregiverConfirmedAt`, `confirmedAt`), `sensitiveAccessAvailable=false`(민감정보 비공개 stub)를 반환하며 `Cache-Control: no-store`다. 상세주소·아이 민감정보·소유자 연락처는 복호화하거나 공개하지 않는다.
+- **응답 및 비민감 원칙**: 성공은 200과 비민감 view 필드, 양측 증거 플래그(`userConfirmed`, `caregiverConfirmed`), 증거 시각(`userConfirmedAt`, `caregiverConfirmedAt`, `confirmedAt`), `sensitiveAccessAvailable`를 반환하며 `Cache-Control: no-store`다. `sensitiveAccessAvailable`는 오직 확정된 당해 돌보미 본인이 최종 확정을 완료한 경우에만 `true`로 설정되며(이용자 확정 응답은 항상 `false`), 암호문 복호화는 수행하지 않는다(ICARE-10). 상세주소·아이 민감정보·소유자 연락처는 복호화하거나 공개하지 않는다.
 - 상세 계약과 검증은 [매칭 정책 초안 — 양측 확정](matching-policy-draft.md#구현-가정-v0--양측-확정-icare-24-a-2026-10-14) 및 [매칭 요청 계약](match-requests.md#양측-확정--icare-24-a)을 따른다.
+
+## 매칭 민감정보 접근 게이트 — ICARE-10 (구현됨)
+
+돌보미의 확정 매칭 상세/민감정보 접근 게이트 `POST /api/caregiver/match-requests/{matchRequestId}/sensitive-access`(본문 없음)가 `persistence` 프로필에 구현되었다.
+- **접근·인가**: `/api/caregiver/**` CAREGIVER URL ACL, 본인 CAREGIVER 역할, 필수 동의 및 CSRF를 검사한다(미인증 401, 권한 부재/동의 미충족 403 `ACCESS_DENIED`, 잘못된 UUID 400).
+- **게이트 규칙**: 요청 상태가 `CONFIRMED`이고 본인 `caregiverId`와 일치하며 양측 확정(`userConfirmed && caregiverConfirmed`)이 모두 보존된 경우에만 접근을 허용하고 `{"sensitiveAccessAvailable": true}`를 반환한다.
+- **존재 은닉 및 미확정 처리**: 대상 매칭이 존재하지 않거나, 다른 돌보미의 매칭이거나, `CONFIRMED`가 아닌 상태(REQUESTED/APPROVED 등)인 경우 존재 유무 노출을 방지하기 위해 404/403 대신 동일한 200 응답과 `{"sensitiveAccessAvailable": false}`를 반환한다.
+- **감사 및 복호화 비연결**: 접근 허용 시 `MatchEvent`에 `SENSITIVE_ACCESS_ALLOWED` 감사 이벤트를 기록한다. 본 슬라이스는 접근 권한 게이트 판정만을 다루며, 원천 사본 스냅샷의 암호화 키 연결 및 상세주소/아이 민감정보 복호화는 수행하지 않는다(복호화 비연결 stub).
+- 상세 계약은 [매칭 정책 초안 — 민감정보 접근 게이트](matching-policy-draft.md#구현-가정-v0--민감정보-접근-게이트-icare-10-2026-10-14)를 따른다.
+
 
 
 

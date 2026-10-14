@@ -31,6 +31,7 @@
 ## 양측 확정 — ICARE-24 A
 
 [양측 확정 개발 가정 v0](matching-policy-draft.md#구현-가정-v0--양측-확정-icare-24-a-2026-10-14)를 적용한다. `POST /api/match-requests/{id}/confirm`(이용자) 및 `POST /api/caregiver/match-requests/{id}/confirm`(돌보미)은 양측 확정 증거(`userConfirmed`, `caregiverConfirmed`)를 수집하고, 양측 증거가 모두 모이면 `CONFIRMED` 전이와 함께 돌보미 일정 슬롯을 원자적으로 점유한다(동일 돌보미·일정 중복 확정 시 409 `MATCH_SCHEDULE_CONFLICT` 차단, 상세 API 계약은 [REST 명세](rest-api.md#매칭-양측-확정--icare-24-구현됨)를 본다).
+- 민감정보 접근 게이트: 확정 매칭에 대해 `POST /api/caregiver/match-requests/{id}/sensitive-access`를 제공하며 확정 돌보미 본인에게만 true를 반환한다([ICARE-10 게이트 계약](rest-api.md#매칭-민감정보-접근-게이트--icare-10-구현됨)).
 
 ## 검증·잔여 범위
 
