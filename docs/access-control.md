@@ -19,7 +19,8 @@
 | `/api/children/**` | USER | 아이정보 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권 검사를 함께 적용한다. |
 | `/caregiver/**`, `/api/caregiver/**`, `/files/caregiver/**` | CAREGIVER | 돌보미 경로 경계 |
 | `/admin/**`, `/api/admin/**`, `/files/admin/**` | ADMIN | 운영 경로 경계 |
-| `/api/session` DELETE | CSRF 검증 | 세션 종료. 204. htmx에는 컨텍스트 경로를 반영한 HX-Redirect |
+| `/api/me/consents/**` | 회원(`isMember`) | ROLE 전용 antMatchers 없음. ConsentController. URL 통과 후 서비스 본인검사. 역할 공통 본인 동의 API 후보(버그 단정 아님). |
+| `/api/session` DELETE | 회원(`isMember`) | logoutRequestMatcher. 의도적 회원 게이트. CSRF 적용. 세션 종료 204. |
 | `/logout` POST | CSRF 검증 | JavaScript를 사용할 수 없는 경우의 표준 HTML 로그아웃 |
 
 역할을 여러 개 가진 회원은 승인된 각 서비스에 진입할 수 있다. ADMIN은 관리자 경로에서 관리 기능을 수행하며, USER/CAREGIVER 역할이 없으면 해당 역할 홈에 진입하지 않는다. 업무 리소스 API는 [REST 계약](rest-api.md)의 통합 리소스 경로를 우선하고 각 컨트롤러/서비스에 역할·소유권 검사를 추가한다. 위 네임스페이스 정책은 통합 리소스의 소유권 검사를 대신하지 않는다.
@@ -62,7 +63,7 @@
 
 ## 남은 검수
 
-실제 SSO ID/권한 매핑, 운영 세션 만료/변조, 게시글·아이·계좌·증빙의 다른 회원 ID 접근, 관리자 정정/열람 감사, 동의/매칭 조건, 관리자가 편집하는 메뉴 구성은 해당 구현 및 운영 연계 후 검수한다. 현재 준비 중 메뉴는 완료된 기능으로 표시하지 않는다.
+실제 SSO ID/권한 매핑, 운영 세션 만료/변조, 게시글·아이·계좌·증빙의 다른 회원 ID 접근, 관리자 정정/열람 감사, 동의/매칭 조건, 관리자가 편집하는 메뉴 구성은 해당 구현 및 운영 연계 후 검수한다. 현재 준비 중 메뉴는 완료된 기능으로 표시하지 않는다. `/api/me/consents/**`·`/api/session`의 `isMember` URL ACL MockMvc 실측·exact-path antMatchers 엣지는 미검증이다.
 
 ## ICARE-3 Referrer 정책 체크포인트
 
