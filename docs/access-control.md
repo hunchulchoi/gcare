@@ -15,7 +15,7 @@
 | `/`, `/login`, `/assets/**` | 공개 | 홈·SSO 준비 안내·공개 정적 자산. 민감 증빙을 assets에 저장하지 않는다. |
 | `/account` | 검증된 회원 | 본인 표시 이름과 승인된 역할의 서비스 진입 |
 | `/user/**`, `/api/user/**`, `/files/user/**` | USER | 이용자 경로 경계 |
-| `/api/care-demands/**` | USER | 돌봄 수요 및 사본 REST. `/api/user/**` 밖이며 현재는 서비스 계층 USER 권한 및 소유권 검사가 본선이다. |
+| `/api/care-demands/**` | USER | 돌봄 수요 및 사본 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권 검사를 함께 적용한다. |
 | `/caregiver/**`, `/api/caregiver/**`, `/files/caregiver/**` | CAREGIVER | 돌보미 경로 경계 |
 | `/admin/**`, `/api/admin/**`, `/files/admin/**` | ADMIN | 운영 경로 경계 |
 | `/api/session` DELETE | CSRF 검증 | 세션 종료. 204. htmx에는 컨텍스트 경로를 반영한 HX-Redirect |
@@ -42,10 +42,10 @@
 
 * **화면 경로 URL ACL**:
   - `/user/care-demands` (돌봄 수요 관리 화면) 및 `/user/care-demands/{demandId}/snapshots` (본인 사본 이력 화면)는 `/user/**` 패턴에 포함되어 Spring Security 필터 체인의 USER 역할 URL ACL에 의해 보호된다. 미인증은 로그인 페이지로 이동하며, 타 역할(CAREGIVER 등) 접근 시 403을 반환한다.
-* **REST API 접근 및 서비스 계층 인가**:
+* **REST API URL ACL 및 서비스 계층 인가**:
   - `/api/care-demands/**` (돌봄 수요 및 사본 REST)는 리소스 중심 URI 설계에 따라 `/api/user/**` 네임스페이스 외부에 위치한다.
-  - 현재 이 경로의 권한 보호는 URL ACL 강제가 아닌, 서비스 계층에서 수행하는 엄격한 `USER` 역할 검증 및 회원 소유권(`persistedOwnerId == principal.memberId`) 검사가 본선 인가 경계로 동작한다 (URL ACL 강제는 보안 필터 검증 완료 전까지 확정 사실로 취급하지 않음).
-  - 미인증은 `401 / AUTHENTICATION_REQUIRED`, 권한 부재 및 필수 동의 철회는 `403 / ACCESS_DENIED`, 타인 소유 또는 존재하지 않는 수요/사본 접근은 `404`를 반환하여 리소스 존재 여부를 은닉한다.
+  - Spring Security는 `.antMatchers("/api/care-demands/**").access("@accessPolicy.hasRole(authentication, 'USER')")`로 USER URL ACL을 적용한다. 미인증은 `401 / AUTHENTICATION_REQUIRED`, 비 USER는 필터에서 `403 / ACCESS_DENIED`다.
+  - URL ACL을 통과한 뒤에도 서비스 계층에서 `USER` 역할·회원 소유권(`persistedOwnerId == principal.memberId`)·필수 동의를 다시 검사한다. 타인 소유 또는 존재하지 않는 수요/사본은 `404`로 존재 여부를 은닉한다. 필수 동의 철회는 `403 / ACCESS_DENIED`다.
 * **불변 사본 조회 비민감 경계**:
   - 사본 조회 API(`GET /api/care-demands/{demandId}/snapshots?page&size`, `GET .../{snapshotId}`) 및 화면은 상세주소 암호문 복호화나 자녀 민감필드 복호화를 일체 수행하지 않는다.
   - 비민감 조건과 자녀 3종(`gender`, `relation`, `birthYearMonth`) 일반 필드만 반환하므로 주소 동의 설정/암호화 키 부재 시에도 비민감 조회가 안전하게 허용된다.
