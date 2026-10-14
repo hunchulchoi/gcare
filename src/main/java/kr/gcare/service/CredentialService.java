@@ -1,7 +1,6 @@
 package kr.gcare.service;
 
 import java.util.*;
-import java.io.*;
 import java.security.*;
 import kr.gcare.persistence.credential.*;
 import kr.gcare.persistence.profile.*;
@@ -127,10 +126,9 @@ public class CredentialService {
   result.put("scanStatus",row[6]);result.put("createdAt",row[7]);result.put("revision",row[8]);result.put("archived",row[9]!=null);result.put("selected",row[9]==null&&selected.contains(id));return result;
  }
  private byte[] read(MultipartFile file,long max) {
-  try(InputStream input=file.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()) {
-   byte[] buffer=new byte[8192];try {int count;while((count=input.read(buffer))!=-1){if((long)output.size()+count>max)throw new CredentialFailure(413,"CREDENTIAL_FILE_TOO_LARGE");output.write(buffer,0,count);}return output.toByteArray();}
-   finally {Arrays.fill(buffer,(byte)0);}
-  } catch(IOException failure){throw new CredentialFailure(503,"CREDENTIAL_READ_UNAVAILABLE");}
+  try{return kr.gcare.support.BoundedMultipart.read(file,max);}
+  catch(kr.gcare.support.BoundedMultipart.TooLarge failure){throw new CredentialFailure(413,"CREDENTIAL_FILE_TOO_LARGE");}
+  catch(kr.gcare.support.BoundedMultipart.Unavailable failure){throw new CredentialFailure(503,"CREDENTIAL_READ_UNAVAILABLE");}
  }
  static String checksum(byte[] data) {
   try {byte[] hash=MessageDigest.getInstance("SHA-256").digest(data);StringBuilder result=new StringBuilder();for(byte value:hash)result.append(String.format(Locale.ROOT,"%02x",value&255));return result.toString();}

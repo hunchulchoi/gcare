@@ -1,3 +1,4 @@
+import { appendFileField, fileSelectedLabel } from './file-transfer.js';
 const inspectionLabels={PENDING:'검사 진행 중',AV_PASSED:'악성파일 검사에서 탐지되지 않았습니다. 전체 검사 완료 전에는 사용할 수 없습니다.',MALWARE_FOUND:'악성파일이 탐지되어 차단했습니다.',OUTDATED:'파일 정보가 변경되어 결과를 적용하지 않았습니다.',POLICY_CHANGED:'검사 기준이 변경되어 결과를 적용하지 않았습니다.',AUTHORIZATION_CHANGED:'동의 또는 권한이 변경되어 결과를 적용하지 않았습니다.',INTEGRITY_FAILED:'파일 원본 검증에 실패했습니다.',FILE_VALIDATION_FAILED:'파일 형식 또는 이미지 한도 검증에 실패했습니다. 파일은 계속 격리 상태입니다.',SCANNER_UNAVAILABLE:'검사 서비스를 이용하지 못했습니다. 파일은 계속 격리 상태입니다.'};
 export function inspectionLabel(outcome){return typeof inspectionLabels[outcome]==='string'?inspectionLabels[outcome]:'검사 결과를 확인해 주세요.';}
 export function validateCredentialUpload(file,type,policy){if(!file||file.size===0)return '파일을 선택해 주세요.';if(!policy.documentTypes.includes(type))return '증빙 유형을 선택해 주세요.';if(file.size>policy.maxBytes)return '허용 파일 용량을 초과했습니다.';return null;}
@@ -242,8 +243,8 @@ export function registerCredentials(doc, dialog) {
       if(!(await ask({title,text:kind==='upload'?file.name:row.filename,showCancelButton:true,confirmButtonText:kind==='inspect'?'검사 요청':'확인'}))?.isConfirmed||!active)return;
       let result;
       if(kind==='upload'){
-        if(!uploadKey)uploadKey=crypto.randomUUID();const body=new FormData();body.append('file',file);
-        result=await request(`${root.dataset.apiUrl}/${encodeURIComponent(upload.elements.type.value)}/versions`,{method:'POST',headers:{'Idempotency-Key':uploadKey},body});
+        if(!uploadKey)uploadKey=crypto.randomUUID();
+        result=await request(`${root.dataset.apiUrl}/${encodeURIComponent(upload.elements.type.value)}/versions`,{method:'POST',headers:{'Idempotency-Key':uploadKey},body:appendFileField(file)});
       }else if(kind==='select')result=await request(`${root.dataset.apiUrl}/${encodeURIComponent(row.documentType)}/selection`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({credentialId:row.credentialId,expectedRevision:selection.revision})});
       else if(kind==='archive')result=await request(`${root.dataset.apiUrl}/versions/${row.credentialId}`,{method:'DELETE',headers:{'If-Match':`"${row.revision}"`}});
       else result=await request(`${root.dataset.apiUrl}/versions/${row.credentialId}/inspections`,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({expectedRevision:row.revision})});
@@ -259,7 +260,7 @@ export function registerCredentials(doc, dialog) {
     }finally{busy=false;if(active){uploadControls();render();feedback.tabIndex=-1;feedback.focus();}}
   }
   function uploadSubmit(event){event.preventDefault();if(busy||needsReload)return;const problem=validateCredentialUpload(upload.elements.file.files[0],upload.elements.type.value,policy);if(problem){feedback.textContent=problem;return;}if(upload.reportValidity())runAction('upload',null,root.querySelector('[data-upload-button]'));}
-  function uploadChange(){uploadKey=null;const file=upload.elements.file.files[0];root.querySelector('[data-file-selected]').textContent=file?`${file.name} · ${file.size.toLocaleString('ko-KR')}bytes`:'선택된 파일이 없습니다.';}
+  function uploadChange(){uploadKey=null;root.querySelector('[data-file-selected]').textContent=fileSelectedLabel(upload.elements.file.files[0]);}
   upload.addEventListener('submit',uploadSubmit);upload.addEventListener('change',uploadChange);
   const headerRow = doc.createElement('tr');
   for (const column of table.getAllLeafColumns()) {
