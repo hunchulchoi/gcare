@@ -23,7 +23,7 @@ public class NavigationCatalog {
         menus.put(MemberRole.USER, Arrays.asList("동의 관리", "돌봄·아이정보", "돌보미 찾기", "관심 돌보미", "신청 내역", "만족도·후기", "바우처 청구"));
         menus.put(MemberRole.CAREGIVER, Arrays.asList("동의 관리", "프로필·심사", "증빙 관리", "일정 캘린더", "받은 신청", "활동 실적"));
         menus.put(MemberRole.ADMIN, Arrays.asList("돌보미 심사", "심사 기준·공개 범위", "프로필 공개 범위", "돌보미 현황", "심사 만료자", "수요자 현황",
-            "매칭 내역·정정", "돌보미 일정", "활동 실적·만족도·후기", "바우처 지원 분류·금액규칙", "바우처 청구 현황", "운영 통계·엑셀", "발송 템플릿 작성본", "발송 업무 이벤트", "알림 발송 이력", "동의 이력"));
+            "매칭 내역", "돌보미 일정", "활동 실적·만족도·후기", "바우처 지원 분류·금액규칙", "바우처 청구 현황", "운영 통계·엑셀", "발송 템플릿 작성본", "발송 업무 이벤트", "알림 발송 이력", "동의 이력"));
     }
 
     public Map<String,String> linksFor(MemberRole role) {
@@ -34,6 +34,8 @@ public class NavigationCatalog {
             links.put("프로필 공개 범위","/admin/profile-visibility");
             links.put("바우처 지원 분류·금액규칙","/admin/voucher-categories");links.put("발송 업무 이벤트","/admin/notification-events");
             links.put("발송 템플릿 작성본","/admin/notification-templates");
+            links.put("매칭 내역","/admin/match-requests");
+            links.put("심사 만료자","/admin/review-expiries");
         }else if(role==MemberRole.CAREGIVER){
             links.put("동의 관리","/account/consents");links.put("프로필·심사","/caregiver/profile");
             links.put("증빙 관리","/caregiver/credentials");links.put("일정 캘린더","/caregiver/calendar");

@@ -63,9 +63,11 @@ public class NavigationCatalogTest {
 
         // Unimplemented menus must not have links
         assertThat(links.containsKey("돌보미 현황"), is(false));
-        assertThat(links.containsKey("심사 만료자"), is(false));
+        assertThat(links, hasEntry("심사 만료자", "/admin/review-expiries"));
         assertThat(links.containsKey("수요자 현황"), is(false));
-        assertThat(links.containsKey("매칭 내역·정정"), is(false));
+        assertThat(links, hasEntry("매칭 내역", "/admin/match-requests"));
+        assertThat(catalog.menusFor(MemberRole.ADMIN), hasItem("매칭 내역"));
+        assertThat(catalog.menusFor(MemberRole.ADMIN), not(hasItem("매칭 내역·정정")));
         assertThat(links.containsKey("활동 실적·만족도·후기"), is(false));
         assertThat(links.containsKey("바우처 청구 현황"), is(false));
         assertThat(links.containsKey("운영 통계·엑셀"), is(false));
