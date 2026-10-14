@@ -69,6 +69,12 @@ public class MatchRequestRepository {
     public void appendCaregiverDecision(MatchRequest request,String caregiver) {
         entityManager.persist(new MatchEvent(request,caregiver,"CAREGIVER","REQUESTED",request.getStatus(),request.getUpdatedAt()));entityManager.flush();
     }
+    public void claimConfirmedSchedule(MatchRequest request) {
+        entityManager.persist(new MatchConfirmedSchedule(request));entityManager.flush();
+    }
+    public void appendConfirmation(MatchRequest request,String actor,String role,String previous,String evidence) {
+        entityManager.persist(new MatchEvent(request,actor,role,previous,request.getStatus(),request.getUpdatedAt(),evidence));entityManager.flush();
+    }
     public long countForCaregiver(String caregiver) {
         return entityManager.createQuery("select count(r) from MatchRequest r where r.caregiverId=:caregiver",Long.class)
             .setParameter("caregiver",caregiver).getSingleResult();

@@ -12,6 +12,7 @@ public class MatchEvent {
     @Column(name="to_status",nullable=false,length=32,updatable=false) private String toStatus;
     @Column(name="actor_member_id",nullable=false,length=255,updatable=false) private String actorMemberId;
     @Column(name="actor_role",nullable=false,length=32,updatable=false) private String actorRole;
+    @Lob @Column(name="evidence_snapshot",updatable=false) private String evidenceSnapshot;
     @Temporal(TemporalType.TIMESTAMP) @Column(name="occurred_at",nullable=false,updatable=false) private Date occurredAt;
     protected MatchEvent() { }
     public MatchEvent(MatchRequest request,String owner) {
@@ -21,6 +22,10 @@ public class MatchEvent {
         this(request,owner,"USER",from,to,occurredAt);
     }
     public MatchEvent(MatchRequest request,String actor,String role,String from,String to,Date occurredAt) {
+        this(request,actor,role,from,to,occurredAt,null);
+    }
+    public MatchEvent(MatchRequest request,String actor,String role,String from,String to,Date occurredAt,String evidence) {
+        evidenceSnapshot=evidence;
         eventId=UUID.randomUUID().toString();this.request=request;fromStatus=from;toStatus=to;
         actorMemberId=actor;actorRole=role;this.occurredAt=new Date(occurredAt.getTime());
     }

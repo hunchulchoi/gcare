@@ -32,6 +32,10 @@ public class MatchRequestController {
             @PathVariable("matchRequestId") String id){return service.approve(auth,id);}
     @PostMapping("/api/caregiver/match-requests/{matchRequestId}/decline") public Map<String,Object> decline(Authentication auth,
             @PathVariable("matchRequestId") String id){return service.decline(auth,id);}
+    @PostMapping("/api/match-requests/{matchRequestId}/confirm") public Map<String,Object> confirmUser(Authentication auth,
+            @PathVariable("matchRequestId") String id){return service.confirmUser(auth,id);}
+    @PostMapping("/api/caregiver/match-requests/{matchRequestId}/confirm") public Map<String,Object> confirmCaregiver(Authentication auth,
+            @PathVariable("matchRequestId") String id){return service.confirmCaregiver(auth,id);}
     @GetMapping("/api/match-requests") public Map<String,Object> list(Authentication auth,@RequestParam(value="page",defaultValue="0")int page,
             @RequestParam(value="size",defaultValue="20")int size){return service.list(auth,page,size);}
     @GetMapping("/api/caregiver/match-requests") public Map<String,Object> caregiverList(Authentication auth,

@@ -2,6 +2,8 @@ package kr.gcare.service;
 
 import java.util.*;
 import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import org.springframework.dao.DataIntegrityViolationException;
 import kr.gcare.persistence.child.ChildRepository;
 import kr.gcare.persistence.match.*;
 import kr.gcare.security.*;
@@ -77,6 +79,47 @@ public class MatchRequestService {
         if(approve)request.approveRequested();else request.declineRequested();
         repository.appendCaregiverDecision(request,actor);
         return withSlots(owner,repository.caregiverView(id,actor)).get(0);
+    }
+    @Transactional public Map<String,Object> confirmUser(Authentication auth,String id){return confirm(auth,id,false);}
+    @Transactional public Map<String,Object> confirmCaregiver(Authentication auth,String id){return confirm(auth,id,true);}
+    private Map<String,Object> confirm(Authentication auth,String id,boolean caregiverSide) {
+        String role=caregiverSide?"CAREGIVER":"USER",actor=member(auth,role);
+        if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
+            throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
+        List<Object[]> source=caregiverSide?repository.caregiverView(id,actor):repository.ownedView(id,actor);
+        if(source.isEmpty())throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
+        consents.requireRequiredConsents(auth);String owner=caregiverSide?(String)source.get(0)[10]:actor;
+        List<String> childIds=repository.requestChildIds(id,owner);
+        if(childIds.isEmpty()||childIds.size()>100)throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
+        for(String childId:childIds)if(children.findOwned(childId,owner,true,true)==null)
+            throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
+        MatchRequest request=caregiverSide?repository.lockForCaregiver(id,actor):repository.lockOwned(id,actor);
+        if(request==null)throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
+        String previous=request.getStatus();
+        if(!Arrays.asList("REQUESTED","APPROVED","CONFIRMED").contains(previous)
+                ||"CONFIRMED".equals(previous)&&!(request.isUserConfirmed()&&request.isCaregiverConfirmed()))
+            throw new MatchRequestFailure(409,"MATCH_NOT_CONFIRMABLE");
+        if(!(caregiverSide?request.isCaregiverConfirmed():request.isUserConfirmed())) {
+            boolean completes=caregiverSide?request.isUserConfirmed():request.isCaregiverConfirmed();
+            if(completes&&repository.hasConfirmedSchedule(request.getCaregiverId(),request.getCareStartAt(),request.getCareEndAt()))
+                throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
+            request.confirmEvidence(caregiverSide);
+            if(completes)try{repository.claimConfirmedSchedule(request);}
+                catch(DataIntegrityViolationException conflict){throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");}
+            Map<String,Object> evidence=confirmationEvidence(request);evidence.put("demandSnapshotId",source.get(0)[1]);
+            String payload;try{payload=new ObjectMapper().writeValueAsString(evidence);}
+            catch(JsonProcessingException failure){throw new MatchRequestFailure(503,"MATCH_EVIDENCE_UNAVAILABLE");}
+            repository.appendConfirmation(request,actor,role,previous,payload);
+        }
+        List<Object[]> rows=caregiverSide?repository.caregiverView(id,actor):repository.ownedView(id,actor);
+        Map<String,Object> result=withSlots(owner,rows).get(0);result.putAll(confirmationEvidence(request));
+        // Disclosure awaits an agreed consent/key-access policy; confirmation never decrypts source snapshots.
+        result.put("sensitiveAccessAvailable",false);return result;
+    }
+    private Map<String,Object> confirmationEvidence(MatchRequest request) {
+        Map<String,Object> evidence=new LinkedHashMap<>();evidence.put("userConfirmed",request.isUserConfirmed());
+        evidence.put("caregiverConfirmed",request.isCaregiverConfirmed());evidence.put("userConfirmedAt",request.getUserConfirmedAt());
+        evidence.put("caregiverConfirmedAt",request.getCaregiverConfirmedAt());evidence.put("confirmedAt",request.getConfirmedAt());return evidence;
     }
     public Map<String,Object> list(Authentication auth,int page,int size) {
         String owner=owner(auth);consents.requireRequiredConsents(auth);

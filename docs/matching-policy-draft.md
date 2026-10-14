@@ -139,11 +139,11 @@ SFR12의 확정 후 취소·변경 문장은 미완이다. 삭제하거나 기�
 | --- | --- |
 | 제한 단위 | 요청에 포함된 **각 원천 `childId`** × **일정**마다 활성 대상 돌보미 수 ≤ 3. 자녀 집합 전체를 단일 키로 쓰지 않는다(부분 겹침 반례 방지). |
 | 동일 일정 | 사본 `conditionPayload`의 `careStartAt`·`careEndAt`(epoch ms) **정확 동등**. 구간 겹침 판정은 v0에 넣지 않는다. |
-| 활성 상태 | `REQUESTED`, `APPROVED`만 슬롯 집계. `CANCELLED`는 슬롯 재사용. 본인 취소 API(`POST /api/match-requests/{id}/cancel`)가 구현되어 즉시 슬롯을 반환하며, 돌보미 승인·거절은 아래 ICARE-23 가정 v0를 적용하며 양측 확정 전이는 후속 범위다. |
+| 활성 상태 | `REQUESTED`, `APPROVED`만 슬롯 집계. `CANCELLED`는 슬롯 재사용. 본인 취소 API(`POST /api/match-requests/{id}/cancel`)가 구현되어 즉시 슬롯을 반환하며, 돌보미 승인·거절은 아래 ICARE-23 가정 v0를 적용하며 양측 확정은 아래 ICARE-24 가정 v0를 적용한다. |
 | 확정 후 | 동일 자녀·일정에 `CONFIRMED`가 있으면 신규 요청 거부. |
 | 중복 | 동일 `(childId, careStartAt, careEndAt, caregiverId)` 활성 요청 금지. |
 | 사본 참조 | `MatchRequest.demandSnapshotId` → `CareDemandSnapshot`(+ `DemandChildSnapshot`). 원천 `CareDemand` 직접 조건 비교 금지. |
-| 알림·검색 | v0 슬라이스는 요청 생성·제한·잔여 슬롯까지. 승인 검색(ICARE-19)·알림 실발송(ICARE-42)·양측 확정(ICARE-22)은 후속. |
+| 알림·검색 | v0 슬라이스는 요청 생성·제한·잔여 슬롯까지. 승인 검색(ICARE-19)·알림 실발송(ICARE-42)·ICARE-22 최종 합의와 전체 상태머신은 후속. |
 | 돌보미 자격 | v0는 `caregiverId`(돌보미 memberId) 문자열 필수 + 서버에서 형식/본인요청 금지. 승인·활동가능 자격 검사는 검색 이슈 연동 후 강화. |
 
 검수 최소: 동일 자녀·일정 3건 후 4번째 거부; 자녀 일부 겹침으로 4번째 거부; 동일 돌보미 중복 거부; 취소 후 재요청 허용; 동시 요청에도 ≤3.
@@ -155,7 +155,20 @@ ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하
 - 본인 CAREGIVER·필수 동의·CSRF로 REQUESTED만 승인(APPROVED) 또는 거절(CANCELLED, cancelCause=CAREGIVER_DECLINED)한다. 각 전이에 CAREGIVER MatchEvent를 추가하고 자녀 정렬 잠금 후 요청 행 잠금을 유지한다.
 - 승인 시 동일 caregiverId의 CONFIRMED 중 시작·종료 epoch ms가 모두 정확히 같은 요청이 있으면 MATCH_SCHEDULE_CONFLICT로 거부한다. APPROVED끼리의 겹침과 구간 부분 겹침은 이 가정에서 차단하지 않는다.
 - 이미 처리된 요청은 재처리하지 않는다. 타인/없음은 동일 404이며 비CAREGIVER는 403이다. 거절은 슬롯을 반환한다.
-- 연락처 원천·공개 stub이 없어 승인 응답에 연락처를 넣지 않는다. SMS·외부 발송·상호 확정·점유는 구현하지 않는다. 후속 확정 구현 시 돌보미 일정의 동시 확정 잠금·구간 정책을 별도 정해야 한다.
+- 연락처 원천·공개 stub이 없어 승인 응답에 연락처를 넣지 않는다. SMS·외부 발송·구간 점유는 구현하지 않는다. 양측 확정은 아래 ICARE-24 가정 v0를 따르며 구간 겹침 정책은 별도 정해야 한다.
+
+## 구현 가정 v0 — 양측 확정 (ICARE-24 A, 2026-10-14)
+
+ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하지 않는다. 이번 범위는 양측 증거와 돌보미의 **정확 동등 일정** 충돌 방지까지다.
+
+- `POST /api/match-requests/{id}/confirm`은 본인 USER, `POST /api/caregiver/match-requests/{id}/confirm`은 해당 caregiverId의 본인 CAREGIVER가 호출한다. 본문은 없고 필수 동의·CSRF를 검사한다. 타인/없음은 404 `MATCH_REQUEST_NOT_FOUND`, 비해당 역할은 403, 잘못된 UUID는 400이다.
+- REQUESTED와 APPROVED에서 어느 쪽이 먼저 증거를 제출해도 된다. 첫쪽은 현재 상태를 유지하고 서버 시각의 `userConfirmedAt` 또는 `caregiverConfirmedAt`을 저장한다. 양쪽 증거가 모이면 CONFIRMED와 `confirmedAt`을 저장한다. CANCELLED 등은 409 `MATCH_NOT_CONFIRMABLE`이다.
+- 같은 쪽의 증거 재전송은 저장된 시각·상태를 유지하고 이벤트를 추가하지 않는다. 양측 증거가 보존된 CONFIRMED의 재전송도 같은 계약이다. 서버가 actorMemberId/actorRole을 기록하며 클라이언트가 증거 시각이나 타인의 역할을 지정하지 않는다.
+- 원천 childId 정렬 잠금 후 요청 행을 잠근다. 최종 확정은 `MatchConfirmedSchedule`의 `(caregiverId, careStartAt, careEndAt)` DB unique 제약과 요청 FK로 원자적으로 보호한다. 서로 다른 자녀·수요의 동시 확정도 정확히 같은 돌보미·일정이면 하나만 성공한다. 기존 CONFIRMED도 조회로 검사한다. 충돌은 409 `MATCH_SCHEDULE_CONFLICT`이며 실패한 호출의 추가 증거·상태·일정 기록·이벤트는 모두 롤백한다.
+- 증거·서버 시각·불변 demandSnapshotId를 MatchEvent.evidenceSnapshot에 append하고 전후 상태와 실제 actor를 보존한다. 한쪽 증거만 추가되면 같은 상태 사이의 증거 이벤트가 기록된다. 현재 수요의 조건·자녀 연결 변경은 확정 기준을 바꾸지 않는다.
+- 성공 200은 기존 비민감 view·슬롯과 양측 증거 플래그/시각·confirmedAt을 반환하며 no-store다. 민감 공개의 동의·키 접근·회수 정책이 연결되지 않아 **CONFIRMED도 `sensitiveAccessAvailable=false` stub**을 반환한다. 주소·아이 상세/암호문·소유자 ID·연락처는 복호화하거나 반환하지 않는다.
+- 정확 동등 이외의 구간 겹침, 같은 자녀·일정의 다른 돌보미 최종 선택 제약, 확정 후 취소/일정 해제, 기한, 연락처/민감 공개, CalendarOccupancy, 알림 실발송과 UI 확정 CTA는 이번에 추가하지 않는다. 기존 REQUESTED 취소·거절 계약은 유지되며 취소된 요청의 이미 저장된 증거는 감사 이력으로 남는다.
+- H2 TDD: `/tmp/gcare-mutual-confirm-red.log` 35건/실패8, `/tmp/gcare-mutual-confirm-green.log` 35건/실패0/오류0. 양쪽 순서·REQUESTED/APPROVED·재전송·권한/동의/CSRF·민감 제외·정확 일정 경쟁·양측 동시 호출·감사 삽입 실패 롤백을 포함한다. 운영 DB의 unique/FK·잠금/격리·예외 변환과 기존 CONFIRMED 데이터의 일정 기록 이관은 별도 검증·마이그레이션이 필요하다.
 
 ## 합의 기록과 다음 구현
 

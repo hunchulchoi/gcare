@@ -25,6 +25,11 @@ public class MatchRequest {
     @Column(name="cancel_cause",length=32) private String cancelCause;
     @Column(name="care_start_at",nullable=false,updatable=false) private long careStartAt;
     @Column(name="care_end_at",nullable=false,updatable=false) private long careEndAt;
+    @Column(name="user_confirmed",nullable=false) private boolean userConfirmed;
+    @Column(name="caregiver_confirmed",nullable=false) private boolean caregiverConfirmed;
+    @Temporal(TemporalType.TIMESTAMP) @Column(name="user_confirmed_at") private Date userConfirmedAt;
+    @Temporal(TemporalType.TIMESTAMP) @Column(name="caregiver_confirmed_at") private Date caregiverConfirmedAt;
+    @Temporal(TemporalType.TIMESTAMP) @Column(name="confirmed_at") private Date confirmedAt;
     @Temporal(TemporalType.TIMESTAMP) @Column(name="created_at",nullable=false,updatable=false) private Date createdAt;
     @Temporal(TemporalType.TIMESTAMP) @Column(name="updated_at",nullable=false) private Date updatedAt;
     protected MatchRequest() { }
@@ -44,5 +49,23 @@ public class MatchRequest {
         if(!"REQUESTED".equals(status))return false;
         status=next;cancelCause=cause;updatedAt=new Date();return true;
     }
+    public String getCaregiverId(){return caregiverId;}
+    public long getCareStartAt(){return careStartAt;}
+    public long getCareEndAt(){return careEndAt;}
+    public boolean isUserConfirmed(){return userConfirmed;}
+    public boolean isCaregiverConfirmed(){return caregiverConfirmed;}
+    public Date getUserConfirmedAt(){return copy(userConfirmedAt);}
+    public Date getCaregiverConfirmedAt(){return copy(caregiverConfirmedAt);}
+    public Date getConfirmedAt(){return copy(confirmedAt);}
+    public boolean confirmEvidence(boolean caregiverSide) {
+        if(!("REQUESTED".equals(status)||"APPROVED".equals(status)))return false;
+        if(caregiverSide?caregiverConfirmed:userConfirmed)return false;
+        Date now=new Date();
+        if(caregiverSide){caregiverConfirmed=true;caregiverConfirmedAt=now;}else{userConfirmed=true;userConfirmedAt=now;}
+        updatedAt=now;
+        if(userConfirmed&&caregiverConfirmed){status="CONFIRMED";confirmedAt=now;}
+        return true;
+    }
+    private Date copy(Date value){return value==null?null:new Date(value.getTime());}
     public Date getCreatedAt(){return new Date(createdAt.getTime());}
 }
