@@ -165,6 +165,18 @@ public class ConsentPersistenceTest {
         assertNull(service.ownConsent(member("other", "Test", MemberRole.USER), "terms").get("state"));
     }
 
+    @Test public void ownConsentsGetAllowsUserAndCaregiverRejectsAnonymousAndAdminOnly() throws Exception {
+        mvc.perform(get("/api/me/consents")).andExpect(status().isUnauthorized())
+            .andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+        mvc.perform(get("/api/me/consents").with(authentication(user))).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(get("/api/me/consents").with(authentication(member("caregiver-one", "Synthetic caregiver", MemberRole.CAREGIVER))))
+            .andExpect(status().isOk());
+        // URL isMember allows ADMIN; ownConsents service requires USER or CAREGIVER → 403 ACCESS_DENIED.
+        mvc.perform(get("/api/me/consents").with(authentication(admin))).andExpect(status().isForbidden())
+            .andExpect(content().string(containsString("ACCESS_DENIED")));
+    }
+
     @Test public void thymeleafRendersSafeConsentAndAdminPages() throws Exception {
         service.changeOwn(user, "terms", 1, ConsentState.AGREED, -1L);
         mvc.perform(get("/account/consents").with(authentication(user)))

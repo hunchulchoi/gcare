@@ -245,4 +245,12 @@ public class WebBoundaryTest {
             .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
     }
 
+    @Test public void ownConsentsApiRejectsAnonymousWithoutRedirect() throws Exception {
+        mvc.perform(get("/api/me/consents"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().doesNotExist("Location"))
+            .andExpect(content().contentTypeCompatibleWith("application/json"))
+            .andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+    }
+
 }
