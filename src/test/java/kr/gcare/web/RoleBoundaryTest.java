@@ -172,4 +172,19 @@ public class RoleBoundaryTest {
                 .andExpect(content().string(not(containsString("data-demand-manager"))));
     }
 
+    @Test public void matchRequestApiRejectsNonUserRolesBeforePersistenceRouting() throws Exception {
+        String list="/api/match-requests",detail=list+"/00000000-0000-4000-8000-000000000052";
+        for(MemberRole role:new MemberRole[]{MemberRole.CAREGIVER,MemberRole.ADMIN}) {
+            org.springframework.security.core.Authentication actor=member("non-user-match","Synthetic",role);
+            for(String path:new String[]{list,detail})
+                mvc.perform(get(path).with(authentication(actor))).andExpect(status().isForbidden())
+                    .andExpect(content().contentTypeCompatibleWith("application/json"))
+                    .andExpect(content().string(containsString("ACCESS_DENIED")));
+            mvc.perform(post(list).with(authentication(actor)).with(csrf()).contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden()).andExpect(content().string(containsString("ACCESS_DENIED")));
+        }
+        mvc.perform(get(list)).andExpect(status().isUnauthorized())
+            .andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+    }
+
 }

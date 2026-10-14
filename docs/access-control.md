@@ -17,6 +17,7 @@
 | `/user/**`, `/api/user/**`, `/files/user/**` | USER | 이용자 경로 경계 |
 | `/api/care-demands/**` | USER | 돌봄 수요 및 사본 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권 검사를 함께 적용한다. |
 | `/api/children/**` | USER | 아이정보 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권 검사를 함께 적용한다. |
+| `/api/match-requests/**` | USER | 매칭 요청 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권·동의 검사를 함께 적용한다. |
 | `/caregiver/**`, `/api/caregiver/**`, `/files/caregiver/**` | CAREGIVER | 돌보미 경로 경계 |
 | `/admin/**`, `/api/admin/**`, `/files/admin/**` | ADMIN | 운영 경로 경계 |
 | `/api/me/consents/**` | 회원(`isMember`) | ROLE 전용 antMatchers 없음. ConsentController. URL 통과 후 서비스 본인검사. 역할 공통 본인 동의 API 후보(버그 단정 아님). |
@@ -60,6 +61,12 @@
 * **REST API URL ACL**: Spring Security는 `.antMatchers("/api/children/**").access("@accessPolicy.hasRole(authentication, 'USER')")`를 적용한다. 미인증은 `401 / AUTHENTICATION_REQUIRED`, 비USER(CAREGIVER/ADMIN 포함)는 persistence 활성 여부와 관계없이 필터에서 `403 / ACCESS_DENIED`다. 권한 없는 요청은 컨트롤러 경로 탐색까지 통과하지 않는다.
 * **서비스 계층 소유권 검사**: URL ACL을 통과한 뒤에도 `ChildService`는 USER 역할과 canonical 회원 ID를 다시 확인하고 영속 아이의 소유자를 함께 조회한다. 타인 또는 존재하지 않는 아이는 `404 / CHILD_NOT_FOUND`다. 요청의 role/owner 값으로 소유권 검사를 대체하지 않으며 기존 CSRF·업무별 동의·민감정보 보호도 유지한다.
 * **검증 및 상세 계약**: [아이정보 계약](children.md)의 URL ACL 체크포인트를 따른다. 선행 RED 44건/실패3 → GREEN 44건/실패0/오류0: `/tmp/gcare-children-acl-red.log`, `/tmp/gcare-children-acl-green.log`. 이는 URL 필터·서비스 경계 검증이며 운영 SSO/DB 검수는 별도다.
+
+## 매칭 요청 REST URL ACL — ICARE-21
+
+* **REST API URL ACL**: Spring Security는 `.antMatchers("/api/match-requests/**").access("@accessPolicy.hasRole(authentication, 'USER')")`를 적용한다. 미인증은 `401 / AUTHENTICATION_REQUIRED`, 비USER(CAREGIVER/ADMIN 포함)는 persistence·서비스 활성 여부와 관계없이 필터에서 `403 / ACCESS_DENIED`다.
+* **서비스 계층**: URL ACL 통과 후에도 본인 USER·필수 동의·소유권 검사를 유지한다. 상세 계약은 [매칭 요청 계약](match-requests.md)을 따른다.
+* **검증**: `WebBoundaryTest`/`RoleBoundaryTest` MockMvc. JDK8 로그 `/tmp/gcare-match-acl-red.log`, `/tmp/gcare-match-acl-green.log`. URL 필터 경계 검증이며 운영 SSO/DB 검수는 별도다.
 
 ## 남은 검수
 

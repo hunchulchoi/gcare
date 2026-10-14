@@ -33,6 +33,8 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                 .access("@accessPolicy.hasRole(authentication, 'USER')")
             .antMatchers("/api/children/**")
                 .access("@accessPolicy.hasRole(authentication, 'USER')")
+            .antMatchers("/api/match-requests/**")
+                .access("@accessPolicy.hasRole(authentication, 'USER')")
             .antMatchers("/caregiver/**", "/api/caregiver/**", "/files/caregiver/**")
                 .access("@accessPolicy.hasRole(authentication, 'CAREGIVER')")
             .anyRequest().access("@accessPolicy.isMember(authentication)")

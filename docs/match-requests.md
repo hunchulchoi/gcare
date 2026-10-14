@@ -21,4 +21,5 @@
 
 - JDK8 `./mvnw -B -Dtest=MatchRequestApiTest test`: RED 8건/실패 8건(API 미존재 404), `/tmp/gcare-match-request-red.log`. 초기 구현 실행은 8건/오류 1건(합성 TIMESTAMP SQL fixture), `/tmp/gcare-match-request-green.log`.
 - JDK8 `./mvnw -B -Dtest=MatchRequestApiTest,CareDemandApiTest,ChildApiTest test`: GREEN 38건/실패 0/오류 0, `/tmp/gcare-match-request-green-final.log`. MatchRequest 11건에 부분 겹침·중복·취소 재사용·APPROVED/CONFIRMED·사본 불변 조건·동시 마지막 슬롯·권한/동의·감사 저장 롤백을 포함한다.
-- H2 합성 검증이며 운영 DB의 격리 수준·잠금·동시성·스키마/인덱스는 미검증이다. 승인 검색·관심 돌보미·상태머신·양측 확정·일정 점유·알림 실발송·화면·SSO·운영 배포는 후속 범위다. URL ACL 추가는 SecurityConfig 담당자의 별도 슬라이스이며 현재는 서비스가 USER를 강제한다.
+- H2 합성 검증이며 운영 DB의 격리 수준·잠금·동시성·스키마/인덱스는 미검증이다. 승인 검색·관심 돌보미·상태머신·양측 확정·일정 점유·알림 실발송·화면·SSO·운영 배포는 후속 범위다.
+- URL ACL: `SecurityConfig`는 `/api/match-requests/**`에 USER antMatchers를 적용한다. 미인증 401·비USER 403은 persistence 없이도 필터에서 거절하며, 서비스 계층 USER·동의 검사는 유지한다([권한 계약](access-control.md#매칭-요청-rest-url-acl--icare-21)). 경계 검증: `/tmp/gcare-match-acl-red.log`, `/tmp/gcare-match-acl-green.log`.

@@ -238,6 +238,25 @@ public class WebBoundaryTest {
                 .andExpect(content().string(containsString("ACCESS_DENIED")));
     }
 
+    @Test public void matchRequestApiRejectsAnonymousAndNonUserAtUrlWithoutPersistence() throws Exception {
+        String list="/api/match-requests",detail=list+"/00000000-0000-4000-8000-000000000051";
+        for(String path:new String[]{list,detail}){
+            mvc.perform(get(path))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+            mvc.perform(get(path).with(authentication(member("c","Test",MemberRole.CAREGIVER))))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(content().string(containsString("ACCESS_DENIED")));
+        }
+        mvc.perform(post(list).with(csrf()).contentType("application/json").content("{}"))
+            .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
+        mvc.perform(get(list+"/").with(authentication(member("c-slash","Test",MemberRole.CAREGIVER))))
+            .andExpect(status().isForbidden()).andExpect(content().string(containsString("ACCESS_DENIED")));
+    }
+
     @Test public void childrenUrlAclKeepsJsonAuthenticationCsrfAndContextPathBoundaries() throws Exception {
         String list="/api/children",detail=list+"/00000000-0000-4000-8000-000000000043";
         for(String path:new String[]{list,list+"/form-policy",detail})
