@@ -36,7 +36,7 @@ DB가 없는 현재 화면 개발은 `persistence` profile을 활성화하지 �
 * **삭제 Cascade 배제**: 원천 수요(`CareDemand`) 및 원천 자녀(`Child`)와의 외래키에 `ON DELETE CASCADE`를 설정하지 않는다. 원천 수요나 자녀가 수정·삭제·교체되어도 과거 사본 레코드는 영구 보존된다. 자녀 사본은 원천 자녀 삭제와 무관하게 이력 키로 남기기 위해 `childId`에 원천 Child 외래키 제약을 두지 않는다.
 * **민감정보 암호화 및 AAD**: conditionPayload JSON에는 상세주소를 포함하지 않으며, `snapshotId / owner / addressDetail`을 AAD(추가 인증 데이터)로 사용하여 별도 BLOB 컬럼(`addressCiphertext`)에 재암호화 저장한다.
 * **DDL 검증 전제**: 제품 설정인 Hibernate `ddl-auto=validate` 전제 하에 스키마 자동 변경 없이 정합성을 유지한다. 모든 사본 컬럼은 `updatable=false`이며 수정/삭제 메서드를 제공하지 않는다.
-* 상세 계약: [수요 API 계약](care-demands.md#complete-불변-사본--icare-17-슬라이스-a), [데이터 모델](data-model.md#caredemandsnapshot-제출요청-시점-불변).
+* 상세 계약: [수요 API 계약](care-demands.md#complete-불변-사본--icare-17-슬라이스-a), [데이터 모델](data-model.md#caredemandsnapshot-제출요청-시점-불변), [수요·사본 접근 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17).
 
 ### 2. 바우처 금액 규칙 (VoucherAmountRule)
 * **단방향 버전 증가(Append-Only)**: 바우처 지원 분류별 금액 규칙은 수정(UPDATE)하지 않고 신규 버전(`amountVersion`, 1부터 순차 증가)을 등록(POST)하는 append-only 방식을 따른다.
@@ -50,7 +50,7 @@ DB가 없는 현재 화면 개발은 `persistence` profile을 활성화하지 �
 
 ## 남은 작업과 검증 범위
 
-JPA 초기 설정에 이어 동의 문안·현재 상태·변경 이력의 엔티티, Repository, 서비스 트랜잭션과 본인/관리자 JSON API를 구현했다. [동의 체크포인트](consent.md)에 매핑·계약·잔여 작업을 기록한다. DB 마이그레이션·실제 연결은 아직 구현하지 않았으며 EntityManagerFactory 설정만으로 ICARE-46이나 동의 기능을 완료 처리하지 않는다.
+JPA 초기 설정에 이어 동의 문안·현재 상태·변경 이력의 엔티티, Repository, 서비스 트랜잭션과 본인/관리자 JSON API를 구현했다. [동의 체크포인트](consent.md)에 매핑·계약·잔여 작업을 기록한다. 아이정보 엔티티/REST 및 URL ACL 경계는 [아이정보 접근 경계](access-control.md#아이정보-rest-접근-경계--icare-18)를 따른다. DB 마이그레이션·실제 연결은 아직 구현하지 않았으며 EntityManagerFactory 설정만으로 ICARE-46이나 동의 기능을 완료 처리하지 않는다.
 
 테스트 전용 H2 메모리 DB에서 실제 JPA 메타데이터 시작·동의 저장·이력 롤백·Criteria 조회·낙관적 잠금을 검증했다. H2 2.2.224는 test scope이며 운영 DB나 WAR의 의존성이 아니다. 테스트 설정의 `create-drop`은 무작위 이름의 메모리 DB에만 적용하며 제품 설정은 `validate`를 유지한다. 운영 JNDI·선정 DB의 스키마·타입·제약·격리 수준·경쟁 조건 검증은 아직 남아 있다.
 
