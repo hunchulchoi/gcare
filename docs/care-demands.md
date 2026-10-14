@@ -139,3 +139,4 @@ conditionPayload에는 지역·희망인력풀·연락 가능 시간·돌봄 유
 * **사용자 선택 정렬**: 사본 목록 정렬은 서버 기본값인 `snapshotNo` 내림차순(최신 사본 우선)으로 고정되며, 헤더 클릭을 통한 사용자 임의 정렬은 제공하지 않는다.
 * **매칭/알림 연계**: 과거 사본 기준의 매칭 재신청 또는 돌보미 공유 기능은 포함하지 않는다.
 
+페이지 경계: 사본 화면 CAREGIVER 403은 기존 `CareDemandPageTest.snapshotsPageRequiresUserRole`에서 검사하며, 일반 `/user/care-demands` 목록은 신규 `RoleBoundaryTest.careDemandListPageRejectsCaregiverAndAdmin`으로 CAREGIVER/ADMIN 403·redirect 없음·작동 폼 미노출을 직접 확인했다. 기존 ACL 동작이 정상이라 추가 검사 첫 실행부터 GREEN(RED 실패 미재현)이었으며 JDK 8 `./mvnw -B -Dtest=RoleBoundaryTest,WebBoundaryTest,CareDemandApiTest,CareDemandPageTest test` 54건/실패0/오류0/skip0, `/tmp/gcare-care-demand-page-acl-green.log`(2026-10-14 14:35:42 KST). 운영 SSO/DB·브라우저 검수는 별도다.

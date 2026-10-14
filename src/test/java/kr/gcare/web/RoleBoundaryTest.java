@@ -165,4 +165,11 @@ public class RoleBoundaryTest {
             .andExpect(status().isNotFound());
     }
 
+    @Test public void careDemandListPageRejectsCaregiverAndAdmin() throws Exception {
+        for(MemberRole role:new MemberRole[]{MemberRole.CAREGIVER,MemberRole.ADMIN})
+            mvc.perform(get("/user/care-demands").with(authentication(member("non-user-page","Synthetic",role))))
+                .andExpect(status().isForbidden()).andExpect(header().doesNotExist("Location"))
+                .andExpect(content().string(not(containsString("data-demand-manager"))));
+    }
+
 }
