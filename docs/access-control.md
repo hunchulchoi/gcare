@@ -18,7 +18,7 @@
 | `/api/care-demands/**` | USER | 돌봄 수요 및 사본 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권 검사를 함께 적용한다. |
 | `/api/children/**` | USER | 아이정보 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권 검사를 함께 적용한다. |
 | `/api/match-requests/**` | USER | 매칭 요청 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권·동의 검사를 함께 적용한다. |
-| `/caregiver/**`, `/api/caregiver/**`, `/files/caregiver/**` | CAREGIVER | 돌보미 경로 경계 |
+| `/caregiver/**`, `/api/caregiver/**`, `/files/caregiver/**` | CAREGIVER | 돌보미 경로 경계. 돌보미 매칭 승인·거절(`/api/caregiver/match-requests/**`, ICARE-23)을 포함한다. |
 | `/admin/**`, `/api/admin/**`, `/files/admin/**` | ADMIN | 운영 경로 경계 |
 | `/api/me/consents/**` | 회원(`isMember`) | ROLE 전용 antMatchers 없음. ConsentController. URL 통과 후 서비스 본인검사. 역할 공통 본인 동의 API 후보(버그 단정 아님). |
 | `/api/session` DELETE | logout matcher (ROLE/`isMember` antMatchers 아님) | `logoutRequestMatcher`. 익명+CSRF 멱등 204 · 회원+CSRF 204 · CSRF 없음 403. |
@@ -67,6 +67,12 @@
 * **REST API URL ACL**: Spring Security는 `.antMatchers("/api/match-requests/**").access("@accessPolicy.hasRole(authentication, 'USER')")`를 적용한다. 미인증은 `401 / AUTHENTICATION_REQUIRED`, 비USER(CAREGIVER/ADMIN 포함)는 persistence·서비스 활성 여부와 관계없이 필터에서 `403 / ACCESS_DENIED`다.
 * **서비스 계층**: URL ACL 통과 후에도 본인 USER·필수 동의·소유권 검사를 유지한다. 상세 계약은 [매칭 요청 계약](match-requests.md)을 따른다.
 * **검증**: `WebBoundaryTest`/`RoleBoundaryTest` MockMvc. JDK8 로그 `/tmp/gcare-match-acl-red.log`, `/tmp/gcare-match-acl-green.log`. URL 필터 경계 검증이며 운영 SSO/DB 검수는 별도다.
+
+## 돌보미 매칭 승인·거절 URL ACL — ICARE-23
+
+* **REST API URL ACL**: 돌보미 승인·거절 경로 `/api/caregiver/match-requests/**`는 기존 `/api/caregiver/**` CAREGIVER URL ACL(`.access("@accessPolicy.hasRole(authentication, 'CAREGIVER')")`) 경계를 따른다. 미인증은 `401 / AUTHENTICATION_REQUIRED`, 비CAREGIVER(USER/ADMIN 및 위조 역할 포함)는 persistence 활성 여부와 무관하게 필터에서 `403 / ACCESS_DENIED`다.
+* **서비스 계층 본인 검증**: URL ACL 통과 후에도 `MatchRequestService`는 본인 `caregiverId` 일치 및 필수 동의를 다시 검증한다. 타인 요청이나 없는 요청은 `404 / MATCH_REQUEST_NOT_FOUND`다.
+* **검증 및 계약**: `WebBoundaryTest.caregiverDecisionPathsEnforceRoleWithoutPersistence` MockMvc(익명 401, USER/ADMIN/위조 403, CAREGIVER 404 확인). 상세 계약은 [매칭 요청 계약](match-requests.md#돌보미-승인거절--icare-23-a)을 따른다.
 
 ## 남은 검수
 

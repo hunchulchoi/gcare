@@ -128,3 +128,9 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 본인 요청 취소 `POST /api/match-requests/{matchRequestId}/cancel`(본문 없음)이 구현되어 `REQUESTED` 상태의 요청을 `CANCELLED`로 원자적 전이하고 점유 슬롯을 즉시 반환한다(성공 200 및 슬롯 재계산, 타인/부재 404 `MATCH_REQUEST_NOT_FOUND`, 취소 불가 상태 409 `MATCH_NOT_CANCELLABLE`). 상세 영속성·REST 계약은 [매칭 요청 계약](match-requests.md)을 따른다.
 
+## 돌보미 매칭 승인·거절 — ICARE-23 (구현됨)
+
+돌보미의 매칭 요청 승인 `POST /api/caregiver/match-requests/{matchRequestId}/approve` 및 거절 `POST /api/caregiver/match-requests/{matchRequestId}/decline`(본문 없음)은 `persistence` 프로필에 구현되었으며, `/api/caregiver/**` CAREGIVER URL ACL과 본인 `caregiverId` 및 필수 동의를 검사한다.
+
+`REQUESTED` 상태에 한해 approve는 `APPROVED`로, decline은 `CANCELLED`(`cancelCause=CAREGIVER_DECLINED`)로 원자적 전이하며 CAREGIVER MatchEvent를 기록한다. 성공은 200과 비민감 view 필드 및 `cancelCause`, `activeCount`, `remainingSlots`를 반환하며 `Cache-Control: no-store`를 유지한다(타인/부재 404 `MATCH_REQUEST_NOT_FOUND`, 비CAREGIVER 403 `ACCESS_DENIED`, 기처리 상태 409, 동일 돌보미 CONFIRMED 일정 겹침 시 승인 409 `MATCH_SCHEDULE_CONFLICT`). 상세 계약은 [매칭 요청 계약](match-requests.md#돌보미-승인거절--icare-23-a) 및 [권한 계약](access-control.md#돌보미-매칭-승인거절-url-acl--icare-23)을 따른다.
+
