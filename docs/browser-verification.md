@@ -109,13 +109,13 @@ JDK8 ./mvnw -B clean verify Java160건 실패/오류/스킵0·WAR 성공, node -
 
 | 역할 | 현재 연결된 화면 (URL) | 준비 중 메뉴 |
 | --- | --- | --- |
-| 이용자 | 동의 관리 (`/account/consents`), 아이정보 관리 (`/user/children`, [USER URL ACL·서비스 소유권 경계](access-control.md#아이정보-rest-접근-경계--icare-18)), 돌봄 수요 관리 (`/user/care-demands`, [페이지 역할·소유권 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17), 항목별 사본 이력 `/user/care-demands/{demandId}/snapshots`) | 돌보미 찾기, 관심 돌보미, 신청 내역 (ICARE-21 [MatchRequest API](match-requests.md) 및 [URL ACL](access-control.md#매칭-요청-rest-url-acl--icare-21)은 구현되었으나 화면·메뉴 미연결로 '준비 중' 유지), 만족도·후기, 바우처 청구 |
+| 이용자 | 동의 관리 (`/account/consents`), 아이정보 관리 (`/user/children`, [USER URL ACL·서비스 소유권 경계](access-control.md#아이정보-rest-접근-경계--icare-18)), 돌봄 수요 관리 (`/user/care-demands`, [페이지 역할·소유권 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17), 항목별 사본 이력 `/user/care-demands/{demandId}/snapshots`), 신청 내역 (`/user/match-requests`, [매칭 요청 계약](match-requests.md)·[URL ACL](access-control.md#매칭-요청-rest-url-acl--icare-21), API+화면 구현·브라우저 미검수) | 돌보미 찾기, 관심 돌보미, 만족도·후기, 바우처 청구 |
 | 돌보미 | 동의 관리 (`/account/consents`), 프로필·심사 (`/caregiver/profile`), 증빙 관리 (`/caregiver/credentials`), 일정 캘린더 (`/caregiver/calendar`) | 받은 신청, 활동 실적 |
 | 관리자 | 동의 이력 (`/admin/consents`), 돌보미 심사 (`/admin/profile-submissions`), 심사 기준·공개 범위 (`/admin/review-categories`), 돌보미 일정 (`/admin/calendar`), 프로필 공개 범위 (`/admin/profile-visibility`), 바우처 지원 분류·금액규칙 (`/admin/voucher-categories` → 분류 변경 이력 → `/admin/voucher-categories/{code}/amount-rules`), 발송 업무 이벤트 (`/admin/notification-events`), 발송 템플릿 작성본 (`/admin/notification-templates`) | 돌보미 현황, 심사 만료자, 수요자 현황, 매칭 내역·정정, 활동 실적·만족도·후기, 바우처 청구 현황, 운영 통계·엑셀, 알림 발송 이력 |
 
-연결 여부는 화면 경로가 구현됐다는 뜻이며 SSO/DB/정책 미연계 상태에서 해당 업무가 운영 가능하다는 보장은 아니다. 각 화면의 503/403/미완료 안내는 유지한다. 미구현 메뉴는 링크 없이 준비 중 텍스트로 표시한다. 이용자 메인의 “돌봄·아이정보” 그룹은 `NavigationCatalog.linksFor(USER)`에 등록된 `아이정보 관리`(`/user/children`) 및 `돌봄 수요 관리`(`/user/care-demands`)의 실경로를 `menuLinks`를 통해 동적으로 참조하도록 연결했다. 동의/증빙 진입을 추가했고 기존 역할별 경로·서버 역할 검사를 유지한다. 역할별 서비스 메인과 사이트맵은 같은 fragment 및 링크 목록을 사용한다.
+연결 여부는 화면 경로가 구현됐다는 뜻이며 SSO/DB/정책 미연계 상태에서 해당 업무가 운영 가능하다는 보장은 아니다. 각 화면의 503/403/미완료 안내는 유지한다. 미구현 메뉴는 링크 없이 준비 중 텍스트로 표시한다. 이용자 메인의 “돌봄·아이정보” 그룹은 `NavigationCatalog.linksFor(USER)`에 등록된 `아이정보 관리`(`/user/children`) 및 `돌봄 수요 관리`(`/user/care-demands`), `신청 내역`(`/user/match-requests`)의 실경로를 `menuLinks`를 통해 동적으로 참조하도록 연결했다. 동의/증빙 진입을 추가했고 기존 역할별 경로·서버 역할 검사를 유지한다. 역할별 서비스 메인과 사이트맵은 같은 fragment 및 링크 목록을 사용한다.
 
-TDD RED/GREEN: `NavigationCatalogTest`를 추가하여 `linksFor(USER)`에서 `아이정보 관리` 및 `돌봄 수요 관리` 누락 실패(RED)를 확인하고, `NavigationCatalog.linksFor(USER)`에 실제 구현 경로를 추가한 뒤 4건 모두 통과(GREEN)를 확인했다. `linksFor`는 구현 완료된 페이지만 등록되며 미구현 메뉴(`돌보미 찾기`, `신청 내역` 등)는 키가 존재하지 않아 '준비 중'으로 안전하게 표시된다. 연관 테스트인 `WebBoundaryTest`(20건), `RoleBoundaryTest`(6건), `NavigationCatalogTest`(4건) 총 30건이 모두 통과했다. (명령: `./mvnw -B test -Dtest=NavigationCatalogTest,WebBoundaryTest,RoleBoundaryTest`).
+TDD RED/GREEN: `NavigationCatalogTest`를 통해 `linksFor(USER)`의 `아이정보 관리`·`돌봄 수요 관리`·`신청 내역` 경로 연결을 확인했다. `linksFor`는 구현 완료된 페이지만 등록되며 미구현 메뉴(`돌보미 찾기`, `관심 돌보미` 등)는 '준비 중'으로 안전하게 격리된다. `MatchRequestPageTest`(본인 목록·취소 폼·익명 401·비USER 403) 및 `WebBoundaryTest`, `RoleBoundaryTest`가 모두 통과했다. 화면 컨트롤러와 Thymeleaf 템플릿은 구현되었으나 실제 브라우저 조작·접근성 검수는 미완료(브라우저 미검수) 상태다.
 
 Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridge의 실제 Thymeleaf/CDN/원본 CSS를 확인했다. 사용자 사이트맵은 이용자 섹션 한 개, 다른 역할 링크 없음, 동의/아이/수요 경로 `/gcare` 유지다. 같은 origin에서 해당 세 링크를 fetch하여 모두 HTTP 200과 정확한 h1(동의 관리/아이정보 관리/돌봄 수요 관리)을 확인했다. 이는 네이티브 마우스 클릭에 의한 이동 검수가 아니다. summary 초점과 DOM click으로 닫힘/다시 펼침을 확인했다. Orca Enter/Space 호출은 성공 반환했지만 open 상태가 바뀌지 않아 실제 키보드 조작 통과로 기록하지 않는다. 스크린 리더도 미검증이다.
 
@@ -137,8 +137,7 @@ Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridg
 ### 사이트맵 및 탐색 정합성
 * **일관된 진입 경로**: 이용자 서비스 메인(`/user`) 및 사이트맵(`/sitemap`)의 `돌봄·아이정보` 그룹에서 `돌봄 수요 관리`(`/user/care-demands`)로 직접 연결된다.
 * **수요별 사본 이력 진입**: 돌봄 수요 관리 화면의 등록 수요 목록 각 항목에 `사본 이력` 링크를 배치하여 개별 수요의 불변 사본 화면(`/user/care-demands/{demandId}/snapshots`)으로 바로 진입할 수 있다.
-* **양방향 탐색**: 사본 이력 페이지 상단에 위치 경로(홈 > 이용자 서비스 > 돌봄 수요 관리 > 사본 이력) 및 `돌봄 수요 목록으로 돌아가기` 버튼을 배치하여 언제든 원천 관리 화면으로 복귀할 수 있다.
-* **미구현 메뉴 격리 유지**: 돌보미 찾기, 관심 돌보미, 신청 내역, 만족도·후기, 바우처 청구 등 미구현 메뉴는 링크 없이 '준비 중' 텍스트를 엄격히 유지한다.
+* **미구현 메뉴 격리 유지**: 돌보미 찾기, 관심 돌보미, 만족도·후기, 바우처 청구 등 미구현 메뉴는 링크 없이 '준비 중' 텍스트를 엄격히 유지한다.
 
 ### 비민감 원칙 및 화면 계약
 * **민감필드 완전 배제**: 상세주소, 주소 암호문, 아이 상세 민감정보는 화면 어디에도 표시하지 않는다.

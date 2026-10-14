@@ -8,6 +8,7 @@
 - 성공은 201. `matchRequestId`, `demandId`, `demandSnapshotId`, `caregiverId`, `status=REQUESTED`, `careStartAt`, `careEndAt`(epoch ms), `createdAt`, `updatedAt`, `max=3`, `activeCount`, `remainingSlots`를 반환한다. `activeCount`는 요청 자녀들 중 가장 큰 활성 대상 돌보미 수이며, `remainingSlots=3-activeCount`는 모든 자녀에 함께 요청할 수 있는 최소 잔여 슬롯이다. 응답 시점 이후 다른 요청으로 달라질 수 있다.
 - `GET /api/match-requests?page=0&size=20`: 본인 USER·필수 동의, 본인 요청만 조회. `items`, `total`, `page`, `size`를 반환한다. 각 항목은 POST와 같은 필드에 해당 요청의 불변 자녀·일정 기준 현재 `activeCount`·`remainingSlots`·`max=3`를 포함한다(페이지 밖 요청도 집계하며 CONFIRMED가 있으면 remainingSlots=0). 생성 시각 내림차순, 동률은 요청 ID 내림차순이다. page 0~1,000,000, size 1~100. 검색·선택 정렬은 이번 슬라이스에 없다.
 - 응답은 `Cache-Control: no-store`. 주소·자녀 민감정보·암호화 envelope·사본 원문·소유자 memberId·연락처는 반환하지 않는다. 익명 401, 비USER 403 `ACCESS_DENIED`, 필수 동의 미충족 403, 타인/없는 사본 404 `DEMAND_SNAPSHOT_NOT_FOUND`, 잘못된 입력 400이다.
+- 본인 신청 내역 화면: 이용자 메뉴의 신청 내역 링크를 통해 `/user/match-requests` HTML 화면에서 목록 조회 및 취소 폼이 연결된다([화면 검증](browser-verification.md#역할별-사이트맵-체크포인트--icare-5)).
 
 ## 제한·저장 계약
 
