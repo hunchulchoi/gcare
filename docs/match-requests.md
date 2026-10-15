@@ -83,3 +83,13 @@
 - 오류: 400 `INVALID_MATCH_NOTE`(메모 본문·공개 범위 오류), 409 `MATCH_NOTE_CONFLICT`(확정 재전송 메모가 원 메모와 다름), 메모 저장 실패 시 전이 롤백 409 `MATCH_WRITE_CONFLICT`.
 - 응답에 `notificationPreviews`가 추가된다(데모 발송기일 때 상대방용 미리보기, 아니면 빈 배열). 이벤트 종류·업무 키는 [알림 발송 경로 8절](notification-dispatch.md#8-데모-알림-표시와-매칭-이벤트-icare-42)을 따른다.
 - 화면: 두 목록의 확인창에 선택 메모와 공개 범위, 행별 "업무 기록" 링크, 성공 뒤 데모 알림 대화상자.
+
+## 확정 마감·자동 취소·확정 후 취소 — ICARE-26 · ICARE-27
+
+개발 가정이며 공단 합의가 아니다([정책 협의 목록 §5·§6](policy-consultation.md), [정책 초안](matching-policy-draft.md#확정-마감자동-취소-v0--icare-26-2026-10-15)). API 계약은 [REST API](rest-api.md#확정-마감확정-후-취소--icare-26--icare-27-구현-v0)에 있다.
+
+- **저장**: `gcare_match_request.confirm_deadline_at`(승인 시 `ConfirmationDeadlinePolicy`로 계산, nullable)과 `cancel_reason_enc`(확정 후 취소 사유, `SensitiveFieldCipher`, nullable)를 추가했다(마이그레이션 V3). 취소 원인 코드 `AUTO_CANCEL`, `USER_CONFIRMED_CANCEL`, `CAREGIVER_CONFIRMED_CANCEL`이 추가되어 기존 `ADMIN_CORRECTION`, `CAREGIVER_DECLINED`, null(이용자 요청 취소)과 함께 쓰인다.
+- **목록**: 두 목록에 "확정 마감" 열(APPROVED 행에만 마감 일시, 그 외 `-`)과 CONFIRMED이며 돌봄 시작 전인 행의 "확정 취소" 버튼이 있다. 버튼은 SweetAlert2 확인창에서 필수 사유(500자 이하)와 선택 메모를 받고, 확인 뒤에만 CSRF 헤더와 JSON 본문으로 요청한다. 서버가 시작 시각·바우처 청구를 다시 검사한다.
+- **관리자 화면**: 상세에 확정 마감과 당사자 취소 사유를 보여 주고, CONFIRMED 신청도 사유를 입력해 취소할 수 있다.
+- **일정 해제**: 확정 후 취소는 `gcare_match_confirmed_schedule` 행을 삭제하고 겹침 판정(CONFIRMED 상태 기준)에서도 빠진다. 취소된 시간에 같은 돌보미의 새 요청·승인·확정이 가능하다.
+- **TDD 기록**: RED 새 테스트가 컴파일 단계에서 실패(클래스·필드 없음) 후 구현해 GREEN, 전체 `./mvnw -B verify` 624건, `node --test tools/*.test.mjs` 247건 통과. 실제 브라우저·PostgreSQL 동시성 검증은 미수행이다.

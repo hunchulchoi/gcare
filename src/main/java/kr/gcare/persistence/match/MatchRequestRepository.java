@@ -88,7 +88,16 @@ public class MatchRequestRepository {
     }
     public void claimConfirmedSchedule(MatchRequest request) {
         entityManager.persist(new MatchConfirmedSchedule(request));entityManager.flush();
-    }    public MatchEvent appendConfirmation(MatchRequest request,String actor,String role,String previous,String evidence) {
+    }
+    /** Releases the caregiver's schedule claim of a cancelled CONFIRMED match; the history stays in the match events. Safe when no claim exists. */
+    public void releaseConfirmedSchedule(String matchRequestId) {
+        entityManager.createQuery("delete from MatchConfirmedSchedule s where s.matchRequestId=:id").setParameter("id",matchRequestId).executeUpdate();
+    }
+    /** Appends the event of a status change made by {@code actor} (state already changed on the locked request). */
+    public MatchEvent appendTransition(MatchRequest request,String actor,String role,String from) {
+        MatchEvent event=new MatchEvent(request,actor,role,from,request.getStatus(),request.getUpdatedAt());entityManager.persist(event);entityManager.flush();return event;
+    }
+    public MatchEvent appendConfirmation(MatchRequest request,String actor,String role,String previous,String evidence) {
         MatchEvent event=new MatchEvent(request,actor,role,previous,request.getStatus(),request.getUpdatedAt(),evidence);entityManager.persist(event);entityManager.flush();return event;
     }
     /**

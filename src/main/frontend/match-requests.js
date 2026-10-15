@@ -10,6 +10,10 @@ const errorCodes = {
   MATCH_ALREADY_CONFIRMED: '같은 아이와 일정으로 이미 확정된 매칭이 있어 확정할 수 없습니다.',
   MATCH_NOT_CONFIRMABLE: '현재 상태에서는 확정할 수 없습니다. 목록을 다시 확인해 주세요.',
   MATCH_NOT_CANCELLABLE: '요청 중인 신청만 취소할 수 있습니다. 목록을 다시 확인해 주세요.',
+  MATCH_NOT_CONFIRMED_CANCELLABLE: '확정된 매칭만 취소할 수 있습니다. 목록을 다시 확인해 주세요.',
+  MATCH_CANCEL_AFTER_START: '돌봄이 시작된 뒤에는 직접 취소할 수 없습니다. 관리자에게 문의해 주세요.',
+  MATCH_VOUCHER_CLAIMED: '바우처가 청구된 이용내역이라 취소할 수 없습니다. 관리자에게 문의해 주세요.',
+  INVALID_MATCH_CANCEL: '취소 사유를 500자 이하로 입력해 주세요.',
   INVALID_MATCH_NOTE: '메모 내용과 공개 범위를 확인해 주세요.',
   MATCH_NOTE_CONFLICT: '이미 같은 단계에 다른 내용의 메모가 기록되어 있습니다. 업무 기록을 확인해 주세요.',
   SENSITIVE_DATA_UNAVAILABLE: '상세 정보를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요. 계속되면 관리자에게 문의해 주세요.',
@@ -91,6 +95,34 @@ export function buildNoteForm(doc, prefix) {
   root.append(label, body, group, warning);
   return { element: root, focusTarget: body, read: () => ({ body: body.value, visibility: radios.INTERNAL.checked ? 'INTERNAL' : 'PUBLIC' }) };
 }
+export const CANCEL_REASON_MAX = 500;
+/** Required reason field of the confirmed-match cancellation dialog (text nodes only). */
+export function buildReasonField(doc, prefix) {
+  const root = doc.createElement('div');
+  root.style.textAlign = 'left';
+  const label = doc.createElement('label');
+  label.htmlFor = `${prefix}-reason`;
+  label.textContent = `취소 사유 (필수, ${CANCEL_REASON_MAX}자 이하)`;
+  const reason = doc.createElement('textarea');
+  reason.id = `${prefix}-reason`;
+  reason.name = 'reason';
+  reason.rows = 3;
+  reason.maxLength = CANCEL_REASON_MAX;
+  reason.className = 'krds-input';
+  reason.style.width = '100%';
+  reason.setAttribute('aria-required', 'true');
+  root.append(label, reason);
+  return { element: root, focusTarget: reason, read: () => String(reason.value ?? '').trim() };
+}
+/** Early feedback for the cancellation reason; the server validates it again. */
+export function reasonError(reason) {
+  if (!reason) return '취소 사유를 입력해 주세요.';
+  return reason.length > CANCEL_REASON_MAX ? `취소 사유는 ${CANCEL_REASON_MAX}자 이하로 입력해 주세요.` : null;
+}
+/** A confirmed match can be cancelled by its party until the care starts. */
+export function canConfirmedCancel(row, now = Date.now()) {
+  return row.status === 'CONFIRMED' && Number.isSafeInteger(row.careStartAt) && row.careStartAt > now;
+}
 /** The note to send with a transition: null when the memo is empty, an error message when invalid. */
 export function noteFromInput(input) {
   if (!input || !String(input.body ?? '').trim()) return { note: null };
@@ -150,6 +182,12 @@ const confirmAction = side => ({
   title: '이 신청을 확정할까요?', text: '상대방도 확정하면 매칭이 최종 확정됩니다. 확정 후에는 취소·변경이 제한될 수 있습니다.',
   done: value => (value.status === 'CONFIRMED' ? '양측 확정이 완료되어 매칭이 최종 확정되었습니다.' : '확정했습니다. 상대방의 확정을 기다립니다.'),
 });
+// ICARE-27: a party cancels a CONFIRMED match with a required reason until the care starts (same path under both resources).
+const confirmedCancelAction = {
+  key: 'confirmed-cancel', label: '확정 취소', path: 'confirmed-cancel', needsReason: true, eligible: row => canConfirmedCancel(row), expect: 'CANCELLED',
+  title: '확정된 매칭을 취소할까요?', text: '취소하면 확정된 일정이 해제되고 상대방에게 알림이 기록됩니다. 돌봄이 시작된 뒤에는 직접 취소할 수 없습니다.',
+  done: () => '확정된 매칭을 취소했습니다.',
+};
 const configs = {
   user: {
     root: '[data-match-requests]', side: 'user', csrfOnList: false, idColumn: 'caregiverId', idHeader: '돌보미 식별자', empty: '조건에 맞는 신청 내역이 없습니다.',
@@ -157,6 +195,7 @@ const configs = {
       { key: 'cancel', label: '신청 취소', path: 'cancel', eligible: row => row.status === 'REQUESTED', expect: 'CANCELLED',
         title: '이 신청을 취소할까요?', done: () => '신청을 취소했습니다.' },
       confirmAction('user'),
+      confirmedCancelAction,
     ],
   },
   caregiver: {
@@ -167,6 +206,7 @@ const configs = {
       { key: 'decline', label: '거절', path: 'decline', eligible: row => row.status === 'REQUESTED', expect: 'CANCELLED',
         title: '이 신청을 거절할까요?', done: () => '신청을 거절했습니다.' },
       confirmAction('caregiver'),
+      confirmedCancelAction,
       // Read-only: shows the snapshot's sensitive details to the final confirmed caregiver; each successful view is recorded server-side.
       { key: 'details', label: '상세 정보 보기', view: true, eligible: row => row.status === 'CONFIRMED' && row.userConfirmed && row.caregiverConfirmed },
     ],
@@ -414,19 +454,24 @@ function register(config, doc, dialog) {
       const content = doc.createElement('div');
       const summary = doc.createElement('p');
       summary.textContent = `${formatTime(row.careStartAt)} ~ ${formatTime(row.careEndAt)}${action.text ? ` · ${action.text}` : ''}`;
-      content.append(summary, form.element);
+      const reasonField = action.needsReason ? buildReasonField(doc, `match-reason-${action.key}`) : null;
+      content.append(summary);
+      if (reasonField) content.append(reasonField.element);
+      content.append(form.element);
       try {
         decision = await dialog.fire({
           title: action.title, html: content, showCancelButton: true, returnFocus: false,
-          didOpen: node => { popup = node; form.focusTarget.focus?.(); },
-          // The memo is validated while the dialog is open so a mistake keeps the text instead of sending a failing request.
+          didOpen: node => { popup = node; (reasonField || form).focusTarget.focus?.(); },
+          // The reason and memo are validated while the dialog is open so a mistake keeps the text instead of sending a failing request.
           preConfirm: () => {
-            const checked = noteFromInput(form.read());
+            const reason = reasonField ? reasonField.read() : null;
+            const reasonProblem = reasonField ? reasonError(reason) : null;
+            const checked = reasonProblem ? { error: reasonProblem } : noteFromInput(form.read());
             if (checked.error) {
               dialog.showValidationMessage?.(checked.error);
               return false;
             }
-            return checked;
+            return reasonField ? { ...checked, reason } : checked;
           },
         });
       } finally {
@@ -434,12 +479,15 @@ function register(config, doc, dialog) {
       }
       if (!active || locked || decision?.isConfirmed !== true) return;
       const note = decision.value?.note ?? null;
+      const reason = action.needsReason ? decision.value?.reason : null;
+      if (action.needsReason && !reason) return;
       confirmed = true;
       sent = true;
-      const writeHeaders = note ? { ...headers, 'Content-Type': 'application/json' } : headers;
+      const payload = reason ? { reason, ...(note ? { note } : {}) } : note ? { note } : null;
+      const writeHeaders = payload ? { ...headers, 'Content-Type': 'application/json' } : headers;
       const response = await fetch(`${root.dataset.apiUrl}/${encodeURIComponent(id)}/${action.path}`, {
         method: 'POST', credentials: 'same-origin', headers: writeHeaders, signal: writeController.signal,
-        ...(note ? { body: JSON.stringify({ note }) } : {}),
+        ...(payload ? { body: JSON.stringify(payload) } : {}),
       });
       if (!active) return;
       if (response.status === 401 || response.status === 403) {

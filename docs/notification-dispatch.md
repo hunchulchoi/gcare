@@ -200,4 +200,13 @@
 | 관리자 취소 | `MATCH_ADMIN_CANCELLED` | 이용자 | `MATCH_ADMIN_CANCELLED:{matchEventId}:USER` | 이용자용 |
 | 관리자 취소 | `MATCH_ADMIN_CANCELLED` | 대상 돌보미 | `MATCH_ADMIN_CANCELLED:{matchEventId}:CAREGIVER` | 돌보미용 |
 
-이용자·돌보미의 취소, 자동취소, 확정 후 취소 알림은 아직 만들지 않는다(정책 미합의, 2절 후보 표 참조). `NotificationEvent`의 `review_decision_id`는 심사 이벤트에만 값이 있고(null 허용, 유니크는 업무 키가 담당), 매칭 이벤트는 `match_request_id`, `match_event_id`를 가진다. 이벤트 목록 API는 심사 결정을 외부 조인하여 매칭 이벤트도 함께 조회한다(`businessEventId`는 결정 id 또는 매칭 이벤트 id). 운영 스키마는 DB 확정 후 승인된 마이그레이션으로 만든다.
+확정 마감·자동 취소(ICARE-26)와 확정 후 취소(ICARE-27)는 같은 방식으로 이벤트를 만든다. 업무 키가 유니크이므로 재실행·재전송은 새 이벤트를 만들지 않는다. 확정 안내는 승인 다음 날 아직 확정하지 않은 쪽에만 만들고 요청·쪽당 1회다. 야간 제한은 아직 적용하지 않는다(미결).
+
+| 처리 | 이벤트 종류 | 수신자 | `businessSendKey` | 응답 미리보기 |
+| --- | --- | --- | --- | --- |
+| 익일 확정 안내 | `MATCH_CONFIRM_REMINDER` | 미확정 이용자 / 돌보미 | `MATCH_CONFIRM_REMINDER:{matchRequestId}:USER\|CAREGIVER` | 실행 응답에 종류·쪽별 1건 |
+| 자동 취소 | `MATCH_AUTO_CANCELLED` | 이용자 | `MATCH_AUTO_CANCELLED:{matchEventId}:USER` | 실행 응답에 쪽별 1건 |
+| 자동 취소 | `MATCH_AUTO_CANCELLED` | 대상 돌보미 | `MATCH_AUTO_CANCELLED:{matchEventId}:CAREGIVER` | 실행 응답에 쪽별 1건 |
+| 확정 후 취소(이용자/돌보미) | `MATCH_CONFIRMED_CANCELLED` | 상대 당사자 | `MATCH_CONFIRMED_CANCELLED:{matchEventId}` | 상대방용 |
+
+관리자가 확정 신청을 취소하면 위 관리자 취소 이벤트 2건이 만들어진다. 이용자의 REQUESTED 취소 알림은 아직 만들지 않는다(정책 미합의, 2절 후보 표 참조). `NotificationEvent`의 `review_decision_id`는 심사 이벤트에만 값이 있고(null 허용, 유니크는 업무 키가 담당), 매칭 이벤트는 `match_request_id`, `match_event_id`를 가진다. 이벤트 목록 API는 심사 결정을 외부 조인하여 매칭 이벤트도 함께 조회한다(`businessEventId`는 결정 id 또는 매칭 이벤트 id). 운영 스키마는 DB 확정 후 승인된 마이그레이션으로 만든다.

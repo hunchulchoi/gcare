@@ -246,15 +246,38 @@ ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하
 
 개발 진행용 가정이며 공단 합의가 아니다. ICARE-22(매칭 정책)·ICARE-27(확정 후 취소) 합의 후 대체한다.
 
-- **정정 범위**: 관리자 정정은 `POST /api/admin/match-requests/{id}/cancel` 하나뿐이다. REQUESTED·APPROVED 신청만 취소하며 CONFIRMED 신청의 관리자 취소는 ICARE-27 정책 합의 전이라 409 `MATCH_NOT_ADMIN_CANCELLABLE`로 거부한다. 이용자·돌보미가 이미 취소·거절한 신청도 같은 코드다.
+- **정정 범위**: 관리자 정정은 `POST /api/admin/match-requests/{id}/cancel` 하나뿐이다. REQUESTED·APPROVED·CONFIRMED 신청을 취소한다(CONFIRMED는 ICARE-27, 돌봄 시작 전후 모두). 확정 신청이면 돌보미의 확정 일정 점유를 해제하고, 바우처 청구가 잡고 있는 이용내역은 409 `MATCH_VOUCHER_CLAIMED`로 거부한다. 이용자·돌보미가 이미 취소·거절한 신청은 409 `MATCH_NOT_ADMIN_CANCELLABLE`이다.
 - **취소 사유 코드**: `cancelCause=ADMIN_CORRECTION`. 이용자 취소(null), 돌보미 거절(`CAREGIVER_DECLINED`)과 구분하며 자동취소·확정 후 취소 코드와의 체계는 ICARE-26/27 합의 후 정한다.
 - **사유 입력**: 필수, 공백 제거 후 1~500자. 개인정보가 들어갈 수 있어 `AdminAuditLog.reason_enc`에 암호화하여 저장하고 관리자 상세에서만 복호화한다. 알림·목록에는 사유를 싣지 않는다.
 - **기록**: 같은 트랜잭션에서 MatchEvent(actor ADMIN, from -> `CANCELLED`), AdminAuditLog(entity_type `MATCH_REQUEST`, action `ADMIN_CANCEL`, 전후 상태, 수정 회차), 이용자·돌보미 알림 이벤트 `MATCH_ADMIN_CANCELLED`(업무 키 `MATCH_ADMIN_CANCELLED:{matchEventId}:USER|CAREGIVER`)를 만든다. 업무 메모는 선택이며 `WorkNoteSubjectType.MATCH_REQUEST`에 단계 `MATCH_ADMIN_CANCELLED`로 연결한다(ADMIN_CORRECTION 주제 유형은 쓰지 않는다. 신청 단위 사건 기록과 한 곳에 모으기 위함).
 - **재전송·동시성**: 신청 행을 `PESSIMISTIC_WRITE`로 잠그고 이미 관리자가 취소했으면 200 `changed=false`로 아무것도 만들지 않는다. 선택 `expectedStatus`가 현재 상태와 다르면 409 `MATCH_STATE_CONFLICT`(오래된 화면 방지).
 - **슬롯**: 취소는 활성 상태(REQUESTED·APPROVED·CONFIRMED) 집계에서 빠지므로 요청 슬롯이 반환된다. 같은 돌보미·같은 일정의 재요청이 가능하다.
 - **알림 문구**: 취소 알림 템플릿(발송 문구)과 수신 채널은 미합의이며 기본 안내 문구로 표시한다.
-- **정책대기 정정 유형**: 일정(돌봄 시각) 수정, 상태 강제 전환(예: 확정 처리·확정 해제), 돌보미 재배정, CONFIRMED 신청 취소, 취소 되돌리기, 정정 사유 코드 체계와 정정 가능 기간·승인 절차는 구현하지 않았다.
+- **정책대기 정정 유형**: 일정(돌봄 시각) 수정, 상태 강제 전환(예: 확정 처리·확정 해제), 돌보미 재배정, 취소 되돌리기, 정정 사유 코드 체계와 정정 가능 기간·승인 절차는 구현하지 않았다.
 - **이름 검색**: 회원 이름 조회 원천이 없어 목록은 이름 검색을 계속 400으로 거부한다.
+
+## 확정 마감·자동 취소 v0 — ICARE-26 (2026-10-15)
+
+개발 진행용 가정이며 공단 합의가 아니다. 값은 [정책 협의 목록 §5](policy-consultation.md)와 같다.
+
+- **마감**: 돌보미가 승인(APPROVED)한 시각의 다음 날부터 영업일(월~금, 공휴일은 `gcare.calendar.holidays` 목록 제외)을 세어 3영업일째 23:59:59.999(Asia/Seoul)까지 양측이 모두 확정하지 않으면 자동 취소한다. 마감 시각은 승인 때 `MatchRequest.confirmDeadlineAt`에 저장해 목록·상세에 `confirmDeadlineAt`(epoch ms, 승인 전 null)으로 보여 준다. 정책은 `ConfirmationDeadlinePolicy`, 영업일 판정은 `BusinessCalendar` 인터페이스(기본 `BusinessDayConfirmationDeadlinePolicy`, `ConfiguredBusinessCalendar`)에 있다.
+- **대상**: APPROVED만. 돌보미가 응답하지 않은 REQUESTED는 자동 취소하지 않는다.
+- **실행**: `POST /api/admin/match-confirmations/process`(ADMIN, CSRF, 시각 입력 없음. 서버 `Clock`이 시각을 정한다)와 스케줄러용 `MatchConfirmationProcessService.runScheduled(Instant)`만 있다(`@Scheduled` 없음, 실행 시각은 익일 안내 `NextDayNoticeSchedule`을 재사용한다). 한 번의 실행이 (1) 마감이 지난 APPROVED를 자동 취소하고 (2) 전날 승인된 APPROVED의 미확정 쪽에 안내를 만든다.
+- **자동 취소 효과**: 상태 `CANCELLED`, `cancelCause=AUTO_CANCEL`, MatchEvent(`APPROVED` -> `CANCELLED`, actor `SYSTEM`/role `SYSTEM`), 알림 `MATCH_AUTO_CANCELLED`(키 `MATCH_AUTO_CANCELLED:{matchEventId}:USER|CAREGIVER`), 활성 집계에서 빠져 슬롯 반환. 승인 상태에는 확정 일정 점유가 없어 해제할 것이 없다.
+- **익일 안내**: 승인 다음 날 실행에서 `MATCH_CONFIRM_REMINDER`를 아직 확정하지 않은 쪽에만 만든다(키 `MATCH_CONFIRM_REMINDER:{matchRequestId}:USER|CAREGIVER`, 데모 미리보기). 야간 제한은 아직 적용하지 않는다(미결).
+- **동시성**: 요청 행을 `PESSIMISTIC_WRITE`로 잠그고 상태·마감을 다시 확인한 뒤 바꾼다. 같은 요청에 대한 최종 확정과 자동 취소가 겹쳐도 결과는 하나이며(확정 또는 취소), 반복 실행은 새 이벤트·알림을 만들지 않는다.
+- **임의 결정**: 마감이 지났어도 처리 실행 전의 확정은 받아들인다(마감 시각이 아니라 실행이 확정 창을 닫는다). 승인 이전에 저장된 행(마감 null)은 자동 취소하지 않는다.
+
+## 확정 후 취소 v0 — ICARE-27 (2026-10-15)
+
+개발 진행용 가정이며 공단 합의가 아니다. 값은 [정책 협의 목록 §6](policy-consultation.md)와 같다.
+
+- **정책**: `PostConfirmationCancelPolicy`(기본 `DefaultPostConfirmationCancelPolicy`). 이용자·돌보미는 CONFIRMED 신청을 돌봄 시작 전에만 사유를 입력해 즉시 취소한다(상대 동의·관리자 승인·위약 조건 없음). 시작 후에는 관리자만 취소한다. 바우처 청구가 이용내역을 잡고 있으면(`VoucherClaimUsageLock`) 누구도 취소할 수 없다. 일정 변경은 취소 후 재요청이다.
+- **API**: 이용자 `POST /api/match-requests/{id}/confirmed-cancel`, 돌보미 `POST /api/caregiver/match-requests/{id}/confirmed-cancel`. 본문 `{reason(필수, 공백 제거 후 1~500자), note(선택)}`. 오류는 [REST API](rest-api.md)를 따른다.
+- **효과**: 상태 `CANCELLED`와 `cancelCause=USER_CONFIRMED_CANCEL|CAREGIVER_CONFIRMED_CANCEL`, 사유는 `MatchRequest.cancel_reason_enc`에 암호화(관리자 상세에서만 복호화, 알림·목록에 싣지 않음), 돌보미 확정 일정 점유(`MatchConfirmedSchedule`) 삭제(이력은 MatchEvent에 남음), MatchEvent(`CONFIRMED` -> `CANCELLED`, 실제 actor/role), 상대방 알림 `MATCH_CONFIRMED_CANCELLED`(키 `MATCH_CONFIRMED_CANCELLED:{matchEventId}`), 선택 업무 메모(단계 `MATCH_CONFIRMED_CANCELLED`). 상세주소·아이 민감정보 열람은 접근 판정이 CONFIRMED 상태를 요구하므로 상태 변경과 동시에 막힌다.
+- **관리자**: 위 관리자 정정이 CONFIRMED도 취소한다(시작 전후). 같은 효과에 AdminAuditLog(`ADMIN_CANCEL`, 전후 상태 `CONFIRMED` -> `CANCELLED`)와 `MATCH_ADMIN_CANCELLED` 알림 2건을 만든다. 청구된 이용내역은 409 `MATCH_VOUCHER_CLAIMED`.
+- **겹침 판정(ICARE-47)**: 겹침은 CONFIRMED 상태의 요청과 반열린 구간 `[시작, 종료)`로 판정하므로, 취소된 확정 일정은 새 요청·승인·확정을 막지 않는다. 일정 점유 행의 유니크 키도 삭제로 풀린다.
+- **잔여 위험**: 취소와 바우처 청구 제출이 동시에 일어나는 경우의 순서 보장은 청구 제출이 신청 행을 잠그지 않아 완전히 닫지 못했다(청구 쪽 변경 필요). 취소 사유 보존 기간·공개 범위는 미합의.
 
 ## 합의 기록과 다음 구현
 

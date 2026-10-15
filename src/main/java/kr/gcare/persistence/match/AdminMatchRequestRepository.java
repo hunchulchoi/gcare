@@ -47,6 +47,15 @@ public class AdminMatchRequestRepository {
             .setParameter("id",id).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         return rows.isEmpty()?null:rows.get(0);
     }
+    /** Encrypted reason of a party's cancellation of a CONFIRMED match, or null. */
+    public byte[] partyCancelReason(String id) {
+        List<byte[]> rows=entityManager.createQuery("select r.cancelReason from MatchRequest r where r.matchRequestId=:id",byte[].class).setParameter("id",id).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
+    /** Releases the caregiver's schedule claim of a cancelled CONFIRMED match. Safe when no claim exists. */
+    public void releaseConfirmedSchedule(String matchRequestId) {
+        entityManager.createQuery("delete from MatchConfirmedSchedule s where s.matchRequestId=:id").setParameter("id",matchRequestId).executeUpdate();
+    }
     public MatchEvent appendAdminCancellation(MatchRequest request,String admin,String from) {
         MatchEvent event=new MatchEvent(request,admin,"ADMIN",from,request.getStatus(),request.getUpdatedAt());entityManager.persist(event);entityManager.flush();return event;
     }

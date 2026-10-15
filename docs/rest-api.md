@@ -225,9 +225,19 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 ### 관리자 매칭 상세·취소 정정 — ICARE-28 B (구현 v0)
 
 - `GET /api/admin/match-requests/{matchRequestId}`: ADMIN 전용, `Cache-Control: no-store`. 응답 `{request,events,audits}`. `request`는 목록 item과 같은 필드, `events`는 시각 오름차순 처리 이력 `{eventId,fromStatus,toStatus,actorMemberId,actorRole,evidenceType,occurredAt}`, `audits`는 `{auditId,adminMemberId,action,beforeStatus,afterStatus,occurredAt,reason}`이다. `evidenceType`은 증거 종류만 보여 주며(`CONFIRMATION_EVIDENCE`, `SENSITIVE_DETAILS_VIEWED` 등, 증거 없음은 null) 증거 원문·주소·자녀 정보는 반환하지 않는다. `reason`은 관리자에게만 복호화하여 보여 준다(복호화 실패 503 `SENSITIVE_DATA_UNAVAILABLE`). 잘못된 UUID 400 `INVALID_MATCH_IDENTIFIER`, 없는 신청 404 `MATCH_REQUEST_NOT_FOUND`.
-- `POST /api/admin/match-requests/{matchRequestId}/cancel`: ADMIN·CSRF·JSON 필수. 본문 `{reason(필수, 500자 이하), expectedStatus(선택), note(선택, 연결 업무 메모)}`. REQUESTED 또는 APPROVED 신청만 취소하며 `status=CANCELLED`, `cancelCause=ADMIN_CORRECTION`으로 바꾼다. 응답 `{matchRequestId,status,cancelCause,changed,updatedAt,notificationPreviews}`.
-- 오류: 입력 오류 400 `INVALID_MATCH_ADMIN_CANCEL`(사유 누락·초과, 알 수 없는 expectedStatus, 읽을 수 없는 본문)·`INVALID_MATCH_NOTE`, CONFIRMED이거나 이용자·돌보미가 이미 취소·거절한 신청 409 `MATCH_NOT_ADMIN_CANCELLABLE`, `expectedStatus`가 현재 상태와 다르거나 동시 쓰기 충돌 409 `MATCH_STATE_CONFLICT`. 같은 신청을 관리자가 이미 취소했으면 `expectedStatus`와 관계없이 200 `changed=false`이며 이벤트·감사·알림·메모를 새로 만들지 않는다.
-- 같은 트랜잭션에서 신청 행을 `PESSIMISTIC_WRITE`로 잠그고(이용자 취소와 같은 순서: 원천 자녀 행 -> 신청 행) MatchEvent(actor ADMIN, REQUESTED/APPROVED -> CANCELLED), AdminAuditLog(entity_type `MATCH_REQUEST`, action `ADMIN_CANCEL`, 전후 상태, 암호화 사유 `reason_enc`), 알림 이벤트 2건, 선택 메모를 기록한다. 취소된 신청은 활성 요청 집계에서 빠지므로 요청 슬롯이 반환된다.
+- `POST /api/admin/match-requests/{matchRequestId}/cancel`: ADMIN·CSRF·JSON 필수. 본문 `{reason(필수, 500자 이하), expectedStatus(선택), note(선택, 연결 업무 메모)}`. REQUESTED·APPROVED·CONFIRMED 신청을 취소하며(CONFIRMED는 ICARE-27, 돌봄 시작 전후 모두) `status=CANCELLED`, `cancelCause=ADMIN_CORRECTION`으로 바꾼다. 응답 `{matchRequestId,status,cancelCause,changed,updatedAt,notificationPreviews}`.
+- 오류: 입력 오류 400 `INVALID_MATCH_ADMIN_CANCEL`(사유 누락·초과, 알 수 없는 expectedStatus, 읽을 수 없는 본문)·`INVALID_MATCH_NOTE`, 이용자·돌보미가 이미 취소·거절한 신청 409 `MATCH_NOT_ADMIN_CANCELLABLE`, 바우처 청구가 잡고 있는 확정 이용내역 409 `MATCH_VOUCHER_CLAIMED`, `expectedStatus`가 현재 상태와 다르거나 동시 쓰기 충돌 409 `MATCH_STATE_CONFLICT`. 같은 신청을 관리자가 이미 취소했으면 `expectedStatus`와 관계없이 200 `changed=false`이며 이벤트·감사·알림·메모를 새로 만들지 않는다.
+- 같은 트랜잭션에서 신청 행을 `PESSIMISTIC_WRITE`로 잠그고(이용자 취소와 같은 순서: 원천 자녀 행 -> 신청 행) MatchEvent(actor ADMIN, REQUESTED/APPROVED/CONFIRMED -> CANCELLED, CONFIRMED이면 확정 일정 점유 해제), AdminAuditLog(entity_type `MATCH_REQUEST`, action `ADMIN_CANCEL`, 전후 상태, 암호화 사유 `reason_enc`), 알림 이벤트 2건, 선택 메모를 기록한다. 취소된 신청은 활성 요청 집계에서 빠지므로 요청 슬롯이 반환된다.
+
+## 확정 마감·확정 후 취소 — ICARE-26 · ICARE-27 (구현 v0)
+
+개발 가정이며 공단 합의가 아니다. 정책은 [매칭 정책 초안](matching-policy-draft.md#확정-마감자동-취소-v0--icare-26-2026-10-15)을 따른다.
+
+- 목록·승인/확정 응답·관리자 목록과 상세 항목에 `confirmDeadlineAt`(epoch ms, 승인 전 null)이 추가되었다. 관리자 상세 `request`에는 이용자·돌보미가 확정 후 취소할 때 입력한 `cancelReason`(복호화, 없으면 null)도 있다.
+- `POST /api/admin/match-confirmations/process`: ADMIN·CSRF, 본문·시각 파라미터 없음(서버 시계 사용). 마감이 지난 APPROVED를 자동 취소(`CANCELLED`, `cancelCause=AUTO_CANCEL`, MatchEvent actor `SYSTEM`, 알림 `MATCH_AUTO_CANCELLED` 양측)하고 전날 승인된 APPROVED의 미확정 쪽에 `MATCH_CONFIRM_REMINDER`를 만든다. 응답 `{reminded,cancelled,skippedByReason,notificationPreviews,date,nextRunAt}`. 반복 실행은 새 이벤트·알림을 만들지 않는다. 비ADMIN 403 `ACCESS_DENIED`, 미인증 401, CSRF 없음 403.
+- `POST /api/match-requests/{matchRequestId}/confirmed-cancel`(USER), `POST /api/caregiver/match-requests/{matchRequestId}/confirmed-cancel`(CAREGIVER): CSRF·JSON 필수. 본문 `{reason(필수, 공백 제거 후 1~500자), note(선택, 연결 업무 메모)}`. CONFIRMED 신청을 돌봄 시작 전에만 `CANCELLED`로 바꾸고 `cancelCause`는 `USER_CONFIRMED_CANCEL`/`CAREGIVER_CONFIRMED_CANCEL`이다. 응답은 신청 view와 `notificationPreviews`(상대방용 1건).
+- 오류: 400 `INVALID_MATCH_CANCEL`(사유 누락·초과)·`INVALID_MATCH_NOTE`·`INVALID_MATCH_IDENTIFIER`·`INVALID_MATCH_REQUEST`(읽을 수 없는 본문), 403 `ACCESS_DENIED`, 타인/부재 404 `MATCH_REQUEST_NOT_FOUND`, CONFIRMED가 아니거나 이미 취소 409 `MATCH_NOT_CONFIRMED_CANCELLABLE`, 돌봄 시작 후 409 `MATCH_CANCEL_AFTER_START`, 바우처 청구된 이용내역 409 `MATCH_VOUCHER_CLAIMED`, 암호화 실패 503 `SENSITIVE_DATA_UNAVAILABLE`.
+- 같은 트랜잭션에서 신청 행을 잠그고 상태 변경, 암호화 사유 저장, 확정 일정 점유 삭제, MatchEvent(`CONFIRMED` -> `CANCELLED`), 선택 메모, 상대방 알림 `MATCH_CONFIRMED_CANCELLED`를 기록한다. 상세주소·아이 민감정보 열람은 상태가 CONFIRMED가 아니게 되는 즉시 404/false가 된다.
 
 ## 돌보미 활동실적 — ICARE-31 B (구현 v0)
 

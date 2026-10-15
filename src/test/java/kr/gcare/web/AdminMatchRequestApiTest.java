@@ -171,17 +171,20 @@ public class AdminMatchRequestApiTest {
         assertEquals(1,count("select count(*) from gcare_admin_audit where entity_id=?",id));
         assertEquals(2,count("select count(*) from gcare_notification_event where match_request_id=? and event_kind='MATCH_ADMIN_CANCELLED'",id));
     }
-    @Test public void adminCancelRejectsConfirmedOtherCancellationsAndStaleStatus()throws Exception {
+    @Test public void adminCancelRejectsOtherCancellationsAndStaleStatusButAcceptsConfirmed()throws Exception {
         String confirmed=create(snapshotAt(1000,2000,child()),"caregiver-a");
         jdbc.update("update gcare_match_request set status='CONFIRMED' where match_request_id=?",confirmed);
-        assertTrue(cancel(confirmed,"{\"reason\":\"정정\"}",409).getResponse().getContentAsString().contains("MATCH_NOT_ADMIN_CANCELLABLE"));
+        // ICARE-27: a CONFIRMED request (even without a schedule row) is cancelled by the administrator.
+        JsonNode done=body(cancel(confirmed,"{\"reason\":\"정정\",\"expectedStatus\":\"CONFIRMED\"}",200));
+        assertEquals("CANCELLED",done.get("status").asText());assertEquals("ADMIN_CORRECTION",done.get("cancelCause").asText());
+        assertEquals(1,count("select count(*) from gcare_admin_audit where entity_id=? and before_status='CONFIRMED' and after_status='CANCELLED'",confirmed));
         String byUser=create(snapshotAt(3000,4000,child()),"caregiver-b");
         mvc.perform(post("/api/match-requests/"+byUser+"/cancel").with(authentication(user)).with(csrf())).andExpect(status().isOk());
         assertTrue(cancel(byUser,"{\"reason\":\"정정\"}",409).getResponse().getContentAsString().contains("MATCH_NOT_ADMIN_CANCELLABLE"));
         String stale=create(snapshotAt(5000,6000,child()),"caregiver-c");
         assertTrue(cancel(stale,"{\"reason\":\"정정\",\"expectedStatus\":\"APPROVED\"}",409).getResponse().getContentAsString().contains("MATCH_STATE_CONFLICT"));
         assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,stale));
-        assertEquals(0,count("select count(*) from gcare_admin_audit where entity_id in (?,?,?)",confirmed,byUser,stale));
+        assertEquals(0,count("select count(*) from gcare_admin_audit where entity_id in (?,?)",byUser,stale));
         cancel(UUID.randomUUID().toString(),"{\"reason\":\"정정\"}",404);
     }
     @Test public void adminCancelValidatesInputAndRoles()throws Exception {
