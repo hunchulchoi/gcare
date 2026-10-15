@@ -66,3 +66,16 @@ test('buttons placed directly in a form manager column keep their natural width'
   const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
   assert.match(css,/\.child-manager\s*>\s*\.krds-btn[^{]*\{[^}]*align-self:\s*flex-start/);
 });
+
+test('data tables size columns to content so single-line id and date cells never overlap',()=>{
+  // KRDS output.css sets table { table-layout: fixed }, which lets nowrap cells spill into the next column.
+  const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
+  assert.match(css,/\.data-table\s*\{[^}]*table-layout:\s*auto/);
+});
+
+test('table cells wrap Korean by word so short text columns are not squeezed to one character',()=>{
+  const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
+  const rule=css.match(/\.data-table th, \.data-table td \{([^}]*)\}/)[1];
+  assert.match(rule,/word-break:\s*keep-all/);
+  assert.doesNotMatch(rule,/overflow-wrap:\s*anywhere/);
+});
