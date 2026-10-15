@@ -25,7 +25,7 @@
    - `ActivityReport`는 `matchRequestId`를 PK(Primary Key이자 FK)로 사용하여 동일 매칭 건에 대해 물리적으로 최대 1행만 존재할 수 있다.
    - 이미 실적이 등록된 건에 대한 추가 등록(POST) 요청은 `409 Conflict`(`ACTIVITY_REPORT_ALREADY_EXISTS`)로 거절하거나, 동일 조건 재전송 시 멱등한 성공 응답을 반환한다.
 5. **사실 분리 원칙 (ActivityReport vs SatisfactionReview)**:
-   - 돌보미가 보고하는 활동/미활동 사실(`ActivityReport`)과 이용자가 보고하는 이용/미이용 사실(`SatisfactionReview`)은 별개의 독립된 사실이다.
+   - 돌보미가 보고하는 활동/미활동 사실(`ActivityReport`)과 이용자가 보고하는 이용/미이용 사실([SatisfactionReview](satisfaction-reviews.md))은 별개의 독립된 사실이다.
    - 돌보미가 `ACTIVE`를 보고했다고 해서 자동으로 이용완료(`COMPLETED`)나 바우처 청구 적격으로 확정되지 않으며, 양측 결과의 일치 여부 검증이 선행되어야 한다.
 
 ---
@@ -131,5 +131,6 @@
 ## 5. 관련 문서 및 교차 참조
 
 - [데이터 모델 — ActivityReport · SatisfactionReview](data-model.md#36-activityreport--satisfactionreview)
+- [사용자 이용·만족도·후기 정책 및 계약 초안](satisfaction-reviews.md)
 - [매칭 정책 결정 초안 — 후속 상태 전이 후보](matching-policy-draft.md#3-미합의-항목-및-후속-상태-전이-후보)
 - [원문 및 PRD 검수 기준 — SFR-14](https://plane.devfor.link/zodiac/projects/9f792987-5f4e-4e1c-88de-3c86fe4c0fe5/pages/fb963b3f-423e-4e7f-aa78-4b4628b15d69/)

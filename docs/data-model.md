@@ -745,9 +745,11 @@ erDiagram
 
 #### SatisfactionReview
 
+상세 수용기준, 등록·조회 API 계약 및 미합의 쟁점은 [SatisfactionReview 정책 및 계약 초안](satisfaction-reviews.md)을 참조한다.
+
 | 속성 | PK/FK | 필수 | 논리 타입 | 설명 |
 | --- | --- | --- | --- | --- |
-| matchRequestId | PK, FK→MatchRequest | Y | string | |
+| matchRequestId | PK, FK→MatchRequest | Y | string | 확정·일정 도과 건만 등록(서버 검사). 상세 계약은 [SatisfactionReview 초안](satisfaction-reviews.md) 참조 |
 | usageFlag | | Y | string | 후보: `USED` \| `UNUSED` |
 | score | | C | int | 이용(USED) 시 필수 후보. 척도 **미확정** |
 | reviewText | | N | string | |
@@ -1051,7 +1053,7 @@ MemberPrincipal {
 | SFR-11 검색·관심·3요청 | ProfilePublic, Favorite, MatchRequest+snapshot 제약 |
 | SFR-12 승인·확정·취소·감사 | MatchRequest, MatchEvent, 공개시각, AdminAuditLog |
 | SFR-13 캘린더 | Availability, Blocked, CalendarOccupancy |
-| SFR-14/15 실적·후기 | [ActivityReport](activity-reports.md), SatisfactionReview 필드 표 |
+| SFR-14/15 실적·후기 | [ActivityReport](activity-reports.md), [SatisfactionReview](satisfaction-reviews.md) 필드 표 |
 | SFR-16 바우처 | Account vs AccountSnapshot, Claim.accountSnapshotId, ClaimItem.amountRuleId |
 | SFR-17 알림·통계 | NotificationDispatch/Attempt, Caregiver 통계 슬롯(원천 미확정) |
 | ICARE-46 수용 | §2–6 |
