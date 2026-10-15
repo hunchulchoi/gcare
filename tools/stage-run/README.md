@@ -28,7 +28,7 @@ docker compose up -d
 ## 시험 데이터
 
 - 계정은 `docs/access-control.md`의 로컬 계정 등록 절차로 넣는다. 2026-10-15에는 `stage-admin`(ADMIN), `stage-user`(USER), `stage-caregiver`(CAREGIVER)를 넣었다.
-- 동의 문안은 공단 승인 문안이 없어 "스테이지 시험용"으로 표시한 문안 6개(terms, address, sensitive, voucher-account, caregiver-terms, credential)를 넣었다. 승인 문안으로 교체해야 한다.
+- 동의 문안은 공단 승인 문안이 없어 "스테이지 시험용"으로 표시한 문안 6개(terms, address, sensitive, voucher-account, caregiver-terms, credential)를 버전 1로 넣었다. 시연을 위해 그럴듯한 예시 문안을 버전 2로 추가했고(`tools/demo-seed/consent-documents.sql`), 기존 선택을 `tools/demo-seed/consents.py`로 버전 2에 다시 적용했다. 두 버전 모두 승인 문안으로 교체해야 한다.
 
 ## 2026-10-15 점검 결과 (HTTP 점검, 브라우저 미검증)
 
