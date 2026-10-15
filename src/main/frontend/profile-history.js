@@ -1,3 +1,4 @@
+import { setCell } from './table-cell.js';
 import { profileSnapshotText } from './caregiver-profile.js';
 import {templateSnapshotText,templateChannelLabel} from './notification-templates.js';
 import {businessKeyText} from './status-labels.js';
@@ -137,7 +138,7 @@ export function registerProfileHistory(doc, dialog) {
             const link=doc.createElement('a');link.href=row.original.targetKind==='CREDENTIAL'?root.dataset.credentialsUrl:root.dataset.profileUrl;
             link.textContent=row.original.targetKind==='CREDENTIAL'?'증빙 확인·수정':'작성본 수정';link.className='krds-btn small tertiary';td.append(link);
           }
-        } else if (['submittedAt','decidedAt','createdAt','changedAt','updatedAt'].includes(cell.column.id)) td.textContent=value==null?'-':new Date(value).toLocaleString('ko-KR');
+        } else if (['submittedAt','decidedAt','createdAt','changedAt','updatedAt'].includes(cell.column.id)) setCell(td,'time',value);
         else if(templates&&cell.column.id==='channel')td.textContent=templateChannelLabel(value);
         else if(templates&&cell.column.id==='status')td.textContent=value==='DRAFT'?'작성본':value==='ARCHIVED'?'보관':'상태 확인 필요';
         else if(templates&&cell.column.id==='action')td.textContent=value==='CREATED'?'생성':value==='UPDATED'?'수정':value==='ARCHIVED'?'보관':'행위 확인 필요';
@@ -145,6 +146,7 @@ export function registerProfileHistory(doc, dialog) {
         else if(notifications&&cell.column.id==='businessSendKey')td.textContent=businessKeyText(value);
         else if(decisions&&cell.column.id==='result')td.textContent=decisionLabel(value);
         else if(ownerResults&&cell.column.id==='credentialId')td.textContent=value?`${row.original.documentType} · 버전 ${row.original.documentVersion}`:'사전정보';
+        else if(/Id$/.test(cell.column.id))setCell(td,'id',value);
         else td.textContent = value == null ? '-' : String(value);
         tr.append(td);
       }

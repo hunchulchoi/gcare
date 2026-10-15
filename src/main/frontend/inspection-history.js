@@ -1,3 +1,4 @@
+import { setCell } from './table-cell.js';
 import { inspectionLabel } from './credentials.js';
 
 export function registerInspectionHistory(doc) {
@@ -67,7 +68,7 @@ export function registerInspectionHistory(doc) {
       for (const cell of row.getVisibleCells()) {
         const td = doc.createElement('td');
         const value = cell.getValue();
-        if(cell.column.id==='startedAt'||cell.column.id==='finishedAt')td.textContent=value==null?'미완료':new Date(value).toLocaleString('ko-KR');
+        if(cell.column.id==='startedAt'||cell.column.id==='finishedAt'){setCell(td,'time',value);if(value==null)td.textContent='미완료';}
         else if(cell.column.id==='outcome')td.textContent=inspectionLabel(value);
         else td.textContent = value == null ? '-' : String(value);
         tr.append(td);

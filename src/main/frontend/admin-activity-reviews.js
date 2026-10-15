@@ -1,5 +1,5 @@
 import { showDemoNotification } from './demo-notification.js';
-import { cellText } from './table-cell.js';
+import { fillCell } from './table-cell.js';
 import { krdsCheck } from './krds-check.js';
 import { codeLabel } from './code-labels.js';
 
@@ -82,11 +82,11 @@ export function errorMessage(status) {
 }
 
 const columns = [
-  { accessorKey: 'matchRequestId', header: '신청 식별자', enableSorting: false },
-  { accessorKey: 'memberId', header: '이용자 식별자', enableSorting: false },
-  { accessorKey: 'caregiverId', header: '돌보미 식별자', enableSorting: false },
-  { accessorKey: 'careStartAt', header: '돌봄 시작', meta: { format: formatTime } },
-  { accessorKey: 'careEndAt', header: '돌봄 종료', meta: { format: formatTime } },
+  { accessorKey: 'matchRequestId', header: '신청 식별자', enableSorting: false, meta: { kind: 'id' } },
+  { accessorKey: 'memberId', header: '이용자 식별자', enableSorting: false, meta: { kind: 'id' } },
+  { accessorKey: 'caregiverId', header: '돌보미 식별자', enableSorting: false, meta: { kind: 'id' } },
+  { accessorKey: 'careStartAt', header: '돌봄 시작', meta: { format: formatTime, kind: 'time' } },
+  { accessorKey: 'careEndAt', header: '돌봄 종료', meta: { format: formatTime, kind: 'time' } },
   { id: 'activityReport', header: '돌보미 실적', enableSorting: false, accessorFn: row => activityLabel(row.activityReport) },
   { id: 'satisfactionReview', header: '이용자 후기', enableSorting: false, accessorFn: row => reviewLabel(row.satisfactionReview) },
   { accessorKey: 'reportingStatus', header: '통합 상태', enableSorting: false, meta: { format: reportingStatusLabel } },
@@ -179,7 +179,7 @@ export function registerAdminActivityReviews(doc, swal) {
           tr.append(td);
           continue;
         }
-        td.textContent = cellText(cell);
+        fillCell(td, cell);
         tr.append(td);
       }
       body.append(tr);

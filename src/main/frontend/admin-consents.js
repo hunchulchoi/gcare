@@ -1,3 +1,4 @@
+import { setCell } from './table-cell.js';
 const stateLabels = { AGREED: '동의', DISAGREED: '미동의', WITHDRAWN: '철회' };
 
 export function registerAdminConsents(doc) {
@@ -82,7 +83,8 @@ export function registerAdminConsents(doc) {
             td.append(button);
           } else td.textContent = '변경 이력';
         } else if (cell.column.id === 'state') td.textContent = stateLabels[value] || '확인 필요';
-        else if (cell.column.id === 'changedAt') td.textContent = value == null ? '-' : new Date(value).toLocaleString('ko-KR');
+        else if (cell.column.id === 'changedAt') setCell(td, 'time', value);
+        else if (cell.column.id === 'memberId') setCell(td, 'id', value);
         else td.textContent = value == null ? '-' : String(value);
         tr.append(td);
       }

@@ -1,3 +1,5 @@
+import { setCell, fileSize } from './table-cell.js';
+import { codeLabel } from './code-labels.js';
 import { appendFileField, fileSelectedLabel } from './file-transfer.js';
 const inspectionLabels={PENDING:'검사 진행 중',AV_PASSED:'파일 검증과 악성파일 검사를 통과하여 검사 완료 상태로 전환했습니다.',MALWARE_FOUND:'악성파일이 탐지되어 차단했습니다.',OUTDATED:'파일 정보가 변경되어 결과를 적용하지 않았습니다.',POLICY_CHANGED:'검사 기준이 변경되어 결과를 적용하지 않았습니다.',AUTHORIZATION_CHANGED:'동의 또는 권한이 변경되어 결과를 적용하지 않았습니다.',INTEGRITY_FAILED:'파일 원본 검증에 실패했습니다.',FILE_VALIDATION_FAILED:'파일 형식 또는 이미지 한도 검증에 실패했습니다. 파일은 계속 격리 상태입니다.',SCANNER_UNAVAILABLE:'검사 서비스를 이용하지 못했습니다. 파일은 계속 격리 상태입니다.'};
 export function inspectionLabel(outcome){return typeof inspectionLabels[outcome]==='string'?inspectionLabels[outcome]:'검사 결과를 확인해 주세요.';}
@@ -33,7 +35,7 @@ export function registerCredentials(doc, dialog) {
   const upload=root.querySelector('[data-credential-upload]'),feedback=root.querySelector('[data-credential-feedback]');
   const columns = [
     {accessorKey:'documentType',header:'유형'},{accessorKey:'documentVersion',header:'파일 버전'},
-    {accessorKey:'filename',header:'파일명',enableSorting:false},{accessorKey:'byteSize',header:'용량(bytes)'},
+    {accessorKey:'filename',header:'파일명',enableSorting:false},{accessorKey:'byteSize',header:'용량'},
     {accessorKey:'scanStatus',header:'검사 상태'},{accessorKey:'createdAt',header:'등록 시각'},
     {id:'actions',header:'관리',enableSorting:false},
   ];
@@ -97,7 +99,9 @@ export function registerCredentials(doc, dialog) {
           if(src){const img=doc.createElement('img');img.src=src;img.alt=`${row.original.filename} 섬네일`;img.loading='lazy';img.width=64;img.className='credential-thumbnail';img.addEventListener('error',()=>img.remove());td.append(img,doc.createElement('br'));}
           td.append(String(value));
         } else if(cell.column.id==='scanStatus')td.textContent=({QUARANTINED:'검사 미완료',REJECTED:'차단',CLEAN:'검사 완료'})[value]||'확인 필요';
-        else if(cell.column.id==='createdAt')td.textContent=new Date(value).toLocaleString('ko-KR');
+        else if(cell.column.id==='createdAt')setCell(td,'time',value);
+        else if(cell.column.id==='documentType')td.textContent=codeLabel('documentType',value);
+        else if(cell.column.id==='byteSize'){setCell(td,'num',fileSize(value));td.title=value==null?'':`${Number(value).toLocaleString('ko-KR')} bytes`;}
         else td.textContent = value == null ? '-' : String(value);
         tr.append(td);
       }
@@ -223,7 +227,7 @@ export function registerCredentials(doc, dialog) {
     const nextPolicy=await request(root.dataset.apiUrl+'/form-policy');if(!active)return;policy=nextPolicy;
     const selected=upload.elements.type.value;upload.elements.type.replaceChildren();
     const empty=doc.createElement('option');empty.value='';empty.textContent='유형 선택';upload.elements.type.append(empty);
-    for(const type of policy.documentTypes){const option=doc.createElement('option');option.value=type;option.textContent=type;upload.elements.type.append(option);}
+    for(const type of policy.documentTypes){const option=doc.createElement('option');option.value=type;option.textContent=codeLabel('documentType',type);upload.elements.type.append(option);}
     upload.elements.type.value=selected;
     upload.elements.file.accept=policy.formats.map(format=>({PDF:'application/pdf',PNG:'image/png',JPEG:'image/jpeg'})[format]).join(',');
     root.querySelector('[data-upload-policy]').textContent=credentialUploadPolicyText(policy);

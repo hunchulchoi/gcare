@@ -1,6 +1,6 @@
 /** Admin notification dispatch history: TanStack core table with server search/filter/sort, stats cards, attempt timeline and demo preview. */
 import { DEMO_NOTICE, showDemoNotification, fetchDemoPreview } from './demo-notification.js';
-import { cellText } from './table-cell.js';
+import { fillCell } from './table-cell.js';
 import { codeLabel } from './code-labels.js';
 import { statusLabel as workflowLabel, businessKeyText } from './status-labels.js';
 
@@ -72,13 +72,13 @@ export function processSummary(result) {
 }
 
 const columns = [
-  { accessorKey: 'createdAt', header: '생성 시각', meta: { format: formatTime } },
+  { accessorKey: 'createdAt', header: '생성 시각', meta: { format: formatTime, kind: 'time' } },
   { accessorKey: 'businessSendKey', header: '발송 내용', enableSorting: false, meta: { format: businessKeyText } },
   { accessorKey: 'eventKind', header: '이벤트 종류', enableSorting: false, meta: { format: kindLabel } },
   { accessorKey: 'channel', header: '채널', meta: { format: channelLabel } },
-  { accessorKey: 'recipientMemberId', header: '수신자 식별값', enableSorting: false },
+  { accessorKey: 'recipientMemberId', header: '수신자 식별값', enableSorting: false, meta: { kind: 'id' } },
   { accessorKey: 'status', header: '상태', meta: { format: statusLabel } },
-  { accessorKey: 'attemptCount', header: '시도 횟수' },
+  { accessorKey: 'attemptCount', header: '시도 횟수', meta: { kind: 'num' } },
   { accessorKey: 'lastResultCode', header: '최근 결과', enableSorting: false, meta: { format: value => workflowLabel('resultCode', value) } },
   { id: 'actions', header: '작업', enableSorting: false, accessorFn: row => row.dispatchId },
 ];
@@ -174,7 +174,7 @@ export function registerAdminNotificationDispatches(doc, dialog) {
         }
         const td = doc.createElement('td');
         const value = cell.getValue();
-        td.textContent = cellText(cell);
+        fillCell(td, cell);
         tr.append(td);
       }
       body.append(tr);

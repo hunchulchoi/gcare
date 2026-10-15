@@ -181,3 +181,8 @@ textarea.krds-input { height: auto; min-height: 10rem; padding-block: var(--krds
 .profile-items { width: 100%; display: flex; flex-direction: column; gap: var(--krds-gap-4); }
 .profile-items > div { display: flex; flex-direction: column; gap: var(--krds-gap-3); align-items: flex-start; }
 .profile-items textarea { width: 100%; }
+
+/* Compact table cells: short identifiers, single-line timestamps and right-aligned numbers (ICARE-4). */
+.data-table td.cell-id { font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; cursor: help; }
+.data-table td.cell-date { white-space: nowrap; overflow-wrap: normal; }
+.data-table td.cell-num { text-align: right; white-space: nowrap; overflow-wrap: normal; }

@@ -1,3 +1,4 @@
+import { compactTime, setCell } from './table-cell.js';
 import { showDemoNotification } from './demo-notification.js';
 import { statusLabel, statusOptions } from './status-labels.js';
 
@@ -48,12 +49,12 @@ export function registerAdminMatchRequests(doc, swal) {
   function controls(){inputs.forEach(input=>input.disabled=locked);prev.disabled=locked||loading||!ready||page===0;next.disabled=locked||loading||!ready||page>=1000000||(page+1)*Number(filters.elements.size.value)>=total;}
   function clear(){ready=false;total=0;table.setOptions(options=>({...options,data:[]}));body.replaceChildren();controls();}
   function lock(status){locked=true;listRequest?.abort();closeDetail(false);clear();pageLabel.textContent='조회 권한을 확인해 주세요.';notice.textContent=status===401?'세션이 만료되었습니다. 다시 로그인해 주세요.':'관리자 권한이 필요합니다.';if(status===401)view.location.assign(root.dataset.loginUrl);}
-  function date(value){return new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});}
+  const date=compactTime;
   const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
   const timestamp=value=>(typeof value==='number'||typeof value==='string')&&!Number.isNaN(new Date(value).getTime());
   function valid(row){return row&&uuid(row.matchRequestId)&&uuid(row.demandId)&&uuid(row.demandSnapshotId)&&typeof row.memberId==='string'&&typeof row.caregiverId==='string'&&255>=row.memberId.length&&255>=row.caregiverId.length&&statusOptions('matchStatus').some(option=>option.value===row.status)&&timestamp(row.createdAt)&&timestamp(row.updatedAt)&&Number.isSafeInteger(row.careStartAt)&&Number.isSafeInteger(row.careEndAt)&&timestamp(row.careStartAt)&&timestamp(row.careEndAt)&&row.careEndAt>row.careStartAt&&(row.cancelCause===null||typeof row.cancelCause==='string')&&(row.confirmDeadlineAt==null||Number.isSafeInteger(row.confirmDeadlineAt));}
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
-    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const text of [value.matchRequestId,value.memberId,value.caregiverId,date(value.createdAt),date(value.careStartAt),date(value.careEndAt),stateText(value.status),date(value.updatedAt),statusLabel('cancelCause',value.cancelCause)]){const td=doc.createElement('td');td.textContent=String(text);tr.append(td);}
+    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const [kind,text] of [['id',value.matchRequestId],['id',value.memberId],['id',value.caregiverId],['time',value.createdAt],['time',value.careStartAt],['time',value.careEndAt],['text',stateText(value.status)],['time',value.updatedAt],['text',statusLabel('cancelCause',value.cancelCause)]]){const td=doc.createElement('td');setCell(td,kind,text);tr.append(td);}
       const cell=doc.createElement('td'),open=doc.createElement('button');open.type='button';open.className='krds-btn small secondary';open.textContent='상세';open.setAttribute('aria-label','매칭 상세 '+value.matchRequestId);
       open.addEventListener('click',()=>openDetail(value.matchRequestId,open));cell.append(open);tr.append(cell);body.append(tr);}
   }
