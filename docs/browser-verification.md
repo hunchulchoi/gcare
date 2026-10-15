@@ -183,3 +183,7 @@ Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridg
 - 금액 화면 PageTest RED/GREEN 및 합성 브라우저: `/tmp/gcare-amount-page-red.log`, `/tmp/gcare-amount-page-green-confirmed.log`, `/tmp/gcare-amount-page-browser.log`.
 - 금액규칙 API 선행 RED/GREEN: `/tmp/gcare-jpa/voucher-amount-rule-red.log`, `/tmp/gcare-jpa/voucher-amount-rule-green.log`.
 - 금액규칙 API 경계 선행 RED/GREEN: `/tmp/gcare-jpa/voucher-amount-rule-boundary-red.log`, `/tmp/gcare-jpa/voucher-amount-rule-boundary-green.log`.
+
+## 신청 내역·받은 신청 목록 필터와 확정 버튼 — ICARE-56
+
+`/user/match-requests`, `/caregiver/match-requests`의 필터·검색·정렬·확정 버튼은 Node 단위 테스트(DOM·table-core 대역)와 MockMvc 템플릿 계약으로만 확인했다. 실제 브라우저(Orca/native-container), 실제 TanStack 번들, htmx 루트 교체 후 재등록, 키보드 초점 이동, 태블릿·모바일 넘침은 **미검증**이다. 브라우저 검수 시 확인할 항목: 검색 debounce 후 단일 재조회, 상태·기간 변경의 즉시 재조회, 헤더 `aria-sort` 갱신, 확정 SweetAlert2 취소 시 무요청과 초점 복귀, 409 코드별 안내, 성공 후 표 재조회.

@@ -1,0 +1,427 @@
+/** Match request lists for users (own applications) and caregivers (received applications): TanStack core table with server filters, search, sort and decision/confirm actions. */
+import { formatTime } from './care-demand-snapshots.js';
+
+export const stateLabels = { REQUESTED: '요청 중', APPROVED: '승인', CONFIRMED: '확정', CANCELLED: '취소' };
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const errorCodes = {
+  MATCH_SCHEDULE_CONFLICT: '이미 확정된 다른 일정과 겹쳐 확정할 수 없습니다. 일정을 확인해 주세요.',
+  MATCH_ALREADY_CONFIRMED: '같은 아이와 일정으로 이미 확정된 매칭이 있어 확정할 수 없습니다.',
+  MATCH_NOT_CONFIRMABLE: '현재 상태에서는 확정할 수 없습니다. 목록을 다시 확인해 주세요.',
+  MATCH_NOT_CANCELLABLE: '요청 중인 신청만 취소할 수 있습니다. 목록을 다시 확인해 주세요.',
+};
+
+function localDay(value, offset) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + offset).getTime() : null;
+}
+/** Query parameters; the care-period dates are local calendar days converted to the overlap range [from, to + 1 day). */
+export function matchListParams(state) {
+  const params = new URLSearchParams();
+  const q = (state.q || '').trim();
+  if (q) params.set('q', q);
+  if (state.status) params.set('status', state.status);
+  const from = localDay(state.from, 0);
+  const to = localDay(state.to, 1);
+  if (from != null) params.set('from', String(from));
+  if (to != null) params.set('to', String(to));
+  const sort = state.sorting[0];
+  params.set('sort', `${sort.id},${sort.desc ? 'desc' : 'asc'}`);
+  params.set('page', String(state.pageIndex));
+  params.set('size', String(state.pageSize));
+  return params;
+}
+/** A side may confirm while the request is open (REQUESTED/APPROVED) and its own confirmation is missing. */
+export function canConfirm(row, side) {
+  return (row.status === 'REQUESTED' || row.status === 'APPROVED') && row[`${side}Confirmed`] === false;
+}
+export function matchErrorMessage(status, code) {
+  if (code && Object.prototype.hasOwnProperty.call(errorCodes, code)) return errorCodes[code];
+  if (status === 400) return '조회 조건(검색어, 기간, 정렬)을 확인해 주세요.';
+  if (status === 403) return '이용 권한과 필수 동의를 확인해 주세요.';
+  if (status === 404) return '신청을 찾을 수 없습니다. 목록을 다시 확인해 주세요.';
+  if (status === 409) return '현재 처리할 수 없는 상태입니다. 목록을 다시 확인해 주세요.';
+  return '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+}
+function validRow(row) {
+  return !!row && uuidPattern.test(row.matchRequestId) && typeof row.caregiverId === 'string' && row.caregiverId.length <= 255
+    && Object.prototype.hasOwnProperty.call(stateLabels, row.status)
+    && Number.isSafeInteger(row.careStartAt) && Number.isSafeInteger(row.careEndAt) && row.careEndAt > row.careStartAt
+    && !Number.isNaN(new Date(row.createdAt).getTime())
+    && typeof row.userConfirmed === 'boolean' && typeof row.caregiverConfirmed === 'boolean'
+    && row.max === 3 && Number.isInteger(row.activeCount) && row.activeCount >= 0 && row.activeCount <= 3
+    && Number.isInteger(row.remainingSlots) && row.remainingSlots >= 0 && row.remainingSlots <= 3;
+}
+const confirmAction = side => ({
+  key: 'confirm', label: '확정', path: 'confirm', eligible: row => canConfirm(row, side),
+  title: '이 신청을 확정할까요?', text: '상대방도 확정하면 매칭이 최종 확정됩니다. 확정 후에는 취소·변경이 제한될 수 있습니다.',
+  done: value => (value.status === 'CONFIRMED' ? '양측 확정이 완료되어 매칭이 최종 확정되었습니다.' : '확정했습니다. 상대방의 확정을 기다립니다.'),
+});
+const configs = {
+  user: {
+    root: '[data-match-requests]', side: 'user', csrfOnList: false, idColumn: 'caregiverId', idHeader: '돌보미 식별자', empty: '조건에 맞는 신청 내역이 없습니다.',
+    actions: [
+      { key: 'cancel', label: '신청 취소', path: 'cancel', eligible: row => row.status === 'REQUESTED', expect: 'CANCELLED',
+        title: '이 신청을 취소할까요?', done: () => '신청을 취소했습니다.' },
+      confirmAction('user'),
+    ],
+  },
+  caregiver: {
+    root: '[data-caregiver-match-requests]', side: 'caregiver', csrfOnList: true, idColumn: 'matchRequestId', idHeader: '신청 번호', empty: '조건에 맞는 받은 신청이 없습니다.',
+    actions: [
+      { key: 'approve', label: '승인', path: 'approve', eligible: row => row.status === 'REQUESTED', expect: 'APPROVED',
+        title: '이 신청을 승인할까요?', done: () => '신청을 승인했습니다.' },
+      { key: 'decline', label: '거절', path: 'decline', eligible: row => row.status === 'REQUESTED', expect: 'CANCELLED',
+        title: '이 신청을 거절할까요?', done: () => '신청을 거절했습니다.' },
+      confirmAction('caregiver'),
+    ],
+  },
+};
+
+function confirmationLabel(row) {
+  return `이용자 ${row.userConfirmed ? '확정' : '미확정'} / 돌보미 ${row.caregiverConfirmed ? '확정' : '미확정'}`;
+}
+
+function register(config, doc, dialog) {
+  const root = doc.querySelector(config.root);
+  if (!root) return () => {};
+  const view = doc.defaultView || window;
+  const status = root.querySelector('[data-table-status]');
+  const feedback = root.querySelector('[data-table-feedback]');
+  const retry = root.querySelector('[data-table-retry]');
+  const core = view.TableCore;
+  if (!core?.createTable || !core?.getCoreRowModel) {
+    status.textContent = '조회 기능을 불러오지 못했습니다. 화면을 다시 불러와 주세요.';
+    retry.disabled = false;
+    const reload = () => view.location.reload();
+    retry.addEventListener('click', reload);
+    return () => retry.removeEventListener('click', reload);
+  }
+  const form = root.querySelector('[data-table-filters]');
+  const element = root.querySelector('[data-match-table]');
+  const body = element.querySelector('tbody');
+  const previous = root.querySelector('[data-table-prev]');
+  const next = root.querySelector('[data-table-next]');
+  const pageLabel = root.querySelector('[data-table-page]');
+  const columns = [
+    { accessorKey: 'createdAt', header: '신청 시각', cell: formatTime },
+    { accessorKey: config.idColumn, header: config.idHeader, enableSorting: false },
+    { accessorKey: 'careStartAt', header: '돌봄 시작', cell: formatTime },
+    { accessorKey: 'careEndAt', header: '돌봄 종료', enableSorting: false, cell: formatTime },
+    { accessorKey: 'status', header: '상태', enableSorting: false, cell: value => stateLabels[value] },
+    { id: 'confirmation', header: '확정 현황', enableSorting: false },
+    { id: 'slots', header: '활성 대상 / 최대', enableSorting: false },
+    { accessorKey: 'remainingSlots', header: '잔여 슬롯', enableSorting: false },
+    { id: 'actions', header: '관리', enableSorting: false },
+  ];
+  let filters = { q: '', status: '', from: '', to: '' };
+  let loading = false;
+  let failed = false;
+  let locked = false;
+  let busy = false;
+  let active = true;
+  let sequence = 0;
+  let controller;
+  let writeController;
+  let debounce;
+  let popup = null;
+
+  const table = core.createTable({
+    columns, data: [], state: {}, rowCount: 0, getCoreRowModel: core.getCoreRowModel(),
+    getRowId: row => String(row.matchRequestId),
+    manualSorting: true, manualFiltering: true, manualPagination: true,
+    enableMultiSort: false, enableSortingRemoval: false, autoResetPageIndex: false,
+    onStateChange: updater => {
+      const old = state;
+      state = typeof updater === 'function' ? updater(state) : updater;
+      if (old.sorting !== state.sorting || old.pagination.pageSize !== state.pagination.pageSize) {
+        state = { ...state, pagination: { ...state.pagination, pageIndex: 0 } };
+      }
+      table.setOptions(options => ({ ...options, state }));
+      load();
+    },
+  });
+  let state = { ...table.initialState, sorting: [{ id: 'createdAt', desc: true }],
+    pagination: { pageIndex: 0, pageSize: Number(form.elements.size.value) } };
+  table.setOptions(options => ({ ...options, state }));
+
+  function say(message) {
+    feedback.textContent = message;
+    feedback.focus();
+  }
+  function closePopup() {
+    if (popup && dialog.getPopup?.() === popup) dialog.close?.();
+    popup = null;
+  }
+  function controls() {
+    const idle = !locked && !busy && !loading;
+    form.elements.size.disabled = locked || busy;
+    retry.disabled = locked || busy;
+    previous.disabled = !idle || failed || !table.getCanPreviousPage();
+    next.disabled = !idle || failed || !table.getCanNextPage();
+    for (const button of body.querySelectorAll('button')) button.disabled = !idle || failed;
+  }
+  function cell(tr, text) {
+    const td = doc.createElement('td');
+    td.textContent = text;
+    tr.append(td);
+    return td;
+  }
+  function render() {
+    for (const header of element.querySelectorAll('th[data-sort-column]')) {
+      const column = table.getColumn(header.dataset.sortColumn);
+      const sorted = column.getIsSorted();
+      header.setAttribute('aria-sort', sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none');
+      header.querySelector('button').textContent = column.columnDef.header + (sorted === 'asc' ? ' ↑' : sorted === 'desc' ? ' ↓' : '');
+    }
+    body.replaceChildren();
+    const rows = locked ? [] : table.getRowModel().rows;
+    for (const tableRow of rows) {
+      const row = tableRow.original;
+      const tr = doc.createElement('tr');
+      for (const column of table.getAllLeafColumns()) {
+        if (column.id === 'confirmation') cell(tr, confirmationLabel(row));
+        else if (column.id === 'slots') cell(tr, `${row.activeCount} / ${row.max}`);
+        else if (column.id === 'actions') {
+          const td = doc.createElement('td');
+          const available = config.actions.filter(action => action.eligible(row));
+          if (!available.length) td.textContent = '—';
+          for (const action of available) {
+            const button = doc.createElement('button');
+            button.type = 'button';
+            button.className = 'krds-btn small ' + (action.key === 'confirm' ? 'primary' : 'tertiary');
+            button.dataset.matchAction = action.key;
+            button.dataset.id = row.matchRequestId;
+            button.textContent = action.label;
+            button.setAttribute('aria-label', `${row.caregiverId} ${formatTime(row.careStartAt)} 신청 ${action.label}`);
+            td.append(button);
+          }
+          tr.append(td);
+        } else {
+          const value = row[column.id];
+          cell(tr, column.columnDef.cell ? column.columnDef.cell(value) : value == null || value === '' ? '-' : String(value));
+        }
+      }
+      body.append(tr);
+    }
+    if (!rows.length) {
+      const tr = doc.createElement('tr');
+      const td = cell(tr, loading ? '조회 중입니다.' : failed ? '목록을 불러오지 못했습니다. 다시 조회해 주세요.' : config.empty);
+      td.colSpan = columns.length;
+      body.append(tr);
+    }
+    element.setAttribute('aria-busy', String(loading));
+    pageLabel.textContent = loading ? '조회 중' : failed ? '조회 결과 확인 필요'
+      : `${state.pagination.pageIndex + 1} / ${Math.max(1, table.getPageCount())} 페이지`;
+    controls();
+  }
+  function lock(code) {
+    locked = true;
+    sequence += 1;
+    controller?.abort();
+    closePopup();
+    table.setOptions(options => ({ ...options, data: [], rowCount: 0 }));
+    status.textContent = code === 401 ? '세션이 만료되었습니다. 다시 로그인해 주세요.' : '이용 권한과 필수 동의를 확인해 주세요.';
+    render();
+    if (code === 401) view.location.assign(root.dataset.loginUrl);
+  }
+  function csrfHeaders() {
+    const token = doc.querySelector('meta[name="csrf-token"]')?.content;
+    const name = doc.querySelector('meta[name="csrf-header"]')?.content;
+    if (!token || !name) throw Object.assign(new Error('CSRF'), { csrf: true });
+    return { Accept: 'application/json', [name]: token };
+  }
+  /** Reads a JSON error code without trusting its shape. */
+  async function errorCode(response) {
+    try {
+      const body = await response.json();
+      return typeof body?.code === 'string' ? body.code : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function load() {
+    if (!active || locked) return false;
+    sequence += 1;
+    controller?.abort();
+    const current = sequence;
+    controller = new AbortController();
+    loading = true;
+    failed = false;
+    table.setOptions(options => ({ ...options, data: [], rowCount: 0 }));
+    status.textContent = '조회 중입니다.';
+    render();
+    const params = matchListParams({ ...filters, sorting: state.sorting, ...state.pagination });
+    let ok = false;
+    try {
+      const headers = config.csrfOnList ? csrfHeaders() : { Accept: 'application/json' };
+      const response = await fetch(`${root.dataset.apiUrl}?${params}`, { headers, credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
+      if (!active || sequence !== current) return false;
+      if (response.status === 401 || response.status === 403) {
+        lock(response.status);
+        return false;
+      }
+      if (!response.ok) throw Object.assign(new Error('HTTP'), { status: response.status, code: await errorCode(response) });
+      const result = await response.json();
+      if (!active || sequence !== current) return false;
+      if (!result || !Array.isArray(result.items) || result.items.length > state.pagination.pageSize || !result.items.every(validRow)
+          || !Number.isSafeInteger(result.total) || result.total < 0
+          || result.page !== state.pagination.pageIndex || result.size !== state.pagination.pageSize) {
+        throw new Error('RESPONSE');
+      }
+      const lastPage = Math.max(0, Math.ceil(result.total / state.pagination.pageSize) - 1);
+      if (state.pagination.pageIndex > lastPage) {
+        loading = false;
+        table.setPageIndex(lastPage);
+        return false;
+      }
+      table.setOptions(options => ({ ...options, data: result.items, rowCount: result.total }));
+      status.textContent = `조회 결과 ${result.total.toLocaleString('ko-KR')}건입니다.`;
+      ok = true;
+    } catch (error) {
+      if (!active || sequence !== current || error.name === 'AbortError') return false;
+      failed = true;
+      status.textContent = error.csrf ? '보안 정보를 확인할 수 없습니다. 화면을 다시 불러와 주세요.'
+        : error.message === 'RESPONSE' ? '목록 응답을 확인할 수 없습니다. 다시 조회해 주세요.' : matchErrorMessage(error.status, error.code);
+    } finally {
+      if (active && sequence === current) {
+        loading = false;
+        render();
+      }
+    }
+    return ok;
+  }
+
+  async function runAction(action, id, origin) {
+    const row = table.getRowModel().rows.find(candidate => candidate.id === id)?.original;
+    if (!active || busy || loading || locked || failed || !row || !action.eligible(row)) return;
+    busy = true;
+    controls();
+    let sent = false;
+    let confirmed = false;
+    writeController = new AbortController();
+    try {
+      const headers = csrfHeaders();
+      let decision;
+      try {
+        decision = await dialog.fire({
+          title: action.title, text: `${formatTime(row.careStartAt)} ~ ${formatTime(row.careEndAt)}${action.text ? ` · ${action.text}` : ''}`,
+          showCancelButton: true, returnFocus: false, didOpen: node => { popup = node; },
+        });
+      } finally {
+        popup = null;
+      }
+      if (!active || locked || decision?.isConfirmed !== true) return;
+      confirmed = true;
+      sent = true;
+      const response = await fetch(`${root.dataset.apiUrl}/${encodeURIComponent(id)}/${action.path}`, {
+        method: 'POST', credentials: 'same-origin', headers, signal: writeController.signal,
+      });
+      if (!active) return;
+      if (response.status === 401 || response.status === 403) {
+        lock(response.status);
+        return;
+      }
+      if (!response.ok) throw Object.assign(new Error('HTTP'), { status: response.status, code: await errorCode(response) });
+      const value = await response.json();
+      if (!active || locked) return;
+      if (!value || value.matchRequestId !== id || !Object.prototype.hasOwnProperty.call(stateLabels, value.status)
+          || (action.expect && value.status !== action.expect)) throw new Error('RESPONSE');
+      const loaded = await load();
+      if (active && !locked) say(action.done(value) + (loaded ? '' : ' 목록 조회는 실패했습니다. 다시 조회해 주세요.'));
+    } catch (error) {
+      if (!active || locked || error.name === 'AbortError') return;
+      const message = error.csrf ? '보안 정보를 확인할 수 없습니다. 화면을 다시 불러와 주세요.'
+        : error.message === 'RESPONSE' ? '처리 응답을 확인할 수 없습니다.' : matchErrorMessage(error.status, error.code);
+      if (sent) {
+        await load();
+        if (active && !locked) say(`처리 결과와 현재 목록을 확인해 주세요. ${message}`);
+      } else say(message);
+    } finally {
+      if (active) {
+        busy = false;
+        controls();
+        if (!confirmed && origin?.isConnected) origin.focus();
+      }
+    }
+  }
+
+  function validRange() {
+    const to = form.elements.to;
+    to.setCustomValidity(form.elements.from.value && to.value && to.value < form.elements.from.value ? '종료일은 시작일과 같거나 이후여야 합니다.' : '');
+    return form.reportValidity();
+  }
+  function applyFilters() {
+    clearTimeout(debounce);
+    if (locked || busy || !validRange()) return;
+    filters = { q: form.elements.q.value, status: form.elements.status.value, from: form.elements.from.value, to: form.elements.to.value };
+    table.setState(old => ({ ...old, pagination: { pageIndex: 0, pageSize: Number(form.elements.size.value) } }));
+  }
+  function submit(event) {
+    event.preventDefault();
+    applyFilters();
+  }
+  function input(event) {
+    if (event.target.name !== 'q') return;
+    clearTimeout(debounce);
+    debounce = setTimeout(applyFilters, 300);
+  }
+  function change(event) {
+    if (event.target.name !== 'q') applyFilters();
+  }
+  function click(event) {
+    const sort = event.target.closest('[data-sort]');
+    if (sort && !busy && !locked) table.getColumn(sort.dataset.sort).toggleSorting(undefined, false);
+    if (event.target.closest('[data-table-prev]') && !previous.disabled) table.previousPage();
+    if (event.target.closest('[data-table-next]') && !next.disabled) table.nextPage();
+    if (event.target.closest('[data-table-retry]') && !retry.disabled) applyFilters();
+    const button = event.target.closest('[data-match-action]');
+    if (button && !button.disabled) {
+      const action = config.actions.find(candidate => candidate.key === button.dataset.matchAction);
+      if (action) runAction(action, button.dataset.id, button);
+    }
+  }
+
+  const headerRow = doc.createElement('tr');
+  for (const column of table.getAllLeafColumns()) {
+    const th = doc.createElement('th');
+    th.scope = 'col';
+    if (column.getCanSort()) {
+      th.dataset.sortColumn = column.id;
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'table-sort';
+      button.dataset.sort = column.id;
+      button.textContent = column.columnDef.header;
+      th.append(button);
+    } else th.textContent = column.columnDef.header;
+    headerRow.append(th);
+  }
+  element.querySelector('thead').replaceChildren(headerRow);
+  form.addEventListener('submit', submit);
+  form.addEventListener('input', input);
+  form.addEventListener('change', change);
+  root.addEventListener('click', click);
+  root.querySelector('[data-table-search]').disabled = false;
+  retry.disabled = false;
+  applyFilters();
+
+  return function cleanup() {
+    if (!active) return;
+    active = false;
+    sequence += 1;
+    controller?.abort();
+    writeController?.abort();
+    clearTimeout(debounce);
+    closePopup();
+    form.removeEventListener('submit', submit);
+    form.removeEventListener('input', input);
+    form.removeEventListener('change', change);
+    root.removeEventListener('click', click);
+    body.replaceChildren();
+    table.setOptions(options => ({ ...options, data: [] }));
+  };
+}
+
+export const registerMatchRequests = (doc, dialog) => register(configs.user, doc, dialog);
+export const registerCaregiverMatchRequests = (doc, dialog) => register(configs.caregiver, doc, dialog);

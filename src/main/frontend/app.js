@@ -8,6 +8,7 @@ import { registerAdminConsents } from './admin-consents.js';
 import { registerChildren } from './children.js';
 import { registerCareDemands } from './care-demands.js';
 import { registerDemandSnapshots } from './care-demand-snapshots.js';
+import { registerMatchRequests, registerCaregiverMatchRequests } from './match-requests.js';
 import { registerCaregiverProfile } from './caregiver-profile.js';
 import { registerProfileHistory } from './profile-history.js';
 import { registerCredentials } from './credentials.js';
@@ -45,6 +46,8 @@ document.addEventListener('DOMContentLoaded', () => {
     ['[data-child-manager]',registerChildren],
     ['[data-demand-manager]',registerCareDemands],
     ['[data-demand-snapshots]',registerDemandSnapshots],
+    ['[data-match-requests]',registerMatchRequests],
+    ['[data-caregiver-match-requests]',registerCaregiverMatchRequests],
     ['[data-profile-manager]',registerCaregiverProfile],
     ['[data-profile-history]',registerProfileHistory],
     ['[data-credential-manager]',registerCredentials],
