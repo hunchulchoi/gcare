@@ -74,6 +74,41 @@
 * **서비스 계층 본인 검증**: URL ACL 통과 후에도 `MatchRequestService`는 본인 `caregiverId` 일치 및 필수 동의를 다시 검증한다. 타인 요청이나 없는 요청은 `404 / MATCH_REQUEST_NOT_FOUND`다.
 * **검증 및 계약**: `WebBoundaryTest.caregiverDecisionPathsEnforceRoleWithoutPersistence` MockMvc(익명 401, USER/ADMIN/위조 403, CAREGIVER 404 확인). 상세 계약은 [매칭 요청 계약](match-requests.md#돌보미-승인거절--icare-23-a)을 따른다.
 
+## 로컬 로그인과 인증 추상화 — ICARE-1
+
+플랫폼 SSO 명세가 아직 없으므로 인증 원천을 `MemberAuthenticator` 인터페이스 뒤로 분리하고, 임시 원천으로 로컬 ID/비밀번호 인증을 구현했다. SSO 명세가 확보되면 SSO 어댑터가 같은 `MemberPrincipal`(canonical `memberId`·표시 이름·역할)을 만들도록 연결하며 업무 서비스·`AccessPolicy`·URL ACL은 바꾸지 않는다. SSO 엔드포인트·프로토콜은 추측하여 만들지 않았다.
+
+| 구성요소 | 역할 |
+| --- | --- |
+| `kr.gcare.security.MemberAuthenticator` | 자격증명 → `MemberPrincipal`. 알 수 없는 ID·틀린 비밀번호는 `BadCredentialsException`, 검증된 비활성/무역할 계정은 `DisabledException`. |
+| `kr.gcare.security.MemberAuthenticationProvider` | Spring Security `AuthenticationProvider` 어댑터. `authenticated(MemberPrincipal)`이 principal 역할과 `ROLE_*` 권한을 함께 담은 세션 토큰을 만들고 자격증명을 보관하지 않는다. 인증 원천 빈이 없으면 `AuthenticationServiceException`으로 실패한다(fail closed). SSO 어댑터도 이 매핑을 재사용한다. |
+| `kr.gcare.service.LocalMemberAuthenticator` | `gcare_local_account` 기반 로컬 구현(`persistence` profile). BCrypt 비교를 먼저 수행한 뒤 비활성 여부를 확인하므로 비활성 여부가 틀린 비밀번호로는 드러나지 않는다. 없는 ID도 무작위 더미 해시와 비교해 응답 시간 차이를 줄인다. |
+| `kr.gcare.security.LocalPasswordHashTool` | 계정 등록용 BCrypt 해시 생성 도구. 콘솔에서 비밀번호를 에코 없이 두 번 입력받고 해시만 출력한다. |
+
+### 로컬 계정 등록 절차
+
+코드·설정·테스트에 실제 계정이나 기본 비밀번호를 두지 않는다. 계정 관리 화면은 범위 합의 전이므로 만들지 않았고, 운영자가 승인된 DB 작업 절차로 다음과 같이 등록한다.
+
+1. 해시 생성(대화형 터미널 필요, 비밀번호는 셸 기록·인자·출력에 남지 않음):
+
+   ```sh
+   ./mvnw -B -q compile dependency:build-classpath -Dmdep.includeScope=runtime -Dmdep.outputFile=target/runtime-classpath.txt
+   java -cp "target/classes:$(cat target/runtime-classpath.txt)" kr.gcare.security.LocalPasswordHashTool
+   ```
+
+2. 출력된 `$2a$10$...` 해시를 다음 템플릿의 `:password_hash`에 바인딩한다. `:login_id`·`:member_id`·`:display_name`은 실제 값으로 바인딩하되 문서·이슈·로그에 기록하지 않는다. 시각은 UTC로 넣는다.
+
+   ```sql
+   insert into gcare_local_account (login_id, member_id, display_name, password_hash, enabled, created_at, updated_at)
+   values (:login_id, :member_id, :display_name, :password_hash, true, :now_utc, :now_utc);
+   insert into gcare_local_account_role (login_id, member_role) values (:login_id, 'USER');
+   ```
+
+   역할이 여러 개이면 `gcare_local_account_role` 행을 역할마다 추가한다(`ADMIN`·`USER`·`CAREGIVER`).
+3. 비활성화는 `enabled=false`, 비밀번호 변경은 새 해시로 `password_hash`와 `updated_at`을 갱신한다. 이미 로그인한 세션은 만료·로그아웃 전까지 유지된다.
+
+`LocalAuthenticatorTest`는 위 SQL 템플릿과 같은 컬럼으로 합성 계정을 넣어 검증한다.
+
 ## 남은 검수
 
 실제 SSO ID/권한 매핑, 운영 세션 만료/변조, 게시글·아이·계좌·증빙의 다른 회원 ID 접근, 관리자 정정/열람 감사, 동의/매칭 조건, 관리자가 편집하는 메뉴 구성은 해당 구현 및 운영 연계 후 검수한다. 현재 준비 중 메뉴는 완료된 기능으로 표시하지 않는다. `GET /api/me/consents` MockMvc: 익명 401·USER/CAREGIVER 200·ADMIN-only 서비스 403은 `ConsentPersistenceTest`/`WebBoundaryTest`로 확인했다. `DELETE /api/session` MockMvc: 회원+CSRF 204·익명+CSRF 204(멱등 logout)·CSRF 없음 403은 `WebBoundaryTest`. exact-path: `/api/children`·`/api/care-demands` CAREGIVER 403은 RoleBoundary/WebBoundary 기존커버, trailing slash는 `WebBoundaryTest` 보강분.

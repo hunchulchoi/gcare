@@ -48,6 +48,25 @@ DB가 없는 현재 화면 개발은 `persistence` profile을 활성화하지 �
 * **운영 스키마 미적용**: 위 엔티티와 제약 조건은 테스트 전용 H2 메모리 DB 환경(`create-drop`)에서 단위/통합 테스트로만 검증되었다.
 * **운영 DB 검증 잔여**: 실제 운영 DB(제품 미확정)를 위한 물리 DDL 생성, 마이그레이션 스크립트 배포, 인덱스·외래키 제약 실측, 동시성 격리 수준 및 락(Lock) 경쟁 검증은 여전히 미완료 상태다. 제품 런타임은 `validate`를 유지하므로 승인된 DDL 적용 전까지 운영 반영으로 간주하지 않는다.
 
+### 4. 로컬 로그인 계정 (LocalAccount) — ICARE-1
+
+SSO 명세 확보 전까지 사용하는 ID/비밀번호 계정이다. 인증 경계와 로그인 흐름은 [접근 제어 문서](access-control.md#로컬-로그인과-인증-추상화--icare-1)를 따른다.
+
+| 테이블 | 컬럼 | 비고 |
+| --- | --- | --- |
+| `gcare_local_account` | `login_id` varchar(64) PK | 대소문자를 구분하여 정확히 일치할 때만 인증한다. |
+| | `member_id` varchar(255) not null, unique(`uk_local_account_member`) | 업무 데이터의 소유자 ID로 쓰이는 canonical 회원 ID. 수정하지 않는다. |
+| | `display_name` varchar(128) not null | 화면 표시용. 식별·권한 판단에 사용하지 않는다. |
+| | `password_hash` varchar(72) not null | Spring Security `BCryptPasswordEncoder`(기본 강도 10)의 `$2a$` 해시. 평문 비밀번호를 저장하지 않는다. |
+| | `enabled` boolean not null | `false`이면 비밀번호가 맞아도 거절한다. |
+| | `created_at`, `updated_at` timestamp not null | 계정 등록·변경 시각(UTC 정규화). |
+| `gcare_local_account_role` | `login_id` FK → `gcare_local_account`, `member_role` varchar(16) not null | `ADMIN`·`USER`·`CAREGIVER` 문자열. 역할이 없는 계정은 비활성 계정과 같이 거절한다. |
+
+- 표준 JPA 매핑(`@ElementCollection` + `@Enumerated(STRING)`)만 사용하며 DB 전용 타입·함수·ID 생성 방식이 없다. 인증 조회는 PK `find`이다.
+- 로그인은 읽기 전용 트랜잭션이며 계정 행을 갱신하지 않는다. 실패 횟수·잠금·마지막 로그인 시각은 저장하지 않는다(정책 미확정).
+- 애플리케이션 코드·설정·테스트에 실제 계정이나 기본 비밀번호를 두지 않는다. 계정 등록 절차는 [계정 등록](access-control.md#로컬-계정-등록-절차)을 따른다.
+- 테스트 전용 H2에서만 검증했다. 운영 DB의 물리 DDL·boolean/timestamp 타입 매핑·FK·마이그레이션(ICARE-54)은 미적용이다.
+
 ## 남은 작업과 검증 범위
 
 JPA 초기 설정에 이어 동의 문안·현재 상태·변경 이력의 엔티티, Repository, 서비스 트랜잭션과 본인/관리자 JSON API를 구현했다. [동의 체크포인트](consent.md)에 매핑·계약·잔여 작업을 기록한다. 아이정보 엔티티/REST 및 URL ACL 경계는 [아이정보 접근 경계](access-control.md#아이정보-rest-접근-경계--icare-18)를 따른다. DB 마이그레이션·실제 연결은 아직 구현하지 않았으며 EntityManagerFactory 설정만으로 ICARE-46이나 동의 기능을 완료 처리하지 않는다.
