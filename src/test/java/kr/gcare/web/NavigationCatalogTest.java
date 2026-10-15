@@ -69,6 +69,10 @@ public class NavigationCatalogTest {
         assertThat(links, hasEntry("매칭 내역", "/admin/match-requests"));
         assertThat(catalog.menusFor(MemberRole.ADMIN), hasItem("매칭 내역"));
         assertThat(catalog.menusFor(MemberRole.ADMIN), not(hasItem("매칭 내역·정정")));
+        assertThat(links, hasEntry("지원 대상자 명단", "/admin/voucher-eligible-users"));
+        assertThat(catalog.menusFor(MemberRole.ADMIN), hasItem("지원 대상자 명단"));
+        assertThat(catalog.menusFor(MemberRole.USER), not(hasItem("지원 대상자 명단")));
+        assertThat(catalog.linksFor(MemberRole.USER).containsValue("/admin/voucher-eligible-users"), is(false));
         assertThat(links.containsKey("활동 실적·만족도·후기"), is(false));
         assertThat(links.containsKey("바우처 청구 현황"), is(false));
         assertThat(links.containsKey("운영 통계·엑셀"), is(false));

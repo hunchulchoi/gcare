@@ -48,3 +48,7 @@ Orca 내장 브라우저·실제 Thymeleaf/원본 module/CDN/htmx API/MockMvc/Se
 ## 동의 컨트롤러 후속 정리
 
 본인 동의는 확인창/상태/선택을 추가로 제거하고 정리 후 늦은 JSON/401을 무효화했다. 내부 한 카드 교체 뒤 전체 본인 상태를 다시 읽어 유지 카드의 지워진 revision을0으로 해석하지 않는다. 403/잘못된 응답은 잠금과 오류 안내 초점을 유지한다. Java172/JS85·WAR 및 실제 합성 브라우저 전체/내부 교체·취소·실제 철회 후 늦은JSON·합성 늦은401/pagehide/403 초점을 검증했다. [세부 계약·증거·잔여 검수](consent.md#동의-화면-교체이탈-및-늦은-응답-보호)를 참고한다.
+
+## 돌봄 수요 사본 이력 모듈 등록 — ICARE-51
+
+`care-demand-snapshots.html`의 인라인 스크립트를 `care-demand-snapshots.js`로 옮겨 `app.js`의 `registerPageModules`에 `[data-demand-snapshots]`로 등록했다. 루트 교체·pagehide 시 page-modules가 반환된 cleanup을 호출하며 cleanup은 목록/상세 요청 abort, debounce 해제, form/root 리스너 해제, 자녀 표 비우기를 수행하고 반복 호출해도 한 번만 실행한다. 모듈 자체는 pagehide 리스너를 따로 등록하지 않는다. 브라우저에서의 실제 htmx 교체 검수는 미검증이다. 상세는 [돌봄 수요 문서](care-demands.md#프런트엔드-스택--icare-51-개정)를 참고한다.
