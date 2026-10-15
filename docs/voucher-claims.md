@@ -206,7 +206,7 @@
 
 ## 8. 구현 결과 — ICARE-39
 
-본인 다건 청구 API v0을 구현했다. 계약은 [rest-api — 다건 바우처 청구](rest-api.md#다건-바우처-청구--icare-39-구현-v0), 저장 구조는 [data-model — VoucherClaim 구현 매핑](data-model.md#voucherclaim--voucherclaimitem-구현-매핑--icare-39)에 있다. §4.5의 가칭 경로는 `/api/user/voucher-claims`로 확정했다. 공단 합의·운영 검수·ICARE-40/41은 완료되지 않았다.
+본인 다건 청구 API v0을 구현했다. 계약은 [rest-api — 다건 바우처 청구](rest-api.md#다건-바우처-청구--icare-39-구현-v0), 저장 구조는 [data-model — VoucherClaim 구현 매핑](data-model.md#voucherclaim--voucherclaimitem-구현-매핑--icare-39)에 있다. §4.5의 가칭 경로는 `/api/user/voucher-claims`로 확정했다. 공단 합의·운영 검수·ICARE-40/41은 완료되지 않았다. §3~§5의 "전역 UNIQUE" 서술은 초안이며 취소·재청구 임시 구현으로 [§8.6](#86-정책-인터페이스와-취소재청구)의 잠금 테이블 방식으로 대체됐다.
 
 ### 8.1 게이트 순서와 중복 청구 보장
 
@@ -217,30 +217,49 @@
 5. 선택한 본인 `MatchRequest` 행을 ID 순서로 `PESSIMISTIC_WRITE` 잠근 뒤 청구 조건(`CONFIRMED`·양측 확정·돌봄 종료·본인 완료 `USED` 후기)과 기존 명세를 다시 확인한다. 한 건이라도 실패하면 전체 거절한다.
 6. 헤더와 명세를 한 트랜잭션에 저장한다.
 
-중복 청구 방어는 3중이다. (a) 서비스의 행 잠금 후 재확인, (b) `gcare_voucher_claim_item.match_request_id` 전역 UNIQUE(최종 방어선), (c) 같은 회원·같은 키의 `uk_voucher_claim_request`. 유니크 위반이 나면 컨트롤러가 새 트랜잭션에서 같은 키의 기존 청구를 찾아 200으로 재생하고, 없으면 409 `VOUCHER_USAGE_ALREADY_CLAIMED`를 반환한다. 동시 제출 테스트에서 같은 이용내역을 4개 스레드가 다른 키로 제출해도 청구 1건·명세 2건만 남고 나머지는 409이며, 같은 키 3개 동시 재전송은 청구 1건과 같은 `claimId`를 반환한다.
+중복 청구 방어는 3중이다. (a) 서비스의 행 잠금 후 재확인, (b) `gcare_voucher_claim_usage_lock.match_request_id` PK(활성 청구 중복의 최종 방어선, §8.6), (c) 같은 회원·같은 키의 `uk_voucher_claim_request`. 유니크 위반이 나면 컨트롤러가 새 트랜잭션에서 같은 키의 기존 청구를 찾아 200으로 재생하고, 없으면 409 `VOUCHER_USAGE_ALREADY_CLAIMED`를 반환한다. 동시 제출 테스트에서 같은 이용내역을 4개 스레드가 다른 키로 제출해도 청구 1건·명세 2건만 남고 나머지는 409이며, 같은 키 3개 동시 재전송은 청구 1건과 같은 `claimId`를 반환한다.
 
 ### 8.2 금액·스냅샷 규칙 (개발 가정)
 
 - 명세 금액은 **제출 시점**에 청구자의 지원 분류에서 가장 높은 버전의 미보관(`archivedAt` 없음) `VoucherAmountRule`로 정해 `amountRuleId`·`amountVersion`·`lineAmount`로 저장한다. 이용일 기준 버전 선택은 적용기간 정책이 없어 하지 않았다. 한 이용내역당 규칙 금액 1회(고정 금액, 시간·자녀 수 산식 없음)이며 헤더 `totalAmount`는 합계다.
 - 지원 대상자 분류 코드와 유효기간, 확인한 날짜, 입금계좌 버전 ID, 돌봄 기간·돌보미 식별자를 제출 시점 값으로 보존해 이후 변경과 무관하게 청구 조건을 재현한다.
 - 한 청구는 최대 50건이다.
-- 이용(`usageFlag=USED`) 후기만 청구할 수 있다. 미이용은 제외한다(§5.1 활동/이용 불일치 판정과 §5.2 실적 필수 여부는 정책대기라 비교하지 않는다).
-- 계좌 동의 철회 시 청구 차단, 계좌사본 재검사 만료는 정책대기라 제출 시 재검사하지 않는다.
+- 이용(`usageFlag=USED`) 후기만 청구할 수 있다. 미이용은 제외한다. 돌보미가 해당 건을 미활동(`INACTIVE`)으로 등록했으면 청구할 수 없고, 실적 등록은 필수가 아니다(임의 결정, §8.6).
+- 제출 시 입금계좌 수집 동의(철회 여부)와 최신 통장 사본 CLEAN을 다시 확인한다. 동의가 철회됐으면 403 `VOUCHER_ACCOUNT_CONSENT_REQUIRED`다.
 - 제출 때 선택 메모(`note`)를 보내면 업무 단계별 메모(`VOUCHER_CLAIM`, 단계 `VOUCHER_CLAIM_SUBMITTED`)로 연결한다. 청구자와 관리자만 읽는다([work-notes 체크포인트 4](work-notes.md#체크포인트-4--바우처-청구-연결-icare-58--icare-39)).
-- 청구 상태는 `SUBMITTED` 하나뿐이다. 취소·재청구(§5.3), 관리자 조회·심사(ICARE-40), 지급(ICARE-41)은 제공하지 않으며 정책대기다.
+- 청구 상태는 `SUBMITTED`, `CANCELLED`, `APPROVED`, `REJECTED`, `PAID`다. 청구자는 `SUBMITTED` 청구를 취소할 수 있고 취소한 이용내역은 다시 청구할 수 있다(§8.6). 승인·반려·지급 전이는 정책 메서드만 있고 관리자 엔드포인트는 ICARE-40/41에서 연결한다.
 
 ### 8.3 화면과 메뉴
 
 - `/user/voucher-claims`(USER, 지원 대상자·필수 동의 미충족 시 403 안내만 렌더링): 청구 가능 이용내역 표(TanStack Table Core, 서버 검색·정렬·페이지, 행 선택·현재 페이지 전체 선택·선택 해제, 선택 건수와 예상 금액 미리보기), 선택 메모와 공개 범위, SweetAlert2 확인 후 제출, 내 청구 내역 표와 명세 보기.
 - 입금계좌가 없거나 계좌사본이 CLEAN이 아니면 안내문을 보이고 제출 버튼을 막는다(서버도 409로 다시 막는다). 한 번에 선택할 수 있는 건수는 서버가 알려 주는 최대치(50)다.
 - 제출은 같은 선택이면 응답을 못 받았을 때 같은 Idempotency-Key로 다시 보내 중복 청구를 만들지 않는다. 선택이 바뀌면 새 키를 쓴다. 409·404 응답이면 선택을 비우고 목록을 다시 불러온다.
+- 내 청구 내역의 `SUBMITTED` 청구 행과 명세에 "청구 취소" 버튼이 있다. SweetAlert2 확인을 기다린 뒤 취소 API를 호출하고, 처리 중에는 버튼을 막아 중복 요청을 방지하며, 완료 후 청구 가능 목록·내 청구 내역·열린 명세를 다시 조회한다. 확인 창을 닫으면 요청하지 않고 버튼으로 초점을 돌려준다. 상태 라벨은 제출됨·취소됨·승인됨·반려됨·지급 완료다.
 - 메뉴: 이용자 메뉴·서비스 전체 메뉴의 "바우처 청구"와 "입금계좌 관리"(`/user/voucher-account`)를 연결했다.
 - 미검증: 실제 브라우저·키보드·스크린리더·모바일 검수. 단위 테스트는 가짜 DOM 기준이다.
 
 ### 8.4 후기 연계
 
-후기 응답의 `voucherClaimEligible`은 지원 대상자(오늘)·완료 `USED` 후기·미청구를 모두 만족할 때 true다. 계좌 준비 여부는 이용내역 단위 사실이 아니므로 반영하지 않는다.
+후기 응답의 `voucherClaimEligible`은 지원 대상자(오늘)이고 청구 가능 판정 정책을 만족하며(완료 `USED` 후기, 미활동 아님) 활성 청구가 없을 때 true다. 계좌 준비 여부는 이용내역 단위 사실이 아니므로 반영하지 않는다.
 
 ### 8.5 미검증
 
 운영 DB 제품·DDL, 실제 DB에서의 잠금·유니크 동작(테스트는 H2), 브라우저 실제 조작, 공단 정책 합의는 검증하지 않았다.
+
+### 8.6 정책 인터페이스와 취소·재청구
+
+사용자 지시(2026-10-15)에 따라 정책 결정 지점을 인터페이스로 분리하고 기본 구현은 임시 결정이다. 확정 전 값은 [정책 협의 목록 §2](policy-consultation.md)에 있고 협의 결과가 나오면 기본 구현만 바꾼다. 이 절은 §5.1~5.3의 미합의 쟁점을 임시 기준으로 구현했다는 뜻이며 합의 완료를 의미하지 않는다.
+
+| 인터페이스 | 기본 구현 | 임시 결정 |
+| --- | --- | --- |
+| `VoucherAmountPolicy` (`ruleFor`, `lineAmount`) | `DefaultVoucherAmountPolicy` | 이용 1건당 고정 금액. 제출 시점에 청구자 지원 분류의 최신 미보관 금액 규칙을 쓴다(이용일 기준 아님). |
+| `VoucherClaimabilityPolicy` (`condition`, JPQL 조건) | `DefaultVoucherClaimabilityPolicy` | 양측 확정·돌봄 종료·본인 후기 완료이고 `USED`. 돌보미가 `INACTIVE`로 등록한 건은 제외. 실적 등록은 필수 아님. 청구 가능 목록, 제출 재검사, 후기 `voucherClaimEligible`이 같은 조건을 쓴다. |
+| `VoucherClaimStatusPolicy` (`allows`, `releasesUsages`) | `DefaultVoucherClaimStatusPolicy` | `SUBMITTED→CANCELLED`(청구자), `SUBMITTED→APPROVED/REJECTED`(관리자), `APPROVED→PAID`(관리자). 취소만 이용내역을 해제하고 반려·승인·지급은 잠금을 유지한다. |
+
+제출 재검사(한 곳, `VoucherClaimService.requireAccountReady`): 입금계좌 수집 동의가 철회되지 않았고 현재 계좌 버전의 최신 사본이 CLEAN이어야 한다.
+
+**취소 API**: `POST /api/user/voucher-claims/{claimId}/cancel` (USER 본인, CSRF). `SUBMITTED`만 `CANCELLED`로 바꾸고 `cancelledAt`을 기록한다. 이미 취소된 청구에 다시 보내면 200으로 같은 취소 결과를 돌려준다(멱등). 다른 상태는 409 `VOUCHER_CLAIM_NOT_CANCELLABLE`, 타인·없는 청구는 404 `VOUCHER_CLAIM_NOT_FOUND`다. 청구 행을 `PESSIMISTIC_WRITE`로 잠그고 처리하므로 동시 취소는 한 번만 반영된다.
+
+**재청구와 스키마 변경**: 명세의 `match_request_id` 전역 UNIQUE를 `(claim_id, match_request_id)` UNIQUE로 바꾸어 취소된 청구와 명세를 이력으로 보존한다. 활성 청구의 중복 차단은 새 테이블 `gcare_voucher_claim_usage_lock`(PK `match_request_id`, `claim_id` FK, `locked_at`)이 맡는다. 제출 트랜잭션에서 청구와 함께 잠금 행을 넣고 취소 때 삭제한다. 표준 JPA 매핑이라 DB 제품에 의존하지 않는다. 청구 헤더에는 `cancelled_at` 열이 추가됐다. 운영 DB는 이 변경을 승인된 마이그레이션으로 반영해야 한다(ICARE-54, 미반영). 같은 이용내역을 동시에 제출하면 행 잠금 뒤 잠금 테이블 확인과 PK로 한 건만 성공한다. 취소와 신규 제출이 경쟁하면 신규 제출은 취소가 커밋된 뒤에만 성공하고 아니면 409다.
+
+같은 `Idempotency-Key`를 취소된 청구에 다시 보내면 취소된 청구를 그대로 돌려주므로 재청구에는 새 키가 필요하다. 미검증: 운영 DB에서의 잠금·동시성(테스트는 H2), 마이그레이션 스크립트.

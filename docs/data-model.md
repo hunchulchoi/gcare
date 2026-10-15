@@ -1145,8 +1145,10 @@ ICARE-14의 [공개 범위 작성본 REST](review-categories.md#프로필-공개
 
 ## VoucherClaim · VoucherClaimItem 구현 매핑 — ICARE-39
 
-`gcare_voucher_claim`(헤더, 제출 시 스냅샷): claim_id(UUID PK), member_id, request_key(Idempotency-Key)와 `uk_voucher_claim_request(member_id, request_key)`, request_fingerprint(정렬한 이용내역 ID의 SHA-256, 같은 키 재전송 검증), status(현재 `SUBMITTED`), submitted_at, category_code·eligible_valid_from·eligible_valid_to·eligible_checked_on(제출 시 지원 대상자 스냅샷), account_version_id(제출 시 `VoucherAccount` 현재 버전 ID), total_amount, item_count. 헤더에 단일 금액 버전은 두지 않는다.
+`gcare_voucher_claim`(헤더, 제출 시 스냅샷): claim_id(UUID PK), member_id, request_key(Idempotency-Key)와 `uk_voucher_claim_request(member_id, request_key)`, request_fingerprint(정렬한 이용내역 ID의 SHA-256, 같은 키 재전송 검증), status(`SUBMITTED`·`CANCELLED`·`APPROVED`·`REJECTED`·`PAID`), cancelled_at(취소 시각, 취소 전 null; 이 두 열만 제출 후 바뀐다), submitted_at, category_code·eligible_valid_from·eligible_valid_to·eligible_checked_on(제출 시 지원 대상자 스냅샷), account_version_id(제출 시 `VoucherAccount` 현재 버전 ID), total_amount, item_count. 헤더에 단일 금액 버전은 두지 않는다.
 
-`gcare_voucher_claim_item`(명세): claim_item_id(UUID PK), claim_id, **match_request_id `uk_voucher_claim_item_usage` 전역 UNIQUE**(동일 이용내역 중복 청구의 최종 DB 방어선), caregiver_id, care_start_at, care_end_at(돌봄 기간 스냅샷), category_code, amount_rule_id, amount_version, line_amount(제출 시 금액 스냅샷). 이후 금액 규칙·지원 분류가 바뀌어도 기존 명세는 변하지 않는다.
+`gcare_voucher_claim_item`(명세): claim_item_id(UUID PK), claim_id, `uk_voucher_claim_item_usage(claim_id, match_request_id)` UNIQUE(한 청구 안에서 한 번만; 취소된 청구의 명세는 이력으로 남으므로 같은 이용내역이 여러 청구에 나올 수 있다), caregiver_id, care_start_at, care_end_at(돌봄 기간 스냅샷), category_code, amount_rule_id, amount_version, line_amount(제출 시 금액 스냅샷). 이후 금액 규칙·지원 분류가 바뀌어도 기존 명세는 변하지 않는다.
+
+`gcare_voucher_claim_usage_lock`(활성 청구 잠금): **match_request_id PK**(동일 이용내역의 동시 활성 청구를 막는 최종 DB 방어선), claim_id FK, locked_at. 제출 트랜잭션에서 청구와 함께 넣고 청구 취소 시 삭제한다. 승인·반려·지급 청구는 잠금을 유지한다(임시 결정). 표준 JPA 매핑이며 DB 제품 전용 기능을 쓰지 않는다. 기존 환경에서 이 구조로 바꾸려면 명세의 전역 UNIQUE 삭제와 `cancelled_at` 열·잠금 테이블 추가를 승인된 마이그레이션으로 반영해야 하며(ICARE-54, 미반영) 기존 명세는 잠금 행으로 채워야 한다. 정책 인터페이스는 [바우처 청구 §8.6](voucher-claims.md#86-정책-인터페이스와-취소재청구)을 따른다.
 
 논리 모델의 `VoucherAccountSnapshot`은 만들지 않았다. 입금계좌 버전(`gcare_voucher_account_version`)이 이미 불변이므로 헤더가 그 버전 ID를 참조한다(개발 가정, 계좌 증빙 참조 정책 합의 시 재검토). FK 제약과 운영 DDL은 DB 확정 후 마이그레이션에서 정한다.
