@@ -392,4 +392,32 @@ public class VoucherClaimApiTest {
         code(claim(user,key(),"{\"matchRequestIds\":[\""+id+"\"],\"note\":{\"body\":\"x\",\"visibility\":\"NOPE\"}}",400),"INVALID_VOUCHER_CLAIM_NOTE");
         assertEquals(0,count("gcare_voucher_claim"));
     }
+    @Test public void claimantSeesOwnRejectReasonAndDecisionTimeAfterAdminRejects() throws Exception {
+        String a=usage("claim-user");account(user,true);String claimId=tree(claim(user,key(),body(a),201)).get("claimId").asText();
+        JsonNode before=tree(mvc.perform(get(API+"/"+claimId).with(authentication(user))).andExpect(status().isOk()).andReturn());
+        assertTrue(before.get("rejectReason").isNull());assertTrue(before.get("decidedAt").isNull());
+        mvc.perform(post("/api/admin/voucher-claims/"+claimId+"/reject").with(authentication(admin)).with(csrf()).contentType("application/json").content("{\"reason\":\"계좌사본 확인 불가\"}")).andExpect(status().isOk());
+        JsonNode after=tree(mvc.perform(get(API+"/"+claimId).with(authentication(user))).andExpect(status().isOk()).andReturn());
+        assertEquals("REJECTED",after.get("status").asText());assertEquals("계좌사본 확인 불가",after.get("rejectReason").asText());assertTrue(after.get("decidedAt").asLong()>0);
+        mvc.perform(get(API+"/"+claimId).with(authentication(other))).andExpect(status().isNotFound());
+        JsonNode list=tree(mvc.perform(get(API).with(authentication(user))).andExpect(status().isOk()).andReturn());
+        assertEquals("REJECTED",list.get("items").get(0).get("status").asText());assertFalse(list.get("items").get(0).has("rejectReason"));
+    }
+    @Test public void claimantSeesPaidDateAndAmountOfTheEffectivePayoutOnly() throws Exception {
+        String a=usage("claim-user");account(user,true);String claimId=tree(claim(user,key(),body(a),201)).get("claimId").asText();
+        assertTrue(tree(mvc.perform(get(API+"/"+claimId).with(authentication(user))).andExpect(status().isOk()).andReturn()).get("payout").isNull());
+        String url="/api/admin/voucher-claims/"+claimId;
+        mvc.perform(post(url+"/approve").with(authentication(admin)).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isOk());
+        String today=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString();
+        mvc.perform(post(url+"/payouts").with(authentication(admin)).with(csrf()).header("Idempotency-Key",key()).contentType("application/json")
+            .content("{\"paidOn\":\""+today+"\",\"amount\":30000,\"transferReference\":\"TR-SECRET-1\"}")).andExpect(status().isCreated());
+        mvc.perform(post(url+"/payouts").with(authentication(admin)).with(csrf()).header("Idempotency-Key",key()).contentType("application/json")
+            .content("{\"paidOn\":\""+today+"\",\"amount\":28000,\"differenceReason\":\"공제 사유 비공개\"}")).andExpect(status().isCreated());
+        MvcResult result=mvc.perform(get(API+"/"+claimId).with(authentication(user))).andExpect(status().isOk()).andReturn();
+        JsonNode detail=tree(result);
+        assertEquals("PAID",detail.get("status").asText());assertEquals(today,detail.get("payout").get("paidOn").asText());assertEquals(28000,detail.get("payout").get("amount").asLong());
+        String text=result.getResponse().getContentAsString();
+        assertFalse(text.contains("TR-SECRET-1"));assertFalse(text.contains("공제 사유"));assertFalse(detail.get("payout").has("transferReference"));
+        mvc.perform(get(API+"/"+claimId).with(authentication(other))).andExpect(status().isNotFound());
+    }
 }

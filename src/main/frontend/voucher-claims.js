@@ -18,6 +18,16 @@ const MESSAGES = {
 };
 const STATUS_LABELS = { SUBMITTED: '제출됨', CANCELLED: '취소됨', APPROVED: '승인됨', REJECTED: '반려됨', PAID: '지급 완료' };
 
+/** Processing result lines of an own claim: the rejection reason and the effective payout (date and amount only). Text only, never HTML. */
+export function processingLines(claim) {
+  const lines = [];
+  if (claim?.status === 'REJECTED' && typeof claim.rejectReason === 'string' && claim.rejectReason) lines.push(`반려 사유: ${claim.rejectReason}`);
+  if (claim?.payout && typeof claim.payout.paidOn === 'string' && Number.isSafeInteger(claim.payout.amount)) {
+    lines.push(`지급일 ${claim.payout.paidOn} · 지급액 ${Number(claim.payout.amount).toLocaleString('ko-KR')}원`);
+  }
+  return lines;
+}
+
 export function registerVoucherClaims(doc, swal) {
   const root = doc.querySelector('[data-voucher-claims]');
   if (!root) return () => {};
@@ -210,7 +220,12 @@ export function registerVoucherClaims(doc, swal) {
       const heading = doc.createElement('p');
       heading.textContent = `${STATUS_LABELS[claim.status] || claim.status} · 청구 합계 ${won(claim.totalAmount)} · ${claim.itemCount}건 · 지원 분류 ${claim.categoryCode}`
         + (Number.isSafeInteger(claim.cancelledAt) ? ` · 취소 ${date(claim.cancelledAt)}` : '');
-      detail.replaceChildren(heading, list);
+      const results = processingLines(claim).map(text => {
+        const line = doc.createElement('p');
+        line.textContent = text;
+        return line;
+      });
+      detail.replaceChildren(heading, ...results, list);
       if (claim.status === 'SUBMITTED') detail.append(cancelButton(claim));
       shownClaimId = claim.claimId;
       detail.focus();

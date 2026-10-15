@@ -3,11 +3,13 @@ package kr.gcare.web;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.util.*;
+import java.util.concurrent.*;
 import javax.sql.DataSource;
 import com.fasterxml.jackson.databind.*;
 import kr.gcare.config.*;
 import kr.gcare.persistence.consent.ConsentState;
 import kr.gcare.security.MemberRole;
+import kr.gcare.service.AdminVoucherClaimService;
 import kr.gcare.service.ConsentService;
 import kr.gcare.support.FileTransferResponses;
 import kr.gcare.support.PersistenceTestConfig;
@@ -103,7 +105,7 @@ public class AdminVoucherClaimApiTest {
         assertFalse(all.toString().contains(NUMBER));
     }
     @Test public void listRejectsInvalidFilters() throws Exception {
-        for(String q:new String[]{"?status=PAID","?page=-1","?size=0","?size=101","?sort=memberId,asc","?sort=submittedAt","?submittedFrom=9&submittedTo=1","?submittedFrom=abc","?memberId="+new String(new char[300]).replace('\0','a')})
+        for(String q:new String[]{"?status=BOGUS","?page=-1","?size=0","?size=101","?sort=memberId,asc","?sort=submittedAt","?submittedFrom=9&submittedTo=1","?submittedFrom=abc","?memberId="+new String(new char[300]).replace('\0','a')})
             assertEquals(q,"INVALID_ADMIN_VOUCHER_CLAIM_SEARCH",fetch(API+q,400).get("code").asText());
     }
     @Test public void detailShowsSnapshotsMaskedAccountProofLinkAndNoteLink() throws Exception {
@@ -145,7 +147,7 @@ public class AdminVoucherClaimApiTest {
     }
     @Test public void exportRejectsInvalidFilterAndTooManyRows() throws Exception {
         claim("vc-owner","support-a",DAY,1,2,3);
-        mvc.perform(get(API+"/export.csv?status=PAID").with(authentication(admin))).andExpect(status().isBadRequest());
+        mvc.perform(get(API+"/export.csv?status=BOGUS").with(authentication(admin))).andExpect(status().isBadRequest());
         Map<String,Object> limit=new HashMap<>();limit.put("gcare.voucher-claim.export-max-rows","2");
         ((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().addFirst(new MapPropertySource("export-limit",limit));
         mvc.perform(get(API+"/export.csv").with(authentication(admin))).andExpect(status().isPayloadTooLarge());
@@ -159,5 +161,134 @@ public class AdminVoucherClaimApiTest {
                 mvc.perform(get(url).with(authentication(member("vc-owner","Synthetic",role)))).andExpect(status().isForbidden());
             mvc.perform(get(url).with(user("forged").roles("ADMIN"))).andExpect(status().isForbidden());
         }
+    }
+
+    // ---- processing (approve / reject / bulk approve)
+
+    private JsonNode act(Authentication who,String url,String body,int expected) throws Exception {
+        MvcResult r=mvc.perform(post(url).with(authentication(who)).with(csrf()).contentType("application/json").content(body)).andExpect(status().is(expected))
+            .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store"))).andReturn();
+        return json.readTree(r.getResponse().getContentAsString());
+    }
+    private int count(String sql,Object... args){return jdbc.queryForObject(sql,Integer.class,args);}
+    private void setStatus(String id,String status){jdbc.update("update gcare_voucher_claim set status=? where claim_id=?",status,id);}
+
+    @Test public void approveMovesSubmittedToApprovedAndRecordsAuditNotificationAndIsIdempotent() throws Exception {
+        String id=claim("vc-owner","support-a",DAY,30000);
+        JsonNode first=act(admin,API+"/"+id+"/approve","{}",200);
+        assertEquals("APPROVED",first.get("status").asText());assertTrue(first.get("changed").asBoolean());assertEquals(1,first.get("notificationPreviews").size());
+        assertEquals("APPROVED",jdbc.queryForObject("select status from gcare_voucher_claim where claim_id=?",String.class,id));
+        assertEquals(1,count("select count(*) from gcare_admin_audit where entity_type='VOUCHER_CLAIM' and entity_id=? and action='APPROVE' and before_status='SUBMITTED' and after_status='APPROVED' and admin_member_id='vc-admin'",id));
+        assertEquals(1,count("select count(*) from gcare_notification_event where business_send_key=? and event_kind='VOUCHER_CLAIM_APPROVED' and recipient_member_id='vc-owner'","VOUCHER_CLAIM_APPROVED:"+id));
+        JsonNode again=act(admin,API+"/"+id+"/approve","{}",200);
+        assertEquals("APPROVED",again.get("status").asText());assertFalse(again.get("changed").asBoolean());assertEquals(0,again.get("notificationPreviews").size());
+        assertEquals(1,count("select count(*) from gcare_admin_audit where entity_id=?",id));
+        assertEquals(1,count("select count(*) from gcare_notification_event where business_send_key like ?","VOUCHER_CLAIM_%:"+id));
+        assertEquals("APPROVED",fetch(API+"/"+id,200).get("status").asText());
+    }
+    @Test public void approveStoresOptionalLinkedAdminNoteOnce() throws Exception {
+        String id=claim("vc-owner","support-a",DAY,30000);
+        String body="{\"note\":{\"body\":\"서류 확인 완료\",\"visibility\":\"INTERNAL\"}}";
+        act(admin,API+"/"+id+"/approve",body,200);act(admin,API+"/"+id+"/approve",body,200);
+        assertEquals(1,count("select count(*) from gcare_work_note where subject_id=? and stage='VOUCHER_CLAIM_APPROVED' and author_role='ADMIN'",id));
+        assertEquals("INVALID_VOUCHER_CLAIM_NOTE",act(admin,API+"/"+claim("vc-owner","support-a",DAY,1)+"/approve","{\"note\":{\"body\":\"\",\"visibility\":\"PUBLIC\"}}",400).get("code").asText());
+    }
+    @Test public void rejectNeedsReasonStoresItEncryptedAndKeepsUsagesLocked() throws Exception {
+        String id=claim("vc-owner","support-a",DAY,30000);
+        jdbc.update("insert into gcare_voucher_claim_usage_lock(match_request_id,claim_id,locked_at) select match_request_id,claim_id,current_timestamp from gcare_voucher_claim_item where claim_id=?",id);
+        for(String bad:new String[]{"{}","{\"reason\":\"  \"}","{\"reason\":\""+new String(new char[501]).replace('\0','가')+"\"}"})
+            assertEquals(bad,"INVALID_VOUCHER_CLAIM_REJECTION",act(admin,API+"/"+id+"/reject",bad,400).get("code").asText());
+        assertEquals("SUBMITTED",jdbc.queryForObject("select status from gcare_voucher_claim where claim_id=?",String.class,id));
+        JsonNode done=act(admin,API+"/"+id+"/reject","{\"reason\":\"계좌사본 불일치\"}",200);
+        assertEquals("REJECTED",done.get("status").asText());assertTrue(done.get("changed").asBoolean());
+        byte[] stored=jdbc.queryForObject("select reject_reason_enc from gcare_voucher_claim where claim_id=?",byte[].class,id);
+        assertFalse(new String(stored,StandardCharsets.UTF_8).contains("계좌사본"));
+        assertEquals("계좌사본 불일치",fetch(API+"/"+id,200).get("rejectReason").asText());
+        assertEquals(1,count("select count(*) from gcare_voucher_claim_usage_lock where claim_id=?",id));
+        assertEquals(1,count("select count(*) from gcare_admin_audit where entity_id=? and action='REJECT' and after_status='REJECTED'",id));
+        assertEquals(1,count("select count(*) from gcare_notification_event where business_send_key=?","VOUCHER_CLAIM_REJECTED:"+id));
+        assertFalse(act(admin,API+"/"+id+"/reject","{\"reason\":\"계좌사본 불일치\"}",200).get("changed").asBoolean());
+        assertEquals(1,count("select count(*) from gcare_notification_event where business_send_key like ?","VOUCHER_CLAIM_%:"+id));
+        assertEquals(1,count("select count(*) from gcare_admin_audit where entity_id=?",id));
+    }
+    @Test public void staleOrDisallowedTransitionsAreConflicts() throws Exception {
+        String rejected=claim("vc-owner","support-a",DAY,1),approved=claim("vc-owner","support-a",DAY,1),cancelled=claim("vc-owner","support-a",DAY,1);
+        act(admin,API+"/"+rejected+"/reject","{\"reason\":\"x\"}",200);act(admin,API+"/"+approved+"/approve","{}",200);setStatus(cancelled,"CANCELLED");
+        assertEquals("VOUCHER_CLAIM_STATE_CONFLICT",act(admin,API+"/"+rejected+"/approve","{}",409).get("code").asText());
+        assertEquals("VOUCHER_CLAIM_STATE_CONFLICT",act(admin,API+"/"+approved+"/reject","{\"reason\":\"x\"}",409).get("code").asText());
+        assertEquals("VOUCHER_CLAIM_STATE_CONFLICT",act(admin,API+"/"+cancelled+"/approve","{}",409).get("code").asText());
+        assertEquals("VOUCHER_CLAIM_NOT_FOUND",act(admin,API+"/"+UUID.randomUUID()+"/approve","{}",404).get("code").asText());
+        assertEquals("INVALID_ADMIN_VOUCHER_CLAIM_ID",act(admin,API+"/nope/approve","{}",400).get("code").asText());
+        assertEquals(2,count("select count(*) from gcare_admin_audit"));
+    }
+    @Test public void concurrentApproveAndRejectDecideOnce() throws Exception {
+        String id=claim("vc-owner","support-a",DAY,1);
+        ExecutorService pool=Executors.newFixedThreadPool(2);CountDownLatch go=new CountDownLatch(1);
+        Future<Integer> a=pool.submit(()->{go.await();return mvc.perform(post(API+"/"+id+"/approve").with(authentication(admin)).with(csrf()).contentType("application/json").content("{}")).andReturn().getResponse().getStatus();});
+        Future<Integer> r=pool.submit(()->{go.await();return mvc.perform(post(API+"/"+id+"/reject").with(authentication(admin)).with(csrf()).contentType("application/json").content("{\"reason\":\"x\"}")).andReturn().getResponse().getStatus();});
+        go.countDown();List<Integer> codes=Arrays.asList(a.get(20,TimeUnit.SECONDS),r.get(20,TimeUnit.SECONDS));pool.shutdown();
+        Collections.sort(codes);assertEquals(Arrays.asList(200,409),codes);
+        assertEquals(1,count("select count(*) from gcare_admin_audit where entity_id=?",id));
+        assertEquals(1,count("select count(*) from gcare_notification_event where business_send_key like ?","VOUCHER_CLAIM_%:"+id));
+    }
+    @Test public void bulkApproveReportsEveryIdAndIsRepeatable() throws Exception {
+        String a=claim("vc-owner","support-a",DAY,1),b=claim("vc-owner","support-a",DAY,1),done=claim("vc-owner","support-a",DAY,1),cancelled=claim("vc-owner","support-a",DAY,1),missing=UUID.randomUUID().toString();
+        act(admin,API+"/"+done+"/approve","{}",200);setStatus(cancelled,"CANCELLED");
+        String body=json.writeValueAsString(Collections.singletonMap("claimIds",Arrays.asList(a,b,done,cancelled,missing)));
+        JsonNode result=act(admin,API+"/approvals",body,200);
+        Map<String,String> outcome=new HashMap<>();for(JsonNode row:result.get("results"))outcome.put(row.get("claimId").asText(),row.get("result").asText());
+        assertEquals("APPROVED",outcome.get(a));assertEquals("APPROVED",outcome.get(b));assertEquals("ALREADY_APPROVED",outcome.get(done));assertEquals("CONFLICT",outcome.get(cancelled));assertEquals("NOT_FOUND",outcome.get(missing));
+        assertEquals(2,result.get("approved").asInt());assertEquals(3,count("select count(*) from gcare_voucher_claim where status='APPROVED'"));
+        assertEquals(3,count("select count(*) from gcare_admin_audit where action='APPROVE'"));assertEquals(3,count("select count(*) from gcare_notification_event where event_kind='VOUCHER_CLAIM_APPROVED'"));
+        assertEquals(0,act(admin,API+"/approvals",body,200).get("approved").asInt());
+        assertEquals(3,count("select count(*) from gcare_admin_audit where action='APPROVE'"));
+    }
+    @Test public void bulkApproveValidatesIdList() throws Exception {
+        List<String> many=new ArrayList<>();for(int i=0;i<101;i++)many.add(UUID.randomUUID().toString());
+        String dup=UUID.randomUUID().toString();
+        for(Object ids:new Object[]{many,Collections.emptyList(),Arrays.asList(dup,dup),Collections.singletonList("nope")})
+            assertEquals("INVALID_VOUCHER_CLAIM_BULK",act(admin,API+"/approvals",json.writeValueAsString(Collections.singletonMap("claimIds",ids)),400).get("code").asText());
+        assertEquals(100,act(admin,API+"/approvals",json.writeValueAsString(Collections.singletonMap("claimIds",many.subList(0,100))),200).get("results").size());
+    }
+    @Test public void onlyAdminsMayProcessClaims() throws Exception {
+        String id=claim("vc-owner","support-a",DAY,100);
+        for(String url:new String[]{API+"/"+id+"/approve",API+"/"+id+"/reject",API+"/approvals"}){
+            mvc.perform(post(url).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isUnauthorized());
+            for(MemberRole role:new MemberRole[]{MemberRole.USER,MemberRole.CAREGIVER})
+                mvc.perform(post(url).with(authentication(member("vc-owner","Synthetic",role))).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+            mvc.perform(post(url).with(authentication(admin)).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+            mvc.perform(post(url).with(user("forged").roles("ADMIN")).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        }
+        assertEquals("SUBMITTED",jdbc.queryForObject("select status from gcare_voucher_claim where claim_id=?",String.class,id));
+    }
+    @Test public void summaryExcludesCancelledAmountsAndReportsByStatus() throws Exception {
+        String live=claim("vc-owner","support-a",DAY,30000,10000),gone=claim("vc-owner","support-a",DAY,70000);setStatus(gone,"CANCELLED");
+        JsonNode all=fetch(API,200);JsonNode summary=all.get("summary");
+        assertEquals(2,all.get("total").asInt());assertEquals(2,summary.get("claimCount").asInt());assertEquals(2,summary.get("itemCount").asInt());assertEquals(40000,summary.get("amountSum").asLong());
+        assertEquals(1,summary.get("byStatus").get("CANCELLED").get("claimCount").asInt());assertEquals(70000,summary.get("byStatus").get("CANCELLED").get("amountSum").asLong());
+        assertEquals(40000,summary.get("byStatus").get("SUBMITTED").get("amountSum").asLong());
+        assertEquals(0,fetch(API+"?status=CANCELLED",200).get("summary").get("amountSum").asLong());
+        assertEquals(live,fetch(API+"?status=SUBMITTED",200).get("items").get(0).get("claimId").asText());
+    }
+    @Test public void exportAddsStatusPaidDateAndEffectivePaidAmountAndKeepsCancelledClaimsVisible() throws Exception {
+        String paid=claim("vc-owner","support-a",DAY,30000,20000),open=claim("vc-owner","support-a",DAY,10000),gone=claim("vc-owner","support-a",DAY,5000);
+        act(admin,API+"/"+paid+"/approve","{}",200);setStatus(gone,"CANCELLED");
+        String today=java.time.LocalDate.now(AdminVoucherClaimService.ZONE).toString();
+        mvc.perform(post(API+"/"+paid+"/payouts").with(authentication(admin)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString()).contentType("application/json")
+            .content("{\"paidOn\":\""+today+"\",\"amount\":50000}")).andExpect(status().isCreated());
+        mvc.perform(post(API+"/"+paid+"/payouts").with(authentication(admin)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString()).contentType("application/json")
+            .content("{\"paidOn\":\""+today+"\",\"amount\":45000,\"differenceReason\":\"공제\"}")).andExpect(status().isCreated());
+        List<List<String>> rows=FileTransferResponses.parseExcelCsv(mvc.perform(get(API+"/export.csv").with(authentication(admin))).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray(),false);
+        List<String> header=rows.get(0);
+        int claimId=header.indexOf("claimId"),state=header.indexOf("claimStatus"),paidOn=header.indexOf("paidOn"),paidAmount=header.indexOf("paidAmount");
+        assertTrue(paidOn>=0&&paidAmount>=0);assertEquals(header.size()-2,paidOn);
+        assertEquals(5,rows.size());
+        int paidRows=0,cancelledRows=0;
+        for(List<String> row:rows.subList(1,rows.size())) {
+            if(row.get(claimId).equals(paid)){paidRows++;assertEquals("PAID",row.get(state));assertEquals(today,row.get(paidOn));assertEquals("45000",row.get(paidAmount));}
+            else if(row.get(claimId).equals(gone)){cancelledRows++;assertEquals("CANCELLED",row.get(state));}
+            else{assertEquals("",row.get(paidOn));assertEquals("",row.get(paidAmount));}
+        }
+        assertEquals(2,paidRows);assertEquals(1,cancelledRows);
     }
 }

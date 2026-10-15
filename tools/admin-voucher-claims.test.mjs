@@ -49,3 +49,52 @@ test('registration ignores unrelated pages',async()=>{
   const {registerAdminVoucherClaims}=await load();
   assert.equal(typeof registerAdminVoucherClaims({querySelector:()=>null},{}),'function');
 });
+
+test('processing controls exist in the template without inline script or browser dialogs',()=>{
+  for(const hook of ['data-bulk-approve','data-detail-actions','data-action-approve','data-action-reject','data-payout-form','data-detail-payouts','data-payout-difference'])assert.match(template,new RegExp(hook));
+  for(const field of ['name="paidOn"','name="amount"','name="transferReference"','name="differenceReason"'])assert.match(template,new RegExp(field));
+  assert.match(template,/<label for="vc-paid-on">/);assert.match(template,/<label for="vc-paid-diff">/);
+  for(const state of ['APPROVED','REJECTED','PAID','CANCELLED'])assert.match(template,new RegExp(`<option value="${state}">`));
+  assert.doesNotMatch(template,/<script(?![^>]*\bsrc=)[^>]*>/);assert.doesNotMatch(template,/\balert\(|\bconfirm\(|hx-confirm/);
+});
+
+test('status labels cover every claim status',async()=>{
+  const {statusLabel}=await load();
+  assert.deepEqual(['SUBMITTED','CANCELLED','APPROVED','REJECTED','PAID'].map(statusLabel),['제출됨','취소됨','승인됨','반려됨','지급 완료']);
+});
+
+test('payout body needs a reason only when the amount differs from the claim total',async()=>{
+  const {payoutBody,payoutNeedsReason}=await load();
+  assert.equal(payoutNeedsReason(50000,'50000'),false);assert.equal(payoutNeedsReason(50000,'45000'),true);
+  const same=payoutBody({paidOn:'2026-10-15',amount:'50000',transferReference:' TR-1 ',differenceReason:'ignored'},50000);
+  assert.deepEqual(same.body,{paidOn:'2026-10-15',amount:50000,transferReference:'TR-1'});
+  const differs=payoutBody({paidOn:'2026-10-15',amount:'45000',transferReference:'',differenceReason:' 공제 '},50000);
+  assert.deepEqual(differs.body,{paidOn:'2026-10-15',amount:45000,differenceReason:'공제'});
+  assert.match(payoutBody({paidOn:'2026-10-15',amount:'45000',differenceReason:'  '},50000).error,/차액 사유/);
+  for(const amount of ['','0','-1','1.5','abc'])assert.ok(payoutBody({paidOn:'2026-10-15',amount},50000).error,amount);
+  assert.ok(payoutBody({paidOn:'',amount:'1'},1).error);assert.ok(payoutBody({paidOn:'2026-10-15',amount:'1',transferReference:'a'.repeat(65)},1).error);
+});
+
+test('messages and summaries are plain text and keep cancelled claims out of the amount',async()=>{
+  const {processErrorMessage,bulkSummary,summaryText}=await load();
+  assert.match(processErrorMessage(409,'VOUCHER_CLAIM_STATE_CONFLICT'),/이미 바뀌어/);assert.match(processErrorMessage(400,'VOUCHER_PAYOUT_DIFFERENCE_REASON_REQUIRED'),/차액 사유/);
+  assert.match(processErrorMessage(403,'ACCESS_DENIED'),/관리자/);assert.match(processErrorMessage(500,'<b>x</b>'),/확인하지 못했습니다/);
+  assert.equal(bulkSummary({results:[{result:'APPROVED'},{result:'APPROVED'},{result:'CONFLICT'},{result:'NOT_FOUND'},{result:'ALREADY_APPROVED'}]}),'일괄 승인 결과: 승인 2건, 이미 승인 1건, 상태가 달라 제외 1건, 찾을 수 없음 1건.');
+  const text=summaryText({claimCount:2,itemCount:2,amountSum:40000,byStatus:{SUBMITTED:{claimCount:1,amountSum:40000},CANCELLED:{claimCount:1,amountSum:70000},PAID:{claimCount:0,amountSum:0}}});
+  assert.match(text,/청구 2건\(취소 포함\)/);assert.match(text,/금액 40,000원\(취소 제외\)/);assert.match(text,/취소됨 1건 70,000원/);assert.doesNotMatch(text,/지급 완료/);
+});
+
+test('every write waits for a SweetAlert2 answer, sends CSRF and an idempotency key, and never uses native dialogs',()=>{
+  assert.doesNotMatch(source,/\balert\(|\bconfirm\(|innerHTML|hx-confirm/);
+  for(const call of ['approveClaim','rejectClaim','approveSelected']){
+    const start=source.indexOf(`async function ${call}`);const body=source.slice(start,source.indexOf('\n  }\n',start));
+    assert.ok(body.indexOf('await swal.fire')>=0&&body.indexOf('await swal.fire')<body.indexOf('send('),call);
+    assert.match(body,/isConfirmed !== true/,call);
+  }
+  const payout=source.slice(source.indexOf('async function submitPayout'));
+  assert.ok(payout.indexOf('await swal.fire')>=0&&payout.indexOf('await swal.fire')<payout.indexOf('send('));assert.match(payout,/isConfirmed !== true/);
+  assert.match(source,/csrf-token/);assert.match(source,/csrf-header/);assert.match(source,/'Idempotency-Key'/);assert.match(source,/randomUUID/);
+  assert.match(source,/input: 'textarea'/);assert.match(source,/inputValidator/);
+  assert.match(source,/if \(!active \|\| acting\) return;/);assert.match(source,/showDemoNotification/);
+  assert.match(source,/actionController\?\.abort\(\)/);assert.match(source,/removeEventListener\('change', selection\)/);
+});

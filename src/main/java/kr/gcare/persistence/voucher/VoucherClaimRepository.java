@@ -70,6 +70,11 @@ public class VoucherClaimRepository {
     /** The claim with a write lock, so that a cancellation and any other decision on it serialize. */
     public VoucherClaim lockClaim(String claimId){return entityManager.find(VoucherClaim.class,claimId,LockModeType.PESSIMISTIC_WRITE);}
     public void flush(){entityManager.flush();}
+    /** The effective (highest sequence) payout record of a claim, or null. */
+    public VoucherPayout latestPayout(String claimId) {
+        List<VoucherPayout> rows=entityManager.createQuery("select p from VoucherPayout p where p.claimId=:id order by p.sequenceNo desc",VoucherPayout.class).setParameter("id",claimId).setMaxResults(1).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
     public VoucherClaim byRequest(String member,String key) {
         List<VoucherClaim> rows=entityManager.createQuery("select c from VoucherClaim c where c.memberId=:member and c.requestKey=:key",VoucherClaim.class)
             .setParameter("member",member).setParameter("key",key).getResultList();

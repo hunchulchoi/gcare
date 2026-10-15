@@ -1,7 +1,72 @@
 import { downloadResponse } from './file-transfer.js';
+import { showDemoNotification } from './demo-notification.js';
 
-/** Administrator voucher claim view: TanStack core table with server filters, a detail panel, proof download and a CSV export of the same filters. */
-const statusLabels = { SUBMITTED: '제출됨' };
+/**
+ * Administrator voucher claim view: TanStack core table with server filters, a detail panel, proof download and a CSV export of the same filters,
+ * plus claim processing (approve, reject with a reason, bulk approve of selected rows, payout record and correction). Every write waits for a
+ * SweetAlert2 confirmation, sends the CSRF header, locks the controls while it runs and re-fetches the list afterwards.
+ */
+const statusLabels = { SUBMITTED: '제출됨', CANCELLED: '취소됨', APPROVED: '승인됨', REJECTED: '반려됨', PAID: '지급 완료' };
+const BULK_MAX = 100;
+const PROCESS_MESSAGES = {
+  VOUCHER_CLAIM_STATE_CONFLICT: '청구 상태가 이미 바뀌어 처리할 수 없습니다. 목록을 다시 조회했습니다.',
+  VOUCHER_CLAIM_NOT_FOUND: '청구를 찾을 수 없습니다.',
+  INVALID_VOUCHER_CLAIM_REJECTION: '반려 사유를 500자 이하로 입력해 주세요.',
+  INVALID_VOUCHER_CLAIM_NOTE: '업무 메모를 확인해 주세요.',
+  INVALID_VOUCHER_CLAIM_BULK: `일괄 승인은 중복 없이 최대 ${BULK_MAX}건까지 선택할 수 있습니다.`,
+  INVALID_VOUCHER_PAYOUT: '지급일(오늘 이전), 지급액, 이체 참조번호를 확인해 주세요.',
+  VOUCHER_PAYOUT_DIFFERENCE_REASON_REQUIRED: '지급액이 청구 금액과 달라 차액 사유가 필요합니다.',
+  VOUCHER_PAYOUT_KEY_CONFLICT: '같은 요청 번호에 다른 내용이 있습니다. 상세를 다시 열어 주세요.',
+  VOUCHER_CLAIM_WRITE_CONFLICT: '동시에 다른 처리가 있었습니다. 목록을 다시 조회해 주세요.',
+};
+
+/** Message for a failed processing call; unknown codes fall back to a generic text by HTTP status. */
+export function processErrorMessage(status, code) {
+  if (Object.prototype.hasOwnProperty.call(PROCESS_MESSAGES, code)) return PROCESS_MESSAGES[code];
+  if (status === 403) return '관리자 권한이 필요합니다.';
+  return '처리 결과를 확인하지 못했습니다. 목록을 다시 조회해 확인해 주세요.';
+}
+/** Payout is stored as the claim total or with a difference reason; the reason is only needed when the amount differs from the total. */
+export function payoutNeedsReason(total, amountText) {
+  return Number(amountText) !== Number(total);
+}
+/** Builds the payout request body from the form values, or returns {error} with a message for the first invalid value. */
+export function payoutBody(values, total) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(values.paidOn || '')) return { error: '지급일을 입력해 주세요.' };
+  const amount = Number(values.amount);
+  if (!Number.isSafeInteger(amount) || amount < 1) return { error: '지급액은 1원 이상의 정수로 입력해 주세요.' };
+  const body = { paidOn: values.paidOn, amount };
+  const reference = (values.transferReference || '').trim();
+  if (reference) {
+    if (reference.length > 64) return { error: '이체 참조번호는 64자 이하로 입력해 주세요.' };
+    body.transferReference = reference;
+  }
+  if (payoutNeedsReason(total, amount)) {
+    const reason = (values.differenceReason || '').trim();
+    if (!reason) return { error: '지급액이 청구 금액과 달라 차액 사유를 입력해야 합니다.' };
+    if (reason.length > 500) return { error: '차액 사유는 500자 이하로 입력해 주세요.' };
+    body.differenceReason = reason;
+  }
+  return { body };
+}
+/** One-line result of a bulk approval. */
+export function bulkSummary(data) {
+  const counts = {};
+  for (const row of data?.results ?? []) counts[row.result] = (counts[row.result] || 0) + 1;
+  const parts = [`승인 ${(counts.APPROVED || 0).toLocaleString('ko-KR')}건`];
+  if (counts.ALREADY_APPROVED) parts.push(`이미 승인 ${counts.ALREADY_APPROVED}건`);
+  if (counts.CONFLICT) parts.push(`상태가 달라 제외 ${counts.CONFLICT}건`);
+  if (counts.NOT_FOUND) parts.push(`찾을 수 없음 ${counts.NOT_FOUND}건`);
+  return `일괄 승인 결과: ${parts.join(', ')}.`;
+}
+/** Summary line of the list: counts include cancelled claims, item count and amount do not. */
+export function summaryText(summary) {
+  const by = summary?.byStatus && typeof summary.byStatus === 'object'
+    ? Object.entries(summary.byStatus).filter(([, value]) => value.claimCount > 0).map(([key, value]) => `${statusLabel(key)} ${Number(value.claimCount).toLocaleString('ko-KR')}건 ${formatMoney(value.amountSum)}`).join(', ')
+    : '';
+  return `조회 조건 합계: 청구 ${Number(summary.claimCount).toLocaleString('ko-KR')}건(취소 포함), 명세 ${Number(summary.itemCount).toLocaleString('ko-KR')}건, 금액 ${formatMoney(summary.amountSum)}(취소 제외).`
+    + (by ? ` 상태별: ${by}.` : '') + ' 엑셀(CSV)도 같은 조건을 따릅니다.';
+}
 const proofLabels = { CLEAN: '검사 완료', QUARANTINED: '검사 미완료(격리 중)', REJECTED: '악성파일 탐지로 차단' };
 
 export function statusLabel(value) {
@@ -89,7 +154,11 @@ export function registerAdminVoucherClaims(doc, swal) {
   const pageLabel = root.querySelector('[data-table-page]');
   const summaryLabel = root.querySelector('[data-table-summary]');
   const exportButton = root.querySelector('[data-export]');
+  const bulkButton = root.querySelector('[data-bulk-approve]');
   const panel = root.querySelector('[data-claim-detail]');
+  const actions = panel.querySelector('[data-detail-actions]');
+  const payoutForm = panel.querySelector('[data-payout-form]');
+  const differenceField = payoutForm.querySelector('[data-payout-difference]');
   const detailStatus = panel.querySelector('[data-detail-status]');
   let filters = { q: '', status: '', memberId: '', categoryCode: '', submittedFrom: '', submittedTo: '' };
   let loading = false;
@@ -98,6 +167,15 @@ export function registerAdminVoucherClaims(doc, swal) {
   let sequence = 0;
   let detailSequence = 0;
   let exporting = false;
+  let acting = false;
+  let currentDetail = null;
+  let payoutAttempt = null;
+  let actionController;
+  const selected = new Map();
+  const selectPage = doc.createElement('input');
+  selectPage.type = 'checkbox';
+  selectPage.dataset.selectPage = '';
+  selectPage.setAttribute('aria-label', '현재 페이지의 제출됨 청구 전체 선택');
   let controller;
   let detailController;
   let exportController;
@@ -138,6 +216,17 @@ export function registerAdminVoucherClaims(doc, swal) {
     const rows = table.getRowModel().rows;
     for (const row of rows) {
       const tr = doc.createElement('tr');
+      const pick = doc.createElement('td');
+      if (row.original.status === 'SUBMITTED') {
+        const box = doc.createElement('input');
+        box.type = 'checkbox';
+        box.dataset.selectClaim = row.original.claimId;
+        box.checked = selected.has(row.original.claimId);
+        box.disabled = acting;
+        box.setAttribute('aria-label', `청구 ${row.original.claimId} 선택`);
+        pick.append(box);
+      } else pick.textContent = '-';
+      tr.append(pick);
       const open = doc.createElement('td');
       const button = doc.createElement('button');
       button.type = 'button';
@@ -156,13 +245,18 @@ export function registerAdminVoucherClaims(doc, swal) {
     if (!rows.length) {
       const tr = doc.createElement('tr');
       const td = doc.createElement('td');
-      td.colSpan = columns.length + 1;
+      td.colSpan = columns.length + 2;
       td.textContent = loading ? '조회 중입니다.' : failed ? '목록을 불러오지 못했습니다. 다시 조회해 주세요.' : '조건에 맞는 바우처 청구가 없습니다.';
       tr.append(td);
       body.append(tr);
     }
     element.setAttribute('aria-busy', String(loading));
     exportButton.disabled = loading || exporting;
+    bulkButton.disabled = loading || failed || acting || selected.size === 0;
+    bulkButton.textContent = selected.size ? `선택 승인 (${selected.size}건)` : '선택 승인';
+    const submitted = rows.filter(row => row.original.status === 'SUBMITTED');
+    selectPage.disabled = acting || loading || submitted.length === 0;
+    selectPage.checked = submitted.length > 0 && submitted.every(row => selected.has(row.original.claimId));
     previous.disabled = loading || failed || !table.getCanPreviousPage();
     next.disabled = loading || failed || !table.getCanNextPage();
     pageLabel.textContent = loading ? '조회 중' : failed ? '조회 결과 확인 필요' : `${state.pagination.pageIndex + 1} / ${Math.max(1, table.getPageCount())} 페이지`;
@@ -176,6 +270,7 @@ export function registerAdminVoucherClaims(doc, swal) {
     controller = new AbortController();
     loading = true;
     failed = false;
+    selected.clear();
     table.setOptions(options => ({ ...options, data: [], rowCount: 0 }));
     status.textContent = '조회 중입니다.';
     render();
@@ -199,7 +294,7 @@ export function registerAdminVoucherClaims(doc, swal) {
       }
       table.setOptions(options => ({ ...options, data: result.items, rowCount: result.total }));
       status.textContent = `조회 결과 ${result.total.toLocaleString('ko-KR')}건입니다.`;
-      summaryLabel.textContent = `조회 조건 합계: 청구 ${Number(result.summary.claimCount).toLocaleString('ko-KR')}건, 명세 ${Number(result.summary.itemCount).toLocaleString('ko-KR')}건, 금액 ${formatMoney(result.summary.amountSum)}. 엑셀(CSV)도 같은 조건과 합계를 따릅니다.`;
+      summaryLabel.textContent = summaryText(result.summary);
     } catch (error) {
       if (!active || sequence !== current || error.name === 'AbortError') return;
       failed = true;
@@ -226,6 +321,7 @@ export function registerAdminVoucherClaims(doc, swal) {
   function closeDetail() {
     detailSequence += 1;
     detailController?.abort();
+    currentDetail = null;
     panel.hidden = true;
     opener?.focus();
     opener = null;
@@ -245,8 +341,11 @@ export function registerAdminVoucherClaims(doc, swal) {
     detailController = new AbortController();
     opener = trigger;
     panel.hidden = false;
+    currentDetail = null;
+    actions.hidden = true;
+    payoutForm.hidden = true;
     detailStatus.textContent = '상세를 불러오는 중입니다.';
-    for (const selector of ['[data-detail-header]', '[data-detail-account]', '[data-detail-proofs]', '[data-detail-notes]', '[data-detail-items] tbody']) panel.querySelector(selector).replaceChildren();
+    for (const selector of ['[data-detail-header]', '[data-detail-account]', '[data-detail-proofs]', '[data-detail-notes]', '[data-detail-payouts]', '[data-detail-items] tbody']) panel.querySelector(selector).replaceChildren();
     panel.focus();
     try {
       const response = await fetchJson(`${root.dataset.apiUrl}/${encodeURIComponent(claimId)}`, detailController.signal);
@@ -258,6 +357,8 @@ export function registerAdminVoucherClaims(doc, swal) {
       const detail = await response.json();
       if (!active || current !== detailSequence) return;
       renderDetail(detail);
+      currentDetail = detail;
+      renderProcessing(detail);
       detailStatus.textContent = '상세를 불러왔습니다. 계좌번호와 예금주는 마스킹된 값만 표시합니다.';
       await loadNotes(detail.workNotes, current);
     } catch (error) {
@@ -267,7 +368,9 @@ export function registerAdminVoucherClaims(doc, swal) {
   function renderDetail(detail) {
     fill(panel.querySelector('[data-detail-header]'), [['청구 번호', detail.claimId], ['청구자', detail.memberId], ['상태', statusLabel(detail.status)], ['제출 시각', formatTime(detail.submittedAt)],
       ['지원 분류', detail.categoryCode], ['지원 유효기간', `${detail.eligibleValidFrom || '-'} ~ ${detail.eligibleValidTo || '-'}`], ['대상자 확인일', detail.eligibleCheckedOn],
-      ['명세 건수', detail.itemCount], ['청구 금액', formatMoney(detail.totalAmount)]]);
+      ['명세 건수', detail.itemCount], ['청구 금액', formatMoney(detail.totalAmount)],
+      ...(detail.decidedAt ? [['승인·반려 시각', formatTime(detail.decidedAt)]] : []), ...(detail.rejectReason ? [['반려 사유', detail.rejectReason]] : []),
+      ...(detail.payout ? [['유효 지급', `${detail.payout.paidOn} · ${formatMoney(detail.payout.amount)} (청구 금액과의 차이 ${formatMoney(detail.payout.difference)})`]] : [])]);
     const itemTable = panel.querySelector('[data-detail-items]');
     const head = doc.createElement('tr');
     for (const title of ['신청 식별자', '돌보미 식별자', '돌봄 시작', '돌봄 종료', '지원 분류', '금액 규칙 버전', '명세 금액']) {
@@ -373,6 +476,207 @@ export function registerAdminVoucherClaims(doc, swal) {
     }
   }
 
+  // ---- claim processing
+
+  function today() {
+    const now = new Date();
+    const pad = number => String(number).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+  function csrfHeaders() {
+    const token = doc.querySelector('meta[name="csrf-token"]')?.content;
+    const name = doc.querySelector('meta[name="csrf-header"]')?.content;
+    if (!token || !name) throw new Error('보안 정보를 확인할 수 없습니다. 화면을 다시 불러와 주세요.');
+    return { Accept: 'application/json', 'Content-Type': 'application/json', [name]: token };
+  }
+  async function send(url, body, extra = {}) {
+    actionController = new AbortController();
+    const response = await fetch(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { ...csrfHeaders(), ...extra }, body: JSON.stringify(body ?? {}), signal: actionController.signal });
+    if (response.status === 401) {
+      view.location.assign(root.dataset.loginUrl);
+      throw Object.assign(new Error('LOGIN'), { name: 'AbortError' });
+    }
+    const data = await response.json().catch(() => null);
+    return { response, data };
+  }
+  function lockControls() {
+    for (const button of actions.querySelectorAll('button')) button.disabled = acting;
+    for (const control of payoutForm.querySelectorAll('input, textarea, button')) control.disabled = acting;
+  }
+  /** Runs one write at a time; a second click while it runs does nothing. */
+  async function runAction(task) {
+    if (!active || acting) return;
+    acting = true;
+    render();
+    lockControls();
+    try {
+      await task();
+    } catch (error) {
+      if (active && error.name !== 'AbortError') status.textContent = error.message;
+    } finally {
+      acting = false;
+      if (active) {
+        render();
+        lockControls();
+        status.focus();
+      }
+    }
+  }
+  async function showPreviews(data) {
+    const previews = (data?.notificationPreviews ?? []).filter(preview => preview && typeof preview === 'object' && typeof preview.title === 'string').slice(0, 2);
+    for (const preview of previews) {
+      if (!active) break;
+      await showDemoNotification(preview, swal, doc);
+    }
+  }
+  /** Re-fetches the list and, when the claim is still open in the detail panel, the detail. */
+  async function refreshAfter(claimId) {
+    await load();
+    if (active && claimId && !panel.hidden && currentDetail?.claimId === claimId) await openDetail(claimId, opener);
+  }
+  async function finish(outcome, claimId, success) {
+    if (!active) return false;
+    const { response, data } = outcome;
+    if (!response.ok) {
+      status.textContent = processErrorMessage(response.status, data?.code);
+      if (response.status === 409 || response.status === 404) await refreshAfter(claimId);
+      return false;
+    }
+    await refreshAfter(claimId);
+    if (!active) return true;
+    status.textContent = data?.changed === false ? '이미 처리된 청구입니다. 새 기록은 만들지 않았습니다.' : success;
+    await showPreviews(data);
+    return true;
+  }
+  async function approveClaim(claimId, trigger) {
+    const choice = await swal.fire({
+      title: '청구 승인', icon: 'question', showCancelButton: true, confirmButtonText: '승인', cancelButtonText: '취소', returnFocus: false,
+      text: '이 청구를 승인합니다. 청구자에게 승인 알림이 기록되며 데모 버전에서는 실제로 발송되지 않습니다.',
+    });
+    if (!active || choice?.isConfirmed !== true) {
+      trigger?.focus();
+      return;
+    }
+    await finish(await send(`${root.dataset.apiUrl}/${encodeURIComponent(claimId)}/approve`, {}), claimId, '청구를 승인했습니다.');
+  }
+  async function rejectClaim(claimId, trigger) {
+    const choice = await swal.fire({
+      title: '청구 반려', icon: 'warning', input: 'textarea', inputLabel: '반려 사유(필수, 500자 이하)', inputAttributes: { maxlength: '500', 'aria-label': '반려 사유' },
+      showCancelButton: true, confirmButtonText: '반려', cancelButtonText: '취소', returnFocus: false,
+      inputValidator: value => (!value || !value.trim() ? '반려 사유를 입력해 주세요.' : undefined),
+    });
+    if (!active || choice?.isConfirmed !== true) {
+      trigger?.focus();
+      return;
+    }
+    const reason = String(choice.value ?? '').trim();
+    if (!reason) return;
+    await finish(await send(`${root.dataset.apiUrl}/${encodeURIComponent(claimId)}/reject`, { reason }), claimId, '청구를 반려했습니다. 반려 사유는 청구자에게 표시됩니다.');
+  }
+  async function approveSelected(trigger) {
+    const ids = [...selected.keys()];
+    if (ids.length === 0) return;
+    if (ids.length > BULK_MAX) {
+      status.textContent = PROCESS_MESSAGES.INVALID_VOUCHER_CLAIM_BULK;
+      return;
+    }
+    const choice = await swal.fire({
+      title: '선택한 청구 일괄 승인', icon: 'question', showCancelButton: true, confirmButtonText: '일괄 승인', cancelButtonText: '취소', returnFocus: false,
+      text: `선택한 ${ids.length}건을 승인합니다. 이미 승인됐거나 상태가 바뀐 청구는 건별로 제외됩니다.`,
+    });
+    if (!active || choice?.isConfirmed !== true) {
+      trigger?.focus();
+      return;
+    }
+    const { response, data } = await send(`${root.dataset.apiUrl}/approvals`, { claimIds: ids });
+    if (!active) return;
+    if (!response.ok || !Array.isArray(data?.results)) {
+      status.textContent = processErrorMessage(response.status, data?.code);
+      return;
+    }
+    selected.clear();
+    await refreshAfter(currentDetail?.claimId);
+    if (!active) return;
+    status.textContent = bulkSummary(data);
+    await showPreviews(data);
+  }
+  function syncDifference() {
+    if (!currentDetail) return;
+    const differs = payoutNeedsReason(currentDetail.totalAmount, payoutForm.elements.amount.value);
+    differenceField.hidden = !differs;
+    payoutForm.elements.differenceReason.required = differs;
+  }
+  function renderProcessing(detail) {
+    const submitted = detail.status === 'SUBMITTED';
+    actions.hidden = !submitted;
+    const payable = detail.status === 'APPROVED' || detail.status === 'PAID';
+    payoutForm.hidden = !payable;
+    if (payable) {
+      payoutForm.querySelector('[data-payout-title]').textContent = detail.status === 'PAID' ? '지급 정정 기록 추가' : '지급 기록';
+      payoutForm.querySelector('[data-payout-note]').textContent = detail.status === 'PAID'
+        ? '기존 지급 기록은 수정하지 않고 새 기록이 추가되며 가장 최근 기록이 유효합니다. 청구자에게 새 알림은 가지 않습니다.'
+        : `기록하면 청구가 지급 완료가 됩니다. 지급액 기본값은 청구 금액 ${formatMoney(detail.totalAmount)}입니다. 실제 송금은 이 화면에서 하지 않습니다.`;
+      payoutForm.elements.paidOn.value = detail.payout?.paidOn ?? today();
+      payoutForm.elements.paidOn.max = today();
+      payoutForm.elements.amount.value = String(detail.payout?.amount ?? detail.totalAmount);
+      payoutForm.elements.transferReference.value = '';
+      payoutForm.elements.differenceReason.value = '';
+      payoutAttempt = null;
+      syncDifference();
+    }
+    const list = panel.querySelector('[data-detail-payouts]');
+    list.replaceChildren();
+    for (const payout of detail.payouts ?? []) {
+      const li = doc.createElement('li');
+      li.textContent = `${payout.sequenceNo}차 · 지급일 ${payout.paidOn} · ${formatMoney(payout.amount)} · ${payout.effective ? '유효' : '대체됨'}`
+        + (payout.transferReference ? ` · 참조 ${payout.transferReference}` : '') + (payout.differenceReason ? ` · 차액 사유: ${payout.differenceReason}` : '')
+        + ` · ${payout.actorMemberId} · ${formatTime(payout.createdAt)}`;
+      list.append(li);
+    }
+    if (!list.children.length) {
+      const li = doc.createElement('li');
+      li.textContent = '지급 기록이 없습니다.';
+      list.append(li);
+    }
+    lockControls();
+  }
+  async function submitPayout(event) {
+    event.preventDefault();
+    if (!active || acting || !currentDetail || !payoutForm.reportValidity()) return;
+    const detail = currentDetail;
+    const result = payoutBody({
+      paidOn: payoutForm.elements.paidOn.value, amount: payoutForm.elements.amount.value,
+      transferReference: payoutForm.elements.transferReference.value, differenceReason: payoutForm.elements.differenceReason.value,
+    }, detail.totalAmount);
+    if (result.error) {
+      status.textContent = result.error;
+      return;
+    }
+    const correction = detail.status === 'PAID';
+    await runAction(async () => {
+      const choice = await swal.fire({
+        title: correction ? '지급 정정 기록 추가' : '지급 기록', icon: 'question', showCancelButton: true, confirmButtonText: '기록', cancelButtonText: '취소', returnFocus: false,
+        text: `${result.body.paidOn} · ${formatMoney(result.body.amount)}${correction ? '을 새 정정 기록으로 추가합니다. 기존 기록은 그대로 남습니다.' : '을 지급으로 기록합니다. 청구가 지급 완료가 되고 청구자에게 알림이 기록됩니다.'}`,
+      });
+      if (!active || choice?.isConfirmed !== true) {
+        panel.focus();
+        return;
+      }
+      const signature = JSON.stringify([detail.claimId, result.body]);
+      if (!payoutAttempt || payoutAttempt.signature !== signature) payoutAttempt = { signature, key: view.crypto?.randomUUID?.() ?? globalThis.crypto.randomUUID() };
+      const attempt = payoutAttempt;
+      let outcome;
+      try {
+        outcome = await send(`${root.dataset.apiUrl}/${encodeURIComponent(detail.claimId)}/payouts`, result.body, { 'Idempotency-Key': attempt.key });
+      } catch (error) {
+        if (error.name !== 'AbortError') error.message = '지급 기록 결과를 확인하지 못했습니다. 상세를 다시 열어 확인한 뒤 필요하면 같은 내용으로 다시 시도해 주세요.';
+        throw error;
+      }
+      if (outcome.response.status < 500) payoutAttempt = null;
+      await finish(outcome, detail.claimId, correction ? '정정 기록을 추가했습니다.' : '지급을 기록했습니다.');
+    });
+  }
+
   function applyFilters() {
     clearTimeout(debounce);
     if (!form.reportValidity()) return;
@@ -394,6 +698,31 @@ export function registerAdminVoucherClaims(doc, swal) {
   function change(event) {
     if (event.target.type !== 'search') applyFilters();
   }
+  function selection(event) {
+    const box = event.target.closest?.('[data-select-claim]');
+    if (box) {
+      if (box.checked) {
+        if (selected.size >= BULK_MAX) {
+          box.checked = false;
+          status.textContent = PROCESS_MESSAGES.INVALID_VOUCHER_CLAIM_BULK;
+          return;
+        }
+        const row = table.getRowModel().rows.find(item => item.id === box.dataset.selectClaim);
+        if (row) selected.set(row.id, row.original);
+      } else selected.delete(box.dataset.selectClaim);
+      render();
+    } else if (event.target.closest?.('[data-select-page]')) {
+      for (const row of table.getRowModel().rows) {
+        if (row.original.status !== 'SUBMITTED') continue;
+        if (selectPage.checked && selected.size < BULK_MAX) selected.set(row.id, row.original);
+        else if (!selectPage.checked) selected.delete(row.id);
+      }
+      render();
+    }
+  }
+  function payoutInput(event) {
+    if (event.target.closest?.('[data-payout-form]')) syncDifference();
+  }
   function click(event) {
     const sort = event.target.closest('[data-sort]');
     if (sort) table.getColumn(sort.dataset.sort).toggleSorting(undefined, false);
@@ -402,6 +731,12 @@ export function registerAdminVoucherClaims(doc, swal) {
     if (event.target.closest('[data-table-retry]')) applyFilters();
     if (event.target.closest('[data-export]')) exportCsv();
     if (event.target.closest('[data-detail-close]')) closeDetail();
+    const approve = event.target.closest('[data-action-approve]');
+    if (approve && currentDetail) runAction(() => approveClaim(currentDetail.claimId, approve));
+    const reject = event.target.closest('[data-action-reject]');
+    if (reject && currentDetail) runAction(() => rejectClaim(currentDetail.claimId, reject));
+    const bulk = event.target.closest('[data-bulk-approve]');
+    if (bulk) runAction(() => approveSelected(bulk));
     const open = event.target.closest('[data-open-detail]');
     if (open) openDetail(open.dataset.openDetail, open);
     const proof = event.target.closest('[data-proof-url]');
@@ -409,6 +744,10 @@ export function registerAdminVoucherClaims(doc, swal) {
   }
 
   const headerRow = doc.createElement('tr');
+  const pickHeader = doc.createElement('th');
+  pickHeader.scope = 'col';
+  pickHeader.append(selectPage);
+  headerRow.append(pickHeader);
   const detailHeader = doc.createElement('th');
   detailHeader.scope = 'col';
   detailHeader.textContent = '상세';
@@ -432,6 +771,9 @@ export function registerAdminVoucherClaims(doc, swal) {
   form.addEventListener('input', input);
   form.addEventListener('change', change);
   root.addEventListener('click', click);
+  root.addEventListener('change', selection);
+  root.addEventListener('input', payoutInput);
+  payoutForm.addEventListener('submit', submitPayout);
   root.querySelector('[data-table-search]').disabled = false;
   retry.disabled = false;
   applyFilters();
@@ -449,6 +791,11 @@ export function registerAdminVoucherClaims(doc, swal) {
     form.removeEventListener('input', input);
     form.removeEventListener('change', change);
     root.removeEventListener('click', click);
+    root.removeEventListener('change', selection);
+    root.removeEventListener('input', payoutInput);
+    payoutForm.removeEventListener('submit', submitPayout);
+    actionController?.abort();
+    selected.clear();
     table.setOptions(options => ({ ...options, data: [] }));
   };
 }
