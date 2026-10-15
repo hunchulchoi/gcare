@@ -1,5 +1,5 @@
 import { showDemoNotification } from './demo-notification.js';
-import { statusLabel } from './status-labels.js';
+import { statusLabel, statusOptions } from './status-labels.js';
 
 /**
  * Admin match-request list: TanStack core table with server search/filter/sort, a detail panel (event timeline and admin audit entries) and the
@@ -51,7 +51,7 @@ export function registerAdminMatchRequests(doc, swal) {
   function date(value){return new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});}
   const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
   const timestamp=value=>(typeof value==='number'||typeof value==='string')&&!Number.isNaN(new Date(value).getTime());
-  function valid(row){return row&&uuid(row.matchRequestId)&&uuid(row.demandId)&&uuid(row.demandSnapshotId)&&typeof row.memberId==='string'&&typeof row.caregiverId==='string'&&255>=row.memberId.length&&255>=row.caregiverId.length&&Object.prototype.hasOwnProperty.call(states,row.status)&&timestamp(row.createdAt)&&timestamp(row.updatedAt)&&Number.isSafeInteger(row.careStartAt)&&Number.isSafeInteger(row.careEndAt)&&timestamp(row.careStartAt)&&timestamp(row.careEndAt)&&row.careEndAt>row.careStartAt&&(row.cancelCause===null||typeof row.cancelCause==='string')&&(row.confirmDeadlineAt==null||Number.isSafeInteger(row.confirmDeadlineAt));}
+  function valid(row){return row&&uuid(row.matchRequestId)&&uuid(row.demandId)&&uuid(row.demandSnapshotId)&&typeof row.memberId==='string'&&typeof row.caregiverId==='string'&&255>=row.memberId.length&&255>=row.caregiverId.length&&statusOptions('matchStatus').some(option=>option.value===row.status)&&timestamp(row.createdAt)&&timestamp(row.updatedAt)&&Number.isSafeInteger(row.careStartAt)&&Number.isSafeInteger(row.careEndAt)&&timestamp(row.careStartAt)&&timestamp(row.careEndAt)&&row.careEndAt>row.careStartAt&&(row.cancelCause===null||typeof row.cancelCause==='string')&&(row.confirmDeadlineAt==null||Number.isSafeInteger(row.confirmDeadlineAt));}
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
     for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const text of [value.matchRequestId,value.memberId,value.caregiverId,date(value.createdAt),date(value.careStartAt),date(value.careEndAt),stateText(value.status),date(value.updatedAt),statusLabel('cancelCause',value.cancelCause)]){const td=doc.createElement('td');td.textContent=String(text);tr.append(td);}
       const cell=doc.createElement('td'),open=doc.createElement('button');open.type='button';open.className='krds-btn small secondary';open.textContent='상세';open.setAttribute('aria-label','매칭 상세 '+value.matchRequestId);

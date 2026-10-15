@@ -24,7 +24,7 @@ public class AdminMemberDirectoryPageController {
         model.addAttribute("caregiverDirectory",caregiver);model.addAttribute("directoryTitle",caregiver?"돌보미 현황":"수요자 현황");
         model.addAttribute("directoryApiPath",caregiver?"/api/admin/caregivers":"/api/admin/care-users");
         model.addAttribute("directoryPagePath",caregiver?"/admin/caregivers":"/admin/care-users");
-        model.addAttribute("directorySource",caregiver?"PROFILE_WORKING":"CARE_DEMAND_OWNERS");
+        model.addAttribute("directorySource",caregiver?"ACCOUNTS_AND_PROFILE_WORKING":"ACCOUNTS_AND_CARE_DEMANDS");
         if(!access.hasRole(auth,"ADMIN"))unavailable(model,response,403);
         else if(service==null)unavailable(model,response,503);
         else try{service.list(auth,caregiver,"","memberId,asc",false,0,1);}

@@ -48,3 +48,9 @@ test('registration ignores unrelated pages', async () => {
   const { registerAdminMatchRequests } = await load();
   assert.equal(typeof registerAdminMatchRequests({ querySelector: () => null }, {}), 'function');
 });
+
+test('row validation uses the shared match status catalog, not a removed local map', async () => {
+  const { readFileSync } = await import('node:fs');
+  const code = readFileSync(new URL('../src/main/frontend/admin-match-requests.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(code, /\bstates\b/);
+});

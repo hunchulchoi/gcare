@@ -24,3 +24,13 @@ test('detail is a read-only GET with an encoded member id, abortable, rendered a
 test('detail links stay inside the admin area', () => {
   assert.match(source, /link\.path\.startsWith\('\/admin\/'\)/);
 });
+
+test('directory page accepts the source and availability flags the API actually returns', () => {
+  const service = readFileSync(new URL('../src/main/java/kr/gcare/service/AdminMemberDirectoryService.java', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../src/main/java/kr/gcare/web/AdminMemberDirectoryPageController.java', import.meta.url), 'utf8');
+  const apiSources = service.match(/result\.put\("source",caregiver\?"([A-Z_]+)":"([A-Z_]+)"\)/).slice(1);
+  const pageSources = page.match(/"directorySource",caregiver\?"([A-Z_]+)":"([A-Z_]+)"/).slice(1);
+  assert.deepEqual(pageSources, apiSources);
+  assert.match(service, /"memberDirectoryAvailable",true/);
+  assert.doesNotMatch(source, /memberDirectoryAvailable!==false|nameSearchAvailable!==false/);
+});
