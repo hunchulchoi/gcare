@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // Request/dialog contracts that used to be asserted on rendered inline scripts in the MockMvc page tests.
-const names = ['activity-reports', 'admin-member-directory', 'admin-match-requests', 'admin-voucher-eligible-users', 'admin-review-expiries', 'voucher-amount-rules', 'satisfaction-reviews', 'voucher-claims'];
+const names = ['activity-reports', 'admin-statistics', 'admin-member-directory', 'admin-match-requests', 'admin-voucher-eligible-users', 'admin-review-expiries', 'voucher-amount-rules', 'satisfaction-reviews', 'voucher-claims'];
 const source = name => readFileSync(new URL(`../src/main/frontend/${name}.js`, import.meta.url), 'utf8');
 
 test('modules never use blocking browser dialogs', () => {
@@ -11,7 +11,7 @@ test('modules never use blocking browser dialogs', () => {
 });
 
 test('read-only pages keep their modules free of mutating requests', () => {
-  for (const name of ['admin-member-directory'])
+  for (const name of ['admin-member-directory', 'admin-statistics'])
     assert.doesNotMatch(source(name), /method\s*:\s*['"](POST|PUT|PATCH|DELETE)['"]/, name);
 });
 

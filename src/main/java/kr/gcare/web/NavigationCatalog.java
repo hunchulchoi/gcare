@@ -38,6 +38,7 @@ public class NavigationCatalog {
             links.put("활동 실적·만족도·후기","/admin/activity-reviews");
             links.put("알림 발송 이력","/admin/notification-dispatches");
             links.put("심사 만료자","/admin/review-expiries");
+            links.put("운영 통계·엑셀","/admin/statistics");
             links.put("돌보미 현황","/admin/caregivers");links.put("수요자 현황","/admin/care-users");
         }else if(role==MemberRole.CAREGIVER){
             links.put("동의 관리","/account/consents");links.put("프로필·심사","/caregiver/profile");

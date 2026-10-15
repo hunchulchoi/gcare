@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('운영 통계·엑셀')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
+  <h1>운영 통계·엑셀</h1>
+  <p>돌봄 수요와 돌보미별 요청, 확정, 자동 취소, 실적·후기, 바우처 청구·지급을 집계합니다. 기간은 요청을 만든 날(신청일, 한국 시간) 기준이며 시작일과 종료일을 모두 포함합니다. 한 수요에 여러 요청이 있어도 수요는 한 번만 세고 요청은 각각 셉니다. 비율은 분모가 0이면 "-"로 표시합니다. 정책 협의 전 임시 집계 기준이며 엑셀(CSV)은 화면과 같은 조건·같은 값을 내려받습니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
+    <p th:text="${unavailableMessage}">통계를 불러올 수 없습니다.</p>
+    <a th:href="@{/admin/statistics}" class="krds-btn medium secondary">다시 불러오기</a>
+  </div>
+  <section th:if="${unavailableMessage == null}" data-admin-statistics class="admin-consents"
+    th:attr="data-api-url=@{/api/admin/statistics},data-login-url=@{/login}">
+    <h2>조회 조건</h2>
+    <form data-statistics-filters class="table-filters" novalidate>
+      <div class="table-filter"><label for="statistics-from">신청일 시작</label><input id="statistics-from" name="from" type="date" class="krds-input"></div>
+      <div class="table-filter"><label for="statistics-to">신청일 종료</label><input id="statistics-to" name="to" type="date" class="krds-input"></div>
+      <div class="table-filter"><label for="statistics-region">지역 코드</label><input id="statistics-region" name="regionCode" type="search" maxlength="64" class="krds-input" autocomplete="off"></div>
+      <div class="table-filter"><label for="statistics-care-type">돌봄 유형</label><input id="statistics-care-type" name="careType" type="search" maxlength="64" class="krds-input" autocomplete="off"></div>
+      <div class="table-filter-actions">
+        <button type="submit" class="krds-btn medium secondary">다시 조회</button>
+        <button type="button" data-statistics-csv class="krds-btn medium secondary">엑셀(CSV) 내려받기</button>
+      </div>
+    </form>
+    <p data-statistics-status role="status" aria-live="polite" tabindex="-1">통계를 불러오는 중입니다.</p>
+    <h2>요약</h2>
+    <ul class="stat-cards" data-statistics-cards aria-label="운영 통계 요약" aria-busy="true"></ul>
+    <h2>분포</h2>
+    <p>분포의 수요 수는 구간·항목마다 중복 없이 센 값이라 항목을 더하면 전체 수요 수와 다를 수 있습니다(시간대는 돌봄 시작 시각 2시간 단위, 한국 시간).</p>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="지역별 분포 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table data-statistics-table="region" class="data-table" aria-busy="true"><caption>지역별 분포</caption>
+        <thead><tr><th scope="col">지역 코드</th><th scope="col">수요 수</th><th scope="col">요청 수</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="돌봄 유형별 분포 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table data-statistics-table="careType" class="data-table" aria-busy="true"><caption>돌봄 유형별 분포</caption>
+        <thead><tr><th scope="col">돌봄 유형</th><th scope="col">수요 수</th><th scope="col">요청 수</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="돌봄 시작 시간대별 분포 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table data-statistics-table="timeBucket" class="data-table" aria-busy="true"><caption>돌봄 시작 시간대별 분포</caption>
+        <thead><tr><th scope="col">시간대</th><th scope="col">수요 수</th><th scope="col">요청 수</th></tr></thead><tbody></tbody></table>
+    </div>
+    <noscript><p class="consent-notice">통계 조회에는 JavaScript가 필요합니다.</p></noscript>
+  </section>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js" integrity="sha384-kirKJf/CjHUoz4JUBezJfBvj6UXqOg2hiKVn+9in2eiT9+QZgjh9JPd2Dk9rx0DY" crossorigin="anonymous"></script>
+<footer th:replace="fragments :: footer"></footer>
+</body></html>

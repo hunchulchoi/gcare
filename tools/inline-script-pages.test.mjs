@@ -33,6 +33,7 @@ test('no template carries an inline script with code (CSP script-src has no unsa
 const pages = [
   { template: 'activity-reports', fn: 'registerActivityReports', hook: 'data-activity-reports' },
   { template: 'admin-member-directory', fn: 'registerAdminMemberDirectory', hook: 'data-admin-directory' },
+  { template: 'admin-statistics', fn: 'registerAdminStatistics', hook: 'data-admin-statistics' },
   { template: 'admin-match-requests', fn: 'registerAdminMatchRequests', hook: 'data-admin-match-requests' },
   { template: 'admin-voucher-eligible-users', fn: 'registerAdminVoucherEligibleUsers', hook: 'data-admin-voucher-eligible' },
   { template: 'admin-review-expiries', fn: 'registerAdminReviewExpiries', hook: 'data-admin-review-expiries' },

@@ -24,6 +24,7 @@ import { registerReviewDecisionEditor } from './review-decisions.js';
 import { registerWorkNotes } from './work-notes.js';
 import { registerActivityReports } from './activity-reports.js';
 import { registerAdminMemberDirectory } from './admin-member-directory.js';
+import { registerAdminStatistics } from './admin-statistics.js';
 import { registerAdminMatchRequests } from './admin-match-requests.js';
 import { registerAdminVoucherEligibleUsers } from './admin-voucher-eligible-users.js';
 import { registerAdminReviewExpiries } from './admin-review-expiries.js';
@@ -79,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['[data-work-notes]',registerWorkNotes],
     ['[data-activity-reports]',registerActivityReports],
     ['[data-admin-directory]',registerAdminMemberDirectory],
+    ['[data-admin-statistics]',registerAdminStatistics],
     ['[data-admin-match-requests]',registerAdminMatchRequests],
     ['[data-admin-voucher-eligible]',registerAdminVoucherEligibleUsers],
     ['[data-admin-review-expiries]',registerAdminReviewExpiries],

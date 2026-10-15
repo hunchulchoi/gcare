@@ -111,7 +111,7 @@ JDK8 ./mvnw -B clean verify Java160건 실패/오류/스킵0·WAR 성공, node -
 | --- | --- | --- |
 | 이용자 | 동의 관리 (`/account/consents`), 아이정보 관리 (`/user/children`, [USER URL ACL·서비스 소유권 경계](access-control.md#아이정보-rest-접근-경계--icare-18)), 돌봄 수요 관리 (`/user/care-demands`, [페이지 역할·소유권 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17), 항목별 사본 이력 `/user/care-demands/{demandId}/snapshots`), 신청 내역 (`/user/match-requests`, [매칭 요청 계약](match-requests.md)·[URL ACL](access-control.md#매칭-요청-rest-url-acl--icare-21), API+화면 구현·브라우저 미검수), 돌보미 찾기 (`/user/caregivers`), 관심 돌보미 (`/user/favorite-caregivers`), 만족도·후기 (`/user/satisfaction-reviews`), 바우처 청구 (`/user/voucher-claims`), 입금계좌 관리 (`/user/voucher-account`) | - |
 | 돌보미 | 동의 관리 (`/account/consents`), 프로필·심사 (`/caregiver/profile`), 증빙 관리 (`/caregiver/credentials`), 일정 캘린더 (`/caregiver/calendar`), 받은 신청 (`/caregiver/match-requests`, [매칭 요청 계약](match-requests.md#돌보미-승인거절--icare-23-a)·[URL ACL](access-control.md#돌보미-매칭-승인거절-url-acl--icare-23), API+화면 구현·브라우저 미검수), 활동 실적 (`/caregiver/activity-reports`) | - |
-| 관리자 | 동의 이력 (`/admin/consents`), 돌보미 심사 (`/admin/profile-submissions`), 심사 기준·공개 범위 (`/admin/review-categories`), 돌보미 일정 (`/admin/calendar`), 프로필 공개 범위 (`/admin/profile-visibility`), 돌보미 현황 (`/admin/caregivers`), 심사 만료자 (`/admin/review-expiries`), 수요자 현황 (`/admin/care-users`), 매칭 내역 (`/admin/match-requests`, 조회 전용), 바우처 지원 분류·금액규칙 (`/admin/voucher-categories` → 분류 변경 이력 → `/admin/voucher-categories/{code}/amount-rules`), 지원 대상자 명단 (`/admin/voucher-eligible-users`), 활동 실적·만족도·후기 (`/admin/activity-reviews`, 조회 전용), 발송 업무 이벤트 (`/admin/notification-events`), 발송 템플릿 작성본 (`/admin/notification-templates`), 알림 발송 이력 (`/admin/notification-dispatches`, 데모 발송) | 바우처 청구 현황, 운영 통계·엑셀 (매칭 정정 기능은 미구현) |
+| 관리자 | 동의 이력 (`/admin/consents`), 돌보미 심사 (`/admin/profile-submissions`), 심사 기준·공개 범위 (`/admin/review-categories`), 돌보미 일정 (`/admin/calendar`), 프로필 공개 범위 (`/admin/profile-visibility`), 돌보미 현황 (`/admin/caregivers`), 심사 만료자 (`/admin/review-expiries`), 수요자 현황 (`/admin/care-users`), 매칭 내역 (`/admin/match-requests`, 조회 전용), 바우처 지원 분류·금액규칙 (`/admin/voucher-categories` → 분류 변경 이력 → `/admin/voucher-categories/{code}/amount-rules`), 지원 대상자 명단 (`/admin/voucher-eligible-users`), 활동 실적·만족도·후기 (`/admin/activity-reviews`, 조회 전용), 운영 통계·엑셀 (`/admin/statistics`, 조회 전용), 발송 업무 이벤트 (`/admin/notification-events`), 발송 템플릿 작성본 (`/admin/notification-templates`), 알림 발송 이력 (`/admin/notification-dispatches`, 데모 발송) | 바우처 청구 현황 (매칭 정정 기능은 미구현) |
 
 연결 여부는 화면 경로가 구현됐다는 뜻이며 SSO/DB/정책 미연계 상태에서 해당 업무가 운영 가능하다는 보장은 아니다. 각 화면의 503/403/미완료 안내는 유지한다. 미구현 메뉴는 링크 없이 준비 중 텍스트로 표시한다. 이용자 메인의 “돌봄·아이정보” 그룹은 `NavigationCatalog.linksFor(USER)`에 등록된 `아이정보 관리`(`/user/children`) 및 `돌봄 수요 관리`(`/user/care-demands`), `신청 내역`(`/user/match-requests`)의 실경로를 `menuLinks`를 통해 동적으로 참조하도록 연결했다. 돌보미 메뉴 역시 `NavigationCatalog.linksFor(CAREGIVER)`에 `받은 신청`(`/caregiver/match-requests`)을 연결하여 승인·거절 수신함 화면으로 진입할 수 있다. 동의/증빙 진입을 추가했고 기존 역할별 경로·서버 역할 검사를 유지한다. 역할별 서비스 메인과 사이트맵은 같은 fragment 및 링크 목록을 사용한다.
 
@@ -243,5 +243,18 @@ CSP(ICARE-55 이후 `script-src`는 `'unsafe-eval'`만 허용, 스타일은 `'un
 | 승인이 끝난 돌보미는 "현재 이용 불가"로 표시하고 상세 없이 해제만 제공 | 코드 구현, 브라우저 미검증 |
 | 돌보미 찾기 표·상세의 관심 버튼 `aria-pressed` 갱신과 토글 후 초점 유지 | 코드 구현, 브라우저 미검증 |
 | 모바일 폭에서 표 가로 스크롤 | 브라우저 미검증 |
+
+실제 브라우저 확인은 수행하지 않았다.
+
+## 관리자 운영 통계 화면 — ICARE-44/45
+
+경로 `/admin/statistics`(ADMIN 전용, 메뉴 "운영 통계·엑셀"). 자동 검증: `AdminStatisticsApiTest`(1수요·3요청, 분모 0, 취소 청구 제외, 2시간 구간 경계, 기간 경계, CSV, 권한), `AdminStatisticsPageTest`, `NavigationCatalogTest`, `tools/admin-statistics.test.mjs`, `tools/inline-script-pages.test.mjs`.
+
+| 항목 | 상태 |
+|---|---|
+| 조건(기간·지역·유형) 변경 시 요약 카드·분포 표·CSV가 같은 조건으로 재조회, 이전 요청 취소 | 코드 구현, 브라우저 미검증 |
+| 분모 0 비율을 "-"로 표시 | 자동 테스트(모듈) 확인, 브라우저 미검증 |
+| CSV 내려받기(UTF-8 BOM, Excel에서 한글·수식 문자 확인) | 서버 응답 자동 검증, Excel 열기 미검증 |
+| KRDS 카드·표 스타일, 모바일 폭 표 가로 스크롤, 키보드 조작 | 브라우저 미검증 |
 
 실제 브라우저 확인은 수행하지 않았다.

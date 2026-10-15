@@ -14,6 +14,23 @@
 
 ---
 
+## 0. 구현된 화면·CSV (임시 결정, ICARE-45)
+
+[정책 협의 §9](policy-consultation.md)의 임시 결정을 구현했다. 지표 산식·분모는 [operational-statistics.md 0절](operational-statistics.md#0-구현된-지표-정의-임시-결정-icare-44)이 정의하며, 아래 후보 절(1~9)은 구현하지 않은 항목(취소·미이용 사유 분포, 시트 분리, 합계 행 등)을 포함한 초안이다. 구현과 다른 부분은 이 절이 우선한다.
+
+| 항목 | 구현 |
+| --- | --- |
+| 경로·인가 | `GET /admin/statistics`, ADMIN만(비ADMIN 403, 미인증 로그인 이동), `Cache-Control: no-store`, 서비스 부재·저장소 장애는 503 안내 |
+| 조건 | 신청일 시작·종료(Asia/Seoul, 둘 다 포함), 지역 코드, 돌봄 유형. 날짜·select 변경은 즉시, 텍스트는 300ms debounce 후 재조회하며 이전 요청은 취소한다. 시작일이 종료일보다 늦으면 요청하지 않고 안내한다 |
+| 요약 카드 | `GET /api/admin/statistics/summary`의 지표를 KRDS 카드(`stat-cards`)로 표시. 분모가 0인 비율·평균은 "-" |
+| 분포 표 | `GET /api/admin/statistics/distribution?dimension=region\|careType\|timeBucket`를 TanStack Table 코어로 표시(수요 수·요청 수 분리). 지역·유형의 빈 값은 "(미지정)", 시간대는 항상 12구간. 로딩·오류·빈 결과를 안내하고 화면 이동 없이 갱신 |
+| CSV 버튼 | 현재 조건으로 `GET /api/admin/statistics/export.csv`를 호출해 내려받는다. 처리 중 중복 클릭을 막고 완료·실패를 안내한다 |
+| 화면 = CSV | 화면 API와 CSV가 같은 `OperationalStatisticsService`의 같은 필터·지표·분포 행을 쓴다. 숫자는 반올림 규칙까지 같다(비율 소수 4자리, 평균 소수 2자리; 화면 표시만 비율을 % 소수 1자리로 보인다) |
+
+CSV 파일: 한 파일, 열 `section,key,value,demandCount,requestCount`, UTF-8 BOM, 선행 `= + - @`는 `'`를 붙여 수식 주입을 막는다. 구역은 `filter`(조건), `summary`(지표별 한 행, 분모 0 비율은 빈 셀), `region`·`careType`·`timeBucket`(분포, 키별 수요 수·요청 수) 순서다. 파일명은 `operational-statistics-yyyyMMdd.csv`(추출일, Asia/Seoul)이며 개인 정보·상세주소·계좌는 열에 없다. 추출 시각 스냅샷, 시트 분리, 합계 행은 구현하지 않았다(수요 수는 항목 합이 아니라 중복 제거 값이어서 합계 행이 전체 수요 수와 다를 수 있다).
+
+---
+
 ## 1. 목적과 범위
 
 | 포함 | 제외 |
@@ -47,7 +64,7 @@
 
 ### 3.1 진입·인가
 
-- 경로 후보: `/admin/operational-statistics`(가칭). 메뉴 라벨「운영 통계·엑셀」은 NavigationCatalog에 **미연결** 상태 유지(구현 슬라이스에서만 연결).
+- 경로: `/admin/statistics`(구현됨). 메뉴 라벨「운영 통계·엑셀」은 NavigationCatalog의 ADMIN 링크로 연결되었다.
 - typed ADMIN·`Cache-Control: no-store`. 비ADMIN 403, 미인증 401/로그인.
 - 집계 서비스 부재 시 503·불가 안내(다른 ADMIN 조회 화면 패턴과 동일 후보).
 
