@@ -160,3 +160,21 @@
 - [데이터 모델 — NotificationDispatch / Attempt / AdminAuditLog](data-model.md#38-notificationdispatch--notificationattempt--adminauditlog)
 - [운영 통계 지표 초안 — 실시간 알림 모니터링 (ICARE-44)](operational-statistics.md#3-실시간-운영-모니터링-지표-관리자-대시보드-요약-카드)
 - [원문 및 PRD 검수 기준 — SFR-09/11/12/14/15/17](https://plane.devfor.link/zodiac/projects/9f792987-5f4e-4e1c-88de-3c86fe4c0fe5/pages/fb963b3f-423e-4e7f-aa78-4b4628b15d69/)
+
+## 8. 데모 알림 표시와 매칭 이벤트 (ICARE-42)
+
+사용자 결정(2026-10-15): 발송은 인터페이스(`NotificationSender`)로 남기고, 현재는 업무 행동 직후 알림 내용을 SweetAlert2 대화상자("데모 버전입니다 — 실제로 발송되지 않습니다")로 보여준다. 실제 발송은 하지 않는다.
+
+- **응답 필드**: 알림 이벤트를 만드는 행동의 응답에 `notificationPreviews` 배열을 추가한다. 항목은 관리자 미리보기와 같은 생성 로직(`NotificationDispatchHistoryService.content`)으로 만든 `demo, template, title, body, values{eventKind, channel, recipientRole, linkPath}, message`이며 수신자 식별값·dispatchId·연락처·주소를 넣지 않는다. 발송기가 데모(`gcare.notification.sender=demo`, 기본)일 때만 채우고 아니면 빈 배열이다. 이벤트 기록은 발송기와 무관하게 항상 남는다. 재전송(replay)은 새 알림을 만들지 않으므로 빈 배열이다.
+- **심사 결정**: `PUT /api/admin/profile-submissions/{submissionId}/decisions/{id}`의 생성 응답에 돌보미에게 가는 `REVIEW_ITEM_DECIDED` 미리보기를 싣고, 심사 결정 화면이 저장 뒤 `showDemoNotification`으로 보여준다.
+- **매칭 전이**: 같은 트랜잭션에서 아웃박스 이벤트(`NotificationEventRepository.insert`)를 만든다. 업무 키는 `MATCH_<STAGE>:<matchEventId>`(전이마다 만들어지는 MatchEvent id)이고 유니크다. 응답에는 상대방에게 가는 내용의 미리보기만 싣는다.
+
+| 전이 | 이벤트 종류 | 수신자 | `businessSendKey` | 응답 미리보기 |
+| --- | --- | --- | --- | --- |
+| 신청 생성 | `MATCH_REQUESTED` | 대상 돌보미 | `MATCH_REQUESTED:{matchEventId}` | 돌보미용 |
+| 돌보미 승인 | `MATCH_APPROVED` | 이용자 | `MATCH_APPROVED:{matchEventId}` | 이용자용 |
+| 돌보미 거절 | `MATCH_DECLINED` | 이용자 | `MATCH_DECLINED:{matchEventId}` | 이용자용 |
+| 한쪽 확정 | `MATCH_CONFIRMED` | 상대 당사자 | `MATCH_CONFIRMED:{matchEventId}` | 상대방용 |
+| 마지막 확정(양측 확정 완료) | `MATCH_CONFIRMED` | 확정한 본인 | `MATCH_CONFIRMED:{matchEventId}:FINAL` | 없음 |
+
+취소·자동취소·확정 후 취소 알림은 아직 만들지 않는다(정책 미합의, 2절 후보 표 참조). `NotificationEvent`의 `review_decision_id`는 심사 이벤트에만 값이 있고(null 허용, 유니크는 업무 키가 담당), 매칭 이벤트는 `match_request_id`, `match_event_id`를 가진다. 이벤트 목록 API는 심사 결정을 외부 조인하여 매칭 이벤트도 함께 조회한다(`businessEventId`는 결정 id 또는 매칭 이벤트 id). 운영 스키마는 DB 확정 후 승인된 마이그레이션으로 만든다.

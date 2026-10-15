@@ -15,7 +15,7 @@ public class NotificationEventService {
     private void admin(Authentication auth){if(!access.hasRole(auth,"ADMIN"))throw new ReviewDecisionFailure(403,"ACCESS_DENIED");}
     public Map<String,Object> list(Authentication auth,int page,int size,String query,String sort,String kind,String recipient) {
         admin(auth);if(page<0||page>1000000||size<1||size>100||query==null||query.length()>128)throw new ReviewDecisionFailure(400,"INVALID_NOTIFICATION_EVENT_SEARCH");
-        if(!Arrays.asList("","REVIEW_ITEM_DECIDED").contains(kind)||recipient==null||recipient.length()>255||!recipient.equals(recipient.trim()))throw new ReviewDecisionFailure(400,"INVALID_NOTIFICATION_EVENT_FILTER");
+        if(!Arrays.asList("","REVIEW_ITEM_DECIDED","MATCH_REQUESTED","MATCH_APPROVED","MATCH_DECLINED","MATCH_CONFIRMED").contains(kind)||recipient==null||recipient.length()>255||!recipient.equals(recipient.trim()))throw new ReviewDecisionFailure(400,"INVALID_NOTIFICATION_EVENT_FILTER");
         String[] order=sort==null?new String[0]:sort.split(",",-1);
         if(order.length!=2||!Arrays.asList("createdAt","eventId","recipientMemberId").contains(order[0])||!Arrays.asList("asc","desc").contains(order[1]))throw new ReviewDecisionFailure(400,"INVALID_NOTIFICATION_EVENT_SORT");
         query=query.trim();List<Map<String,Object>> items=new ArrayList<>();for(Object[] row:repository.metadata(query,null,order[0],"desc".equals(order[1]),page,size,kind,recipient))items.add(item(row));

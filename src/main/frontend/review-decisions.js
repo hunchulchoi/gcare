@@ -1,4 +1,7 @@
 import {adminSubmissionSnapshotText,decisionLabel} from './profile-history.js';
+import {showDemoNotification} from './demo-notification.js';
+/** Demo notification previews of a save response: at most two well-formed objects. */
+export const savedPreviews=value=>Array.isArray(value?.notificationPreviews)?value.notificationPreviews.filter(p=>p&&typeof p==='object'&&typeof p.title==='string').slice(0,2):[];
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 function validDate(value){if(typeof value!=='string'||!/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value))return false;const time=new Date(`${value}T00:00:00Z`);return Number.isFinite(time.getTime())&&time.toISOString().slice(0,10)===value;}
 export function decisionFormFields(elements,criteria,policy){const dates=elements.result.value==='APPROVE'&&policy?.approvalValidityMode==='EXPLICIT_RANGE';return {result:elements.result.value,reason:elements.reason.value,credentialId:criteria?.targetKind==='CREDENTIAL'?elements.credentialId.value||null:null,
@@ -109,9 +112,11 @@ const value=await response.json();if(!active||blocked)throw new DOMException('Di
         const token=doc.querySelector('meta[name="csrf-token"]')?.content,header=doc.querySelector('meta[name="csrf-header"]')?.content;
         if(!token||!header)throw new Error('요청 보호 정보를 확인하지 못했습니다. 화면을 다시 불러와 주세요.');
         const id=window.crypto?.randomUUID?.();if(!uuid(id))throw new Error('요청 식별자를 생성하지 못했습니다. 보안 연결을 확인해 주세요.');
-        await request(`${root.dataset.apiUrl}/${id}`,{method:'PUT',headers:{'Content-Type':'application/json',[header]:token},body:JSON.stringify({...input,categoryCode:criteria.code,categoryPublicationId:criteria.publicationId,expectedPreviousDecisionId:oldPrevious,policyVersion:oldPolicy})});
+        const saved=await request(`${root.dataset.apiUrl}/${id}`,{method:'PUT',headers:{'Content-Type':'application/json',[header]:token},body:JSON.stringify({...input,categoryCode:criteria.code,categoryPublicationId:criteria.publicationId,expectedPreviousDecisionId:oldPrevious,policyVersion:oldPolicy})});
         written=true;const selected=form.elements.credentialId.value;clearFields();form.elements.credentialId.value=selected;await readPolicy();await readLatest();
         feedback.textContent='항목별 심사 기록을 저장했습니다.';focus=feedback;root.querySelector('[data-table-filters]').requestSubmit();
+        // Demo build: show the notice the caregiver would receive. Nothing is sent.
+        for(const preview of savedPreviews(saved)){if(!active)break;ownsDialog=true;try{await showDemoNotification(preview,dialog,doc);}finally{ownsDialog=false;}}
       }
     } catch(error) {
       if(!active||error.name==='AbortError')return;
