@@ -21,6 +21,7 @@
 
 - `gcare_voucher_eligible_user`: `member_id` PK, `category_code`, `eligibility_status`, `approved_at`. data-model의 최소 속성만.
 - 회원 SSO 디렉터리·승인 유효기간·청구 메뉴 게이트·수정/삭제는 이번 슬라이스에 없다. Plane 정책의 “존재하지 않는 회원” 행별 안내는 회원 디렉터리(ICARE-1) 연계 후 추가한다.
+- 승인 대상 본인의 입금계좌·동의·계좌사본 경계 초안은 [ICARE-38](bank-accounts.md)을 본다. 본 문서는 명단 등록만 다루며 계좌 API를 포함하지 않는다.
 
 ## 검증
 

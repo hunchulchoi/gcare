@@ -9,7 +9,7 @@
 | 협업 계약 | `MemberPrincipal` = SSO 검증된 `memberId` + `displayName` + role 집합 `{ADMIN, USER, CAREGIVER}` 만 신뢰 |
 | API·UI 참고 | 업무 경계는 REST 리소스 API를 우선한다. 프론트엔드 라이브러리는 CDN 로드를 전제로 하며, 본 문서는 리소스 식별자·소유권·상태 필드만 정의한다(엔드포인트·CDN URL 명세 아님). |
 | 작성일 | 2026-10-13 |
-| 개정 | 2026-10-13 검토 보완(프로필 revision·계좌/금액 snapshot·알림 dispatch/attempt·수요 snapshot·실적/후기 필드) |
+| 개정 | 2026-10-15 ICARE-38 `bank-accounts.md` 교차링크. 2026-10-13 검토 보완(프로필 revision·계좌/금액 snapshot·알림 dispatch/attempt·수요 snapshot·실적/후기 필드) |
 | 상태 | 논리 초안. 물리 DDL·DB 제품·미확정 운영 정책은 확정하지 않음 |
 | 영속성 | JPA(`javax.persistence`) 사용. DB 제품은 미확정이며 `.env`의 PostgreSQL 정보는 운영 DB 선정 근거가 아님. |
 
@@ -774,6 +774,8 @@ erDiagram
 
 #### VoucherAccount (회원 현재 계좌)
 
+정책·권한·동의·증빙·미합의 쟁점 초안: [입금계좌 계약 — ICARE-38](bank-accounts.md).
+
 | 속성 | PK/FK | 필수 | 논리 타입 | 설명 |
 | --- | --- | --- | --- | --- |
 | accountId | PK | Y | string | |
@@ -783,7 +785,7 @@ erDiagram
 | consentDocVersion | | Y | int | 개인정보이용동의 문안 버전 |
 | updatedAt | | Y | timestamptz | 현재값 갱신 시각 |
 
-현재 계좌를 수정해도 **과거 청구는 바뀌지 않는다**(snapshot 분리).
+현재 계좌를 수정해도 **과거 청구는 바뀌지 않는다**(snapshot 분리). 은행코드·예금주 확인·마스킹·보존기간·청구 시 캡처 세부는 [미합의 쟁점](bank-accounts.md#5-미합의-쟁점).
 
 #### VoucherAccountSnapshot (청구 제출 시점 불변)
 
@@ -1002,7 +1004,7 @@ APPROVED·CONFIRMED 전이 전 caregiver ACTIVE occupancy 겹침 거부.
 - ClaimItem.matchRequestId 전역 고유.  
 - 청구 트랜잭션: 현재 `VoucherAccount` → `VoucherAccountSnapshot` 생성 → Claim.accountSnapshotId 연결 → 각 이용내역에 대해 `amountRuleId`/`amountVersion`/`lineAmount` 명세 INSERT.  
 - 이후 현재 계좌·금액 규칙 변경이 과거 Claim/ClaimItem을 변경하지 않음.  
-- 산식·지급 상태머신 **미확정**.
+- 산식·지급 상태머신 **미확정**. 계좌 snapshot 캡처 시점·재사용·증빙 참조 방식은 [ICARE-38 미합의](bank-accounts.md#55-청구-시-계좌-스냅샷).
 
 ### 5.5 알림·자동취소 멱등
 
@@ -1024,7 +1026,7 @@ APPROVED·CONFIRMED 전이 전 caregiver ACTIVE occupancy 겹침 거부.
 | ProfileRevision / CredentialDoc / DemandSnapshot / AccountSnapshot | immutable. 현재 편집본과 분리 | |
 | ConsentHistory / MatchEvent / AdminAuditLog / NotificationAttempt | append-only | |
 | 민감필드 | 저장 암호화. 평문 로그 금지 | 알고리즘·키 **미확정** |
-| 증빙·계좌사본 | storageRef + 권한 다운로드 | 보존 기간 **미확정** |
+| 증빙·계좌사본 | storageRef + 권한 다운로드 | 보존 기간 **미확정** ([ICARE-38](bank-accounts.md#54-보존기간)) |
 | 동의 철회 후 | 서비스 잠금 + 이력 보존 | 진행 매칭 처리 **미확정** |
 | 취소·완료 후 민감 열람 | sensitiveRevokedAt 이후 거부 방향 제안 | 종료 시점 **미확정** |
 
