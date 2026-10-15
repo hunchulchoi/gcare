@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('입금계좌 관리')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/user}" class="krds-btn small tertiary">이용자 메뉴로 돌아가기</a>
+  <h1>입금계좌 관리</h1>
+  <p>바우처 지급을 받을 본인 계좌와 계좌사본을 관리합니다. 계좌번호와 예금주는 저장 후 일부만 표시되며, 승인된 관리자 외 다른 회원에게 공개되지 않습니다.</p>
+  <a th:href="@{/account/consents}" class="krds-btn small secondary">동의 관리</a>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
+    <p th:text="${unavailableMessage}">입금계좌를 불러올 수 없습니다.</p>
+    <a th:href="@{/user/voucher-account}" class="krds-btn medium secondary">다시 불러오기</a>
+  </div>
+  <section th:if="${unavailableMessage == null}" data-voucher-account class="child-manager"
+           th:attr="data-api-url=@{/api/user/voucher-account},data-login-url=@{/login}">
+    <h2 class="consent-section-title">현재 계좌</h2>
+    <p data-account-summary role="status" aria-live="polite">계좌 정보를 불러오는 중입니다.</p>
+    <p data-account-feedback role="status" aria-live="polite" tabindex="-1"></p>
+    <noscript><p class="consent-notice">계좌를 등록하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
+    <form data-account-form class="child-form" novalidate>
+      <fieldset data-account-fields class="child-fields" disabled><legend>계좌 등록·수정</legend>
+        <p>저장할 때마다 새 계좌 버전이 만들어집니다. 은행 코드는 공식 코드표 확정 전까지 영문·숫자 2~8자로 직접 입력합니다. 예금주 본인 확인은 아직 제공하지 않습니다.</p>
+        <div class="table-filter"><label for="account-bank">은행 코드</label>
+          <input id="account-bank" name="bankCode" class="krds-input" maxlength="8" required autocomplete="off"></div>
+        <div class="table-filter"><label for="account-number">계좌번호</label>
+          <input id="account-number" name="accountNumber" class="krds-input" maxlength="32" inputmode="numeric" required autocomplete="off"></div>
+        <div class="table-filter"><label for="account-holder">예금주</label>
+          <input id="account-holder" name="holderName" class="krds-input" maxlength="50" required autocomplete="off"></div>
+        <div class="consent-actions"><button type="submit" class="krds-btn medium primary">계좌 저장</button>
+          <button type="button" data-account-reload class="krds-btn medium tertiary" disabled>현재 정보 다시 불러오기</button></div>
+      </fieldset>
+    </form>
+    <h2 class="consent-section-title">계좌사본</h2>
+    <p data-proof-status role="status" aria-live="polite">계좌사본 상태를 불러오는 중입니다.</p>
+    <img data-proof-preview alt="계좌사본 축소 미리보기" hidden style="max-width:16rem;height:auto">
+    <form data-proof-form class="child-form" novalidate>
+      <fieldset data-proof-fields class="child-fields" disabled><legend>계좌사본 올리기</legend>
+        <p>PDF, PNG, JPEG 파일을 올릴 수 있습니다. 올린 뒤 악성파일 검사를 통과해야 사용할 수 있습니다.</p>
+        <div class="krds-file-upload"><div class="file-upload">
+          <label for="account-proof-file">계좌사본 파일</label>
+          <input id="account-proof-file" name="file" type="file" class="credential-file-input" tabindex="-1" aria-describedby="account-proof-selected">
+          <button type="button" data-file-picker class="krds-btn medium secondary">파일 선택</button>
+        </div><p id="account-proof-selected" data-file-selected role="status">선택된 파일이 없습니다.</p></div>
+        <div class="consent-actions"><button type="submit" class="krds-btn medium primary">계좌사본 올리기</button>
+          <button type="button" data-proof-inspect class="krds-btn medium secondary" hidden>악성파일 검사 다시 실행</button>
+          <button type="button" data-proof-download class="krds-btn medium secondary" hidden>계좌사본 내려받기</button></div>
+      </fieldset>
+    </form>
+    <a th:href="@{/user/voucher-account}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
+  </section>
+</main>
+<footer th:replace="fragments :: footer"></footer>
+</body>
+</html>

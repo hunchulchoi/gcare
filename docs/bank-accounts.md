@@ -6,7 +6,7 @@
 | 이슈 | [ICARE-38](https://plane.devfor.link/zodiac/projects/9f792987-5f4e-4e1c-88de-3c86fe4c0fe5/issues/652e68a7-59cc-4577-a5dd-5a7406ab9178/) |
 | 원문 | SFR-16 |
 | 논리 모델 | [data-model — VoucherAccount / VoucherAccountSnapshot](data-model.md#voucheraccount-회원-현재-계좌) |
-| 상태 | 미합의 쟁점 포함. 공단 최종 합의·운영 검수·Java/HTML 구현을 단정하지 않음 |
+| 상태 | 미합의 쟁점 포함. §10에 구현 결과(개발 가정)를 기록했다. 공단 최종 합의·운영 검수는 완료되지 않았다 |
 | 기준 HEAD | `812acad` (문서 착수 시점) |
 
 ## 1. 목적과 범위
@@ -174,7 +174,7 @@
 
 ---
 
-## 7. API·화면 자리표시 (미구현)
+## 7. API·화면 자리표시 (초안 — 실제 경로는 §10)
 
 경로·화면은 **확정 명세가 아니다**. 후속 슬라이스에서 TDD로 고정한다.
 
@@ -185,7 +185,6 @@
 | 사용자 화면 `/account/voucher-account` (가칭) | KRDS 폼·SweetAlert2 확인·live 재조회 |
 | ADMIN 조회 | 청구·지원 대상 업무 화면과 연계 후 별도 이슈 |
 
-`docs/rest-api.md`에 구현 완료 행을 넣지 않는다. 구현 체크포인트에서만 추가한다.
 
 ---
 
@@ -214,3 +213,27 @@
 4. 청구(ICARE-39 등)와 snapshot 캡처 규칙을 한 계약으로 맞출 것.
 
 이 문서만으로 ICARE-38 Done·운영 배포·합의 완료를 주장하지 않는다.
+
+---
+
+## 10. 구현 결과 — ICARE-38
+
+구현 범위는 본인 계좌 등록·수정, 필수 동의 게이트, 계좌사본 업로드·검사·내려받기, ADMIN 단건 읽기 조회다. 계약은 [REST API](rest-api.md#입금계좌계좌사본--icare-38), 저장 구조는 [데이터 모델](data-model.md)을 본다. §5의 합의 항목은 아래 **개발 가정**으로만 채웠고 합의로 취급하지 않는다.
+
+| 쟁점 | 개발 가정(구현값) | 상태 |
+| --- | --- | --- |
+| 은행코드 | 영숫자 2~8자 자유 입력, 공식 코드표·마스터 없음 | 정책 대기 |
+| 계좌번호 형식 | 숫자 8~20자(공백·하이픈 제거 후), 체크디지트 검사 없음 | 정책 대기 |
+| 예금주 확인 | 형식만 검사(문자 1~50자). 실명 일치·외부 실명확인은 구현하지 않음 | 정책 대기 |
+| 마스킹 | 본인·ADMIN·모든 API에서 계좌번호는 끝 4자리만, 예금주는 첫·끝 글자만 노출. 전체 값을 돌려주는 API는 없고 지급용 엑셀 공개 범위는 ICARE-40/41에서 정한다 | 정책 대기 |
+| 보존기간·파기 | 구현하지 않음. 버전과 사본은 삭제하지 않고 남긴다 | 정책 대기 |
+| 청구 snapshot | `currentVersionId(memberId)`만 제공. snapshot 테이블과 캡처 규칙은 ICARE-39 | 후속 |
+
+- 게이트: USER 역할, ICARE-36 `isEligible(memberId, 오늘(Asia/Seoul))`, 일반 필수 동의, 계좌 전용 동의 항목(`gcare.consent.voucher-account-item-code`)의 최신 문안 동의. 동의 철회 후 신규 저장·조회가 막힌다. 과거 버전·청구 보존은 건드리지 않는다. 문안 재동의 시 기존 저장분 처리는 미합의다.
+- 저장: 변경마다 새 버전(`gcare_voucher_account_version`)을 만들고 현재 포인터만 옮긴다. 계좌번호·예금주는 SensitiveFieldCipher로 암호화하며 레코드 id는 버전 id다. 같은 값을 다시 보내면 새 버전을 만들지 않는다. 동시 수정은 포인터 행 잠금과 revision으로 직렬화한다.
+- 계좌사본: 업로드 검증은 `CredentialFileValidation`을 그대로 재사용한다(별도 검증기 추출 없음, 자격 증빙 동작 불변). `gcare.credential.*` 형식·용량·이미지 픽셀·저장 방식(JPA_BLOB)·ClamAV 연결 설정을 공유한다. 파일은 QUARANTINED로 암호 저장하고 소유자 검사 요청으로 CLEAN 또는 REJECTED가 되며 CLEAN만 내려받는다. 검사 이력 테이블은 만들지 않았다(증빙당 1회 동기 검사, 개발 가정). 사본은 계좌 버전에 추가 전용으로 붙고 최신 사본이 유효하다. 계좌를 수정하면 새 버전에는 사본이 없으므로 `proofReady`는 다시 false가 된다.
+- 이미지 파생본: CLEAN이 된 PNG/JPEG는 `ImageDerivativeService`로 DISPLAY·THUMBNAIL을 만들어 `gcare_image_derivative`(owner_kind `VOUCHER_PROOF`)에 암호 저장한다. 생성 실패는 CLEAN 결과를 되돌리지 않고 첫 variant 요청에서 다시 시도한다. PDF는 파생본이 없다.
+- 접근: 소유자와 ADMIN만 사본을 열 수 있다. 다른 회원의 사본 id는 404, 지원 대상이 아니거나 동의가 없는 본인은 403이다. 다운로드 파일명은 식별 정보 없이 `bank-book.*`이며 원본 파일명은 암호화 저장만 한다.
+- 화면: 본인 `/user/voucher-account`(마스킹 요약, 저장 전 SweetAlert2 확인, 사본 업로드·검사·미리보기·내려받기), ADMIN `/admin/voucher-accounts`(회원 식별값 단건 조회, 읽기 전용). ADMIN 목록 화면은 만들지 않았고 청구 현황(ICARE-41)과 함께 정한다. NavigationCatalog에는 입금계좌 자리표시가 없어 메뉴를 추가하지 않았다(주소로만 접근).
+- 미검증: 실제 운영 DB 스키마 검증·동시 최초 등록 경합, 실제 ClamAV 연동, 브라우저 실사용 검수.
+

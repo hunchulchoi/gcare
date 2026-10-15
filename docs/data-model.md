@@ -789,6 +789,19 @@ erDiagram
 
 현재 계좌를 수정해도 **과거 청구는 바뀌지 않는다**(snapshot 분리). 은행코드·예금주 확인·마스킹·보존기간·청구 시 캡처 세부는 [미합의 쟁점](bank-accounts.md#5-미합의-쟁점).
 
+#### VoucherAccount 구현 매핑 — ICARE-38 (구현됨)
+
+논리 `VoucherAccount`는 추가 전용 버전과 현재 포인터로 구현했다. 상세 정책·가정은 [입금계좌 계약 §10](bank-accounts.md#10-구현-결과--icare-38).
+
+| 테이블 | 키 | 속성 | 설명 |
+| --- | --- | --- | --- |
+| gcare_voucher_account | member_id PK | current_version_id, revision(@Version), updated_at | 회원당 현재 버전 포인터. 변경 시 포인터만 이동 |
+| gcare_voucher_account_version | version_id PK; UK(member_id, version_no) | bank_code, account_number_enc, holder_name_enc, consent_doc_version, created_at | 불변 버전. 계좌번호·예금주는 SensitiveFieldCipher 패킷 |
+| gcare_voucher_account_proof | proof_id PK; UK(version_id, proof_no) | member_id, filename_enc, content_enc, content_checksum, media_type, byte_size, scan_status(QUARANTINED/CLEAN/REJECTED), revision | 계좌사본. 버전에 추가 전용으로 연결하며 최신 번호가 유효 |
+| gcare_image_derivative | owner_kind=VOUCHER_PROOF, owner_ref=proof_id | variant(DISPLAY/THUMBNAIL) | 이미지 증빙의 암호화 파생본 |
+
+`VoucherAccountService.currentVersionId(memberId)`가 청구 시점 snapshot(ICARE-39)이 가리킬 현재 버전 id를 돌려준다. 청구 snapshot 테이블은 ICARE-39 범위다.
+
 #### VoucherAccountSnapshot (청구 제출 시점 불변)
 
 | 속성 | PK/FK | 필수 | 논리 타입 | 설명 |

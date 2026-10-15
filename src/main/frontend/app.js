@@ -27,6 +27,8 @@ import { registerAdminVoucherEligibleUsers } from './admin-voucher-eligible-user
 import { registerAdminReviewExpiries } from './admin-review-expiries.js';
 import { registerVoucherAmountRules } from './voucher-amount-rules.js';
 import { registerSatisfactionReviews } from './satisfaction-reviews.js';
+import { registerVoucherAccount } from './voucher-account.js';
+import { registerAdminVoucherAccounts } from './admin-voucher-accounts.js';
 
 window.addEventListener('pageshow', event => {
   // pagehide clears sensitive fields and disposes controllers; restore through fresh server authorization.
@@ -77,5 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['[data-admin-review-expiries]',registerAdminReviewExpiries],
     ['[data-voucher-amount-rules]',registerVoucherAmountRules],
     ['[data-satisfaction-reviews]',registerSatisfactionReviews],
+    ['[data-voucher-account]',registerVoucherAccount],
+    ['[data-admin-voucher-accounts]',registerAdminVoucherAccounts],
   ]);
 });
