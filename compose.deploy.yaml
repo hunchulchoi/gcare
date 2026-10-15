@@ -24,7 +24,7 @@ services:
       traefik.http.routers.gcare-demo.tls: "true"
       traefik.http.routers.gcare-demo.service: gcare-demo
       traefik.http.routers.gcare-demo.middlewares: crowdsec-bouncer@file,global-ratelimit@file
-      traefik.http.routers.gcare-demo-login.rule: Host(`gcare-demo.devfor.link`) && Path(`/login`) && Method(`POST`)
+      traefik.http.routers.gcare-demo-login.rule: Host(`gcare-demo.devfor.link`) && (Path(`/login`) || Path(`/demo-login`)) && Method(`POST`)
       traefik.http.routers.gcare-demo-login.entrypoints: web,websecure
       traefik.http.routers.gcare-demo-login.tls: "true"
       traefik.http.routers.gcare-demo-login.priority: "100"
@@ -51,6 +51,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required}
       GCARE_CRYPTO_KEY_ID: ${GCARE_CRYPTO_KEY_ID:?GCARE_CRYPTO_KEY_ID required}
       GCARE_CRYPTO_KEY: ${GCARE_CRYPTO_KEY:?GCARE_CRYPTO_KEY required}
+      # 선택: 역할별 데모 원클릭 로그인 계정(예: ADMIN=stage-admin,USER=demo-user-01,CAREGIVER=demo-cg-01).
+      # 비밀번호 없이 로그인되므로 시연 기간에만 Portainer에서 설정한다. 비우면 버튼과 /demo-login이 꺼진다.
+      GCARE_DEMO_LOGIN_ACCOUNTS: ${GCARE_DEMO_LOGIN_ACCOUNTS:-}
 
 networks:
   traefik:

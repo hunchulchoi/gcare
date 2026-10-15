@@ -31,6 +31,17 @@
         <button type="submit" class="krds-btn large primary">로그인</button>
       </div>
     </form>
+    <section th:unless="${#sets.isEmpty(demoRoles)}" class="demo-login" aria-labelledby="demo-login-title">
+      <h2 id="demo-login-title">데모 계정으로 로그인</h2>
+      <p>데모버전입니다. 역할을 고르면 시연용 계정으로 바로 로그인합니다. 데이터는 모두 가상의 시연용 자료입니다.</p>
+      <div class="consent-actions">
+        <form th:each="role : ${demoRoles}" method="post" th:action="@{/demo-login}">
+          <input type="hidden" name="role" th:value="${role}">
+          <button type="submit" class="krds-btn large secondary"
+                  th:text="${role.name() == 'ADMIN'} ? '관리자로 로그인' : (${role.name() == 'USER'} ? '이용자(보호자)로 로그인' : '돌보미로 로그인')">역할로 로그인</button>
+        </form>
+      </div>
+    </section>
     <p>현재는 임시 계정 로그인을 제공합니다. 기존 플랫폼 통합 로그인(SSO) 연계 명세가 확정되면 통합 로그인으로 대체됩니다.</p>
   </th:block>
 </main>

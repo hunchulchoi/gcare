@@ -2,6 +2,7 @@ package kr.gcare.config;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import kr.gcare.security.AccessPolicy;
 import javax.servlet.http.HttpServletRequest;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
@@ -70,6 +71,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
         configureLogin(http);
         http.authorizeRequests()
             .antMatchers("/", "/login", "/assets/**").permitAll()
+            .antMatchers(HttpMethod.POST, "/demo-login").permitAll()
             .antMatchers("/admin/**", "/api/admin/**", "/files/admin/**")
                 .access("@accessPolicy.hasRole(authentication, 'ADMIN')")
             .antMatchers("/user/**", "/api/user/**", "/files/user/**")

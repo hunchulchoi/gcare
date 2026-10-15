@@ -19,5 +19,6 @@ CATALINA_OPTS="$CATALINA_OPTS -Dorg.apache.tomcat.util.digester.PROPERTY_SOURCE=
  -Dgcare.credential.scanner.provider=CLAMAV -Dgcare.credential.scanner.transport=LOOPBACK_TCP -Dgcare.credential.scanner.host=127.0.0.1 \
  -Dgcare.credential.scanner.port=3310 -Dgcare.credential.scanner.timeout-ms=30000 -Dgcare.credential.scanner.policy-version=stage-clamav-v1 \
  -Dgcare.credential.scanner.pending-lease-ms=600000 \
- -Dgcare.notification.sender=demo"
+ -Dgcare.notification.sender=demo \
+ -Dgcare.demo.login-accounts=${GCARE_DEMO_LOGIN_ACCOUNTS}"
 export CATALINA_OPTS

@@ -2,6 +2,7 @@ package kr.gcare.web;
 
 import kr.gcare.security.MemberAuthenticator;
 import kr.gcare.security.MemberPrincipal;
+import kr.gcare.service.DemoLoginService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.Authentication;
 import javax.servlet.http.HttpServletResponse;
@@ -15,9 +16,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 public class HomeController {
     private final NavigationCatalog navigation;
     private final ObjectProvider<MemberAuthenticator> authenticators;
-    @Autowired public HomeController(NavigationCatalog navigation, ObjectProvider<MemberAuthenticator> authenticators) {
+    private final ObjectProvider<DemoLoginService> demoLogins;
+    @Autowired public HomeController(NavigationCatalog navigation, ObjectProvider<MemberAuthenticator> authenticators,
+                                     ObjectProvider<DemoLoginService> demoLogins) {
         this.navigation = navigation;
         this.authenticators = authenticators;
+        this.demoLogins = demoLogins;
     }
     @GetMapping("/")
     public String home() {
@@ -38,6 +42,8 @@ public class HomeController {
         if (!available) response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         model.addAttribute("loginAvailable", available);
         model.addAttribute("loginFailed", error != null);
+        DemoLoginService demo = demoLogins.getIfAvailable();
+        model.addAttribute("demoRoles", demo == null ? java.util.Collections.emptySet() : demo.configuredAccounts().keySet());
         return "login";
     }
 

@@ -152,4 +152,5 @@ TLS는 프록시/컨테이너에서 종료한다. 프록시는 `X-Forwarded-Prot
 - 태그를 Forgejo에 푸시하면 Forgejo 웹훅(생성 이벤트)이 Portainer 스택 웹훅을 호출해 다시 빌드·배포한다. Portainer 스택은 `refs/heads/main`을 빌드하므로 `git push origin main` 다음에 태그를 푸시한다. 예: `git tag -a demo-2026.10.15.2 -m "..." && git push origin main demo-2026.10.15.2`.
 - 2026-10-15 구성: Portainer 스택 `gcare-demo`(id 56, 자동 업데이트 웹훅·강제 재빌드), Forgejo 웹훅(id 38, create 이벤트), Cloudflare 터널 공용 설정에 `gcare-demo.devfor.link` → Traefik(443) 규칙과 CNAME 추가(변경 전 설정은 호스트에 `config.yml.bak-gcare-demo-<시각>`으로 백업). DB는 같은 서버 base-infra의 `postgres`(스테이지 DB)에 내부 네트워크로 연결한다.
 - 공개 데모에는 시험 계정과 시험 데이터만 있다. 시험 계정 비밀번호와 암호화 키는 저장소 밖에 보관한다.
+- 역할별 데모 로그인 버튼: 스택 환경변수 `GCARE_DEMO_LOGIN_ACCOUNTS`(예: `ADMIN=stage-admin,USER=demo-user-01,CAREGIVER=demo-cg-01`)를 넣으면 로그인 화면에 역할별 버튼이 생기고 `POST /demo-login`(CSRF 필요)으로 해당 계정에 비밀번호 없이 로그인한다. 설정하지 않거나 비우면 버튼이 없고 `/demo-login`은 404다. 활성 상태이며 해당 역할을 가진 로컬 계정만 로그인된다. 운영 배포에서는 설정하지 않는다.
 - 로컬 확인: `docker build -f deploy/Dockerfile -t gcare-demo:local .` 후 `tools/stage-run` 구성으로 실행한다.
