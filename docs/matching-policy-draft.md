@@ -43,7 +43,7 @@
 > [!IMPORTANT]
 > **정책 확정 및 구현 경계 안내**:
 > - 미확정 정책을 확정 사실로 표현하지 않는다. 아래 표의 전이·코드·검사 규칙 중 일부는 개발 착수를 위한 **구현 가정 v0**이며, 공단과의 최종 합의 문안에 따라 변경될 수 있다.
-> - **구현 사실**: ICARE-21(매칭 요청 생성·자녀별 최대 3명 제한·본인 취소), ICARE-23(돌보미 승인/거절 API 및 일정 충돌 검사), ICARE-25(돌보미 수신함 목록 API 및 화면), ICARE-24(양측 확정 API·일정 점유·`CONFIRMED` 전이), ICARE-10(확정 돌보미 민감정보 접근 게이트 stub, SHA `8bd1536`)는 현재 코드베이스에 구현(v0 개발가정)되어 있다.
+> - **구현 사실**: ICARE-21(매칭 요청 생성·자녀별 최대 3명 제한·본인 취소), ICARE-23(돌보미 승인/거절 API 및 일정 충돌 검사), ICARE-25(돌보미 수신함 목록 API 및 화면), ICARE-24(양측 확정 API·일정 점유·`CONFIRMED` 전이), ICARE-10·52(확정 돌보미 민감정보 상세 조회, 게이트 SHA `8bd1536`, 상세 조회 dd6efb3)는 현재 코드베이스에 구현(v0 개발가정)되어 있다.
 > - **미구현 사실**: [ICARE-26(익일 안내 및 3영업일 자동 취소 기한 처리)](#미확정-자동취소-및-기한-처리-쟁점--icare-26-미합의공단-합의-전), [ICARE-27(확정 후 취소·변경 및 점유 해제)](#확정-후-취소-정책-쟁점--icare-27-미합의공단-합의-전)은 **미구현 (정책 쟁점 정리)** 상태이며, “합의 완료”로 단정하지 않는다.
 
 ### 1. 현재 코드에 구현된 상태 전이 사실 (ICARE-21, ICARE-23, ICARE-24, ICARE-25, ICARE-10)
@@ -74,7 +74,7 @@
 | 돌보미 받은 신청 수신함 | ICARE-25 | **구현됨** | `GET /api/caregiver/match-requests` (CSRF 헤더 필수) 및 `/caregiver/match-requests` 화면 (브라우저 미검수) |
 | 매칭 상태 전이 정책 결정 | ICARE-22 | **진행 중 (초안)** | 구현된 상태(v0)와 미합의 전이 쟁점을 정리 중이며 공단 최종 합의 전 |
 | 양측 확정 및 최종 확정 | ICARE-24 | **구현됨 (v0)** | `POST /api/match-requests/{id}/confirm`, `POST /api/caregiver/match-requests/{id}/confirm`, 양측 증거 수집 및 `CONFIRMED` 전이, `MatchConfirmedSchedule` 원자적 점유 구현됨. |
-| 민감정보 접근 게이트 | ICARE-10 | **구현됨 (v0)** | `POST /api/caregiver/match-requests/{id}/sensitive-access`, `CONFIRMED` + 본인 caregiverId + 양측확정 검사, `SENSITIVE_ACCESS_ALLOWED` MatchEvent 기록, 키/복호화 미연결 stub |
+| 민감정보 접근 게이트 | ICARE-10 | **구현됨 (v0)** | `POST /api/caregiver/match-requests/{id}/sensitive-access`(boolean 게이트)와 `POST .../sensitive-details/views`(상세 조회). `CONFIRMED` + 본인 caregiverId + 양측확정 검사. 실제 데이터를 반환할 때만 `SENSITIVE_DETAILS_VIEWED` MatchEvent 기록(ICARE-52) |
 | 미확정 자동 취소 및 기한 처리 | ICARE-26 | **미구현 (정책 쟁점 정리)** | 익일 안내, 3영업일 미확정 자동 취소(`AUTO_CANCEL`), 영업일 기산점 배치 미구현 ([ICARE-26 쟁점 절](#미확정-자동취소-및-기한-처리-쟁점--icare-26-미합의공단-합의-전) 참조) |
 | 확정 후 취소 및 변경 | ICARE-27 | **미구현 (정책 쟁점 정리)** | `CONFIRMED` 후 취소 주체/시한, 일정 점유 해제, 취소 사유 코드, 후속 영향 미구현 ([ICARE-27 쟁점 절](#확정-후-취소-정책-쟁점--icare-27-미합의공단-합의-전) 참조) |
 
@@ -178,7 +178,7 @@ ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하
 - **접근 제어**: `POST /api/caregiver/match-requests/{id}/sensitive-access`는 본인 CAREGIVER·필수 동의·CSRF를 검사한다.
 - **게이트 조건**: 요청 상태가 `CONFIRMED`이고 본인 `caregiverId`와 일치하며 양측 확정(`userConfirmed && caregiverConfirmed`)이 모두 성립한 경우에만 접근을 허용하고 `{"sensitiveAccessAvailable": true}`를 반환한다.
 - **존재 은닉**: 부재/타인/비CONFIRMED 요청에 대해 404/403 대신 동일한 200과 `{"sensitiveAccessAvailable": false}`를 반환해 매칭 존재 여부 유출을 차단한다.
-- **감사 및 복호화 비연결**: 접근 허용 시 `MatchEvent`에 `SENSITIVE_ACCESS_ALLOWED` 감사 이벤트를 기록한다. 키 관리 및 상세주소/아이 민감정보 복호화는 연결되지 않은 stub 상태를 유지하며 원천 사본 스냅샷은 암호화된 채 열람되지 않는다.
+- **감사 및 복호화(ICARE-52 갱신)**: 상세 조회 `POST .../sensitive-details/views`가 요청의 불변 사본에서 상세주소와 아이 민감정보를 복호화해 반환하고, 반환할 때만 같은 트랜잭션에 `SENSITIVE_DETAILS_VIEWED` 감사 이벤트를 기록한다. boolean 게이트와 확정 응답은 더 이상 감사 이벤트를 쓰지 않는다. 기존 `SENSITIVE_ACCESS_ALLOWED` 이벤트는 삭제하지 않는다. 운영 키 관리는 미결이다.
 
 ## 미확정 자동취소 및 기한 처리 쟁점 — ICARE-26 (미합의·공단 합의 전)
 
@@ -233,14 +233,14 @@ ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하
 - 향후 취소 상태 전이·일정 제한 해제·감사 기록을 어떤 트랜잭션으로 묶을지, 재확정과 경쟁할 때 잠금 순서·우선순위를 어떻게 유지할지 정해야 한다. 상태만 바뀌고 일정 제한이 남거나, 취소 효력 전 다른 요청이 확정되는 경우를 검수해야 한다.
 
 ### 3. 민감접근(ICARE-10) 회수 시점
-- 현재 ICARE-10 v0 게이트는 해당 돌보미·양측 확정 증거·CONFIRMED 상태를 모두 충족할 때만 허용한다. CONFIRMED를 벗어나면 false이며, 상세주소·아이 민감정보 복호화는 연결되지 않았다.
+- 현재 ICARE-10 v0 게이트는 해당 돌보미·양측 확정 증거·CONFIRMED 상태를 모두 충족할 때만 허용한다. CONFIRMED를 벗어나면 게이트는 false, 상세 조회는 404다(ICARE-52, 공통 판정 sensitiveAccessGranted).
 - 취소 신청 중에도 CONFIRMED를 유지한다면 그 기간에 접근을 계속 허용할지, 신청 즉시 차단할지 결정해야 한다. 취소 효력 시점·완료 후 종료 시점·분쟁 처리 예외를 구분해 합의해야 한다.
 - 접근 허용과 취소가 동시에 진행될 때 판정 시점과 감사 순서를 정해야 한다. 향후 실제 복호화·다운로드가 연결되면 이미 전달된 데이터와 서버의 후속 접근 차단을 구분하고 키 접근·캐시·재열람 회수 범위를 별도 검수해야 한다.
 
 ### 4. 취소 사유 코드와 MatchEvent
 - 확정 후 취소에 사용할 최종 상태, USER/CAREGIVER/ADMIN별 취소 사유 코드와 필수 입력을 결정해야 한다. 기존 REQUESTED 취소의 null 및 돌보미 거절의 CAREGIVER_DECLINED를 확정 후 취소 코드로 그대로 적용하지 않는다. ICARE-26 자동취소와도 구분한다.
 - 취소 신청·승인·거절·효력 발생·일정 해제·접근 회수 중 어떤 동작을 별도 MatchEvent로 남길지 정해야 한다. 전후 상태, 실제 actor/role, 서버 시각, 사유 코드와 정책 버전을 어떻게 연결할지 합의해야 한다.
-- 기존 양측 확정 증거와 SENSITIVE_ACCESS_ALLOWED 이벤트를 변경·삭제하지 않는 감사 계약을 유지한다. 자유 서술 사유에 개인정보가 포함될 수 있으므로 저장·노출 범위와 보호 정책을 결정해야 한다. 새 상태·코드·API가 구현된 것으로 문서화하지 않는다.
+- 기존 양측 확정 증거와 SENSITIVE_ACCESS_ALLOWED·SENSITIVE_DETAILS_VIEWED 이벤트를 변경·삭제하지 않는 감사 계약을 유지한다. 자유 서술 사유에 개인정보가 포함될 수 있으므로 저장·노출 범위와 보호 정책을 결정해야 한다. 새 상태·코드·API가 구현된 것으로 문서화하지 않는다.
 
 ## 합의 기록과 다음 구현
 
