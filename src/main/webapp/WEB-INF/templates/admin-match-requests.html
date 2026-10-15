@@ -4,7 +4,7 @@
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
   <h1>매칭 내역</h1>
-  <p>전체 매칭의 상태와 돌봄 일정을 조회합니다. 이 화면에서는 신청을 정정하거나 취소하지 않습니다.</p>
+  <p>전체 매칭의 상태와 돌봄 일정을 조회합니다. 요청 중이거나 승인된 신청은 상세에서 사유를 입력해 취소할 수 있으며, 확정된 매칭의 취소와 일정 변경은 이 화면에서 처리하지 않습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
   <section th:if="${unavailableMessage == null}" data-admin-match-requests class="admin-consents"
     th:attr="data-api-url=@{/api/admin/match-requests},data-login-url=@{/login}">
@@ -22,10 +22,25 @@
     <p data-match-status role="status" aria-live="polite" tabindex="-1">매칭 내역을 불러오는 중입니다.</p>
     <div class="data-table-scroll" tabindex="0" role="region" aria-label="매칭 내역 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
       <table data-match-table class="data-table" aria-busy="true"><caption>전체 매칭 내역</caption>
-        <thead><tr><th scope="col">신청 식별자</th><th scope="col">이용자 식별자</th><th scope="col">돌보미 식별자</th><th scope="col" data-sort="createdAt" aria-sort="descending">신청 시각</th><th scope="col" data-sort="careStartAt" aria-sort="none">돌봄 시작</th><th scope="col" data-sort="careEndAt" aria-sort="none">돌봄 종료</th><th scope="col" data-sort="status" aria-sort="none">상태</th><th scope="col" data-sort="updatedAt" aria-sort="none">변경 시각</th><th scope="col">취소 사유 코드</th></tr></thead><tbody></tbody>
+        <thead><tr><th scope="col">신청 식별자</th><th scope="col">이용자 식별자</th><th scope="col">돌보미 식별자</th><th scope="col" data-sort="createdAt" aria-sort="descending">신청 시각</th><th scope="col" data-sort="careStartAt" aria-sort="none">돌봄 시작</th><th scope="col" data-sort="careEndAt" aria-sort="none">돌봄 종료</th><th scope="col" data-sort="status" aria-sort="none">상태</th><th scope="col" data-sort="updatedAt" aria-sort="none">변경 시각</th><th scope="col">취소 사유 코드</th><th scope="col">상세</th></tr></thead><tbody></tbody>
       </table>
     </div>
     <nav class="table-pagination" aria-label="매칭 내역 페이지"><button type="button" data-match-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-match-page>아직 조회하지 않았습니다.</span><button type="button" data-match-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
+    <section data-match-detail tabindex="-1" aria-labelledby="match-detail-title" hidden>
+      <h2 id="match-detail-title" class="consent-section-title">매칭 상세와 처리 기록</h2>
+      <p data-detail-status role="status" aria-live="polite" tabindex="-1"></p>
+      <dl data-detail-summary></dl>
+      <div data-detail-actions hidden><button type="button" data-match-cancel class="krds-btn medium primary">관리자 취소</button></div>
+      <h3>처리 이력</h3>
+      <div class="data-table-scroll" tabindex="0" role="region" aria-label="처리 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+        <table class="data-table" data-detail-events><caption>매칭 처리 이력</caption><thead><tr><th scope="col">시각</th><th scope="col">이전 상태</th><th scope="col">변경 상태</th><th scope="col">처리자</th><th scope="col">역할</th><th scope="col">증거 종류</th></tr></thead><tbody></tbody></table>
+      </div>
+      <h3>관리자 정정 기록</h3>
+      <div class="data-table-scroll" tabindex="0" role="region" aria-label="관리자 정정 기록 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+        <table class="data-table" data-detail-audits><caption>관리자 정정 기록</caption><thead><tr><th scope="col">시각</th><th scope="col">관리자</th><th scope="col">정정 종류</th><th scope="col">이전 상태</th><th scope="col">변경 상태</th><th scope="col">사유</th></tr></thead><tbody></tbody></table>
+      </div>
+      <button type="button" data-detail-close class="krds-btn medium secondary">상세 닫기</button>
+    </section>
     <noscript><p class="consent-notice">매칭 내역 조회에는 JavaScript가 필요합니다.</p></noscript>
   </section>
   <a th:href="@{/admin/match-requests}" class="krds-btn medium tertiary">화면 다시 불러오기</a>

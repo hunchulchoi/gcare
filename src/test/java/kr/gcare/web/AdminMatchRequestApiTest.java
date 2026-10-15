@@ -54,8 +54,9 @@ public class AdminMatchRequestApiTest {
     }
     @After public void cleanup() {
         if(jdbc==null)return;
-        for(String table:Arrays.asList("gcare_match_confirmed_schedule","gcare_match_event","gcare_match_request_child","gcare_match_request","gcare_demand_child_snapshot","gcare_care_demand_snapshot","gcare_demand_child","gcare_care_demand","gcare_child"))
+        for(String table:Arrays.asList("gcare_work_note","gcare_notification_attempt","gcare_notification_dispatch","gcare_notification_event","gcare_match_confirmed_schedule","gcare_match_event","gcare_match_request_child","gcare_match_request","gcare_demand_child_snapshot","gcare_care_demand_snapshot","gcare_demand_child","gcare_care_demand","gcare_child"))
             if(!jdbc.queryForList("select table_name from information_schema.tables where table_name=?",table.toUpperCase(Locale.ROOT)).isEmpty())jdbc.update("delete from "+table);
+        if(!jdbc.queryForList("select table_name from information_schema.tables where table_name=?","GCARE_ADMIN_AUDIT").isEmpty())jdbc.update("delete from gcare_admin_audit where entity_type='MATCH_REQUEST'");
         if(context!=null)((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().remove("match-test-policy");
         if(caregivers!=null){caregivers.cleanup();caregivers=null;}
     }
@@ -132,5 +133,90 @@ public class AdminMatchRequestApiTest {
         mvc.perform(get(root).with(authentication(admin)).param("fromAt","3000").param("toAt","2000")).andExpect(status().isBadRequest());
         mvc.perform(get(root).with(authentication(admin)).accept("application/xml")).andExpect(status().isNotAcceptable());
         mvc.perform(post(root).with(authentication(admin)).with(csrf())).andExpect(status().isMethodNotAllowed());
+    }
+
+    // ---- ICARE-28 admin cancellation correction and audit view ----
+    private MvcResult cancel(String id,String body,int expected)throws Exception {
+        return mvc.perform(post(root+"/"+id+"/cancel").with(authentication(admin)).with(csrf()).contentType("application/json").content(body))
+            .andExpect(status().is(expected)).andExpect(header().string("Cache-Control","no-store")).andReturn();
+    }
+    private JsonNode body(MvcResult result)throws Exception {return json.readTree(result.getResponse().getContentAsString());}
+    private int count(String sql,Object... args){return jdbc.queryForObject(sql,Integer.class,args).intValue();}
+    @Test public void adminCancelsRequestedAndApprovedWithEventAuditNoticesAndReleasedSlot()throws Exception {
+        String snapshot=snapshot(child());String id=create(snapshot,"caregiver-a");
+        JsonNode done=body(cancel(id,"{\"reason\":\"중복 신청 정정\"}",200));
+        assertEquals("CANCELLED",done.get("status").asText());assertEquals("ADMIN_CORRECTION",done.get("cancelCause").asText());assertTrue(done.get("changed").asBoolean());
+        assertEquals(2,done.get("notificationPreviews").size());
+        assertEquals("CANCELLED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));
+        assertEquals(1,count("select count(*) from gcare_match_event where match_request_id=? and actor_member_id='match-admin' and actor_role='ADMIN' and from_status='REQUESTED' and to_status='CANCELLED'",id));
+        assertEquals(1,count("select count(*) from gcare_admin_audit where entity_type='MATCH_REQUEST' and entity_id=? and action='ADMIN_CANCEL' and before_status='REQUESTED' and after_status='CANCELLED' and admin_member_id='match-admin' and after_revision=1 and reason_enc is not null",id));
+        byte[] stored=jdbc.queryForObject("select reason_enc from gcare_admin_audit where entity_id=?",byte[].class,id);
+        assertFalse(new String(stored,java.nio.charset.StandardCharsets.ISO_8859_1).contains("중복"));
+        String event=jdbc.queryForObject("select event_id from gcare_match_event where match_request_id=? and actor_role='ADMIN'",String.class,id);
+        assertEquals(1,count("select count(*) from gcare_notification_event where business_send_key=? and recipient_member_id='match-owner' and event_kind='MATCH_ADMIN_CANCELLED'","MATCH_ADMIN_CANCELLED:"+event+":USER"));
+        assertEquals(1,count("select count(*) from gcare_notification_event where business_send_key=? and recipient_member_id='caregiver-a'","MATCH_ADMIN_CANCELLED:"+event+":CAREGIVER"));
+        // The slot is free again: the same caregiver can be requested for the same schedule.
+        request(user,snapshot,"caregiver-a",201);
+        String approved=create(snapshotAt(5000,6000,child()),"caregiver-b");
+        jdbc.update("update gcare_match_request set status='APPROVED' where match_request_id=?",approved);
+        cancel(approved,"{\"reason\":\"관리자 정정\"}",200);
+        assertEquals(1,count("select count(*) from gcare_admin_audit where entity_id=? and before_status='APPROVED'",approved));
+        mvc.perform(post("/api/match-requests/"+id+"/cancel").with(authentication(user)).with(csrf())).andExpect(status().isConflict());
+    }
+    @Test public void repeatedAdminCancelIsIdempotentAndCreatesNothingNew()throws Exception {
+        String id=create(snapshot(child()),"caregiver-a");cancel(id,"{\"reason\":\"정정\"}",200);
+        JsonNode again=body(cancel(id,"{\"reason\":\"정정\"}",200));
+        assertFalse(again.get("changed").asBoolean());assertEquals(0,again.get("notificationPreviews").size());
+        assertEquals(1,count("select count(*) from gcare_match_event where match_request_id=? and actor_role='ADMIN'",id));
+        assertEquals(1,count("select count(*) from gcare_admin_audit where entity_id=?",id));
+        assertEquals(2,count("select count(*) from gcare_notification_event where match_request_id=? and event_kind='MATCH_ADMIN_CANCELLED'",id));
+    }
+    @Test public void adminCancelRejectsConfirmedOtherCancellationsAndStaleStatus()throws Exception {
+        String confirmed=create(snapshotAt(1000,2000,child()),"caregiver-a");
+        jdbc.update("update gcare_match_request set status='CONFIRMED' where match_request_id=?",confirmed);
+        assertTrue(cancel(confirmed,"{\"reason\":\"정정\"}",409).getResponse().getContentAsString().contains("MATCH_NOT_ADMIN_CANCELLABLE"));
+        String byUser=create(snapshotAt(3000,4000,child()),"caregiver-b");
+        mvc.perform(post("/api/match-requests/"+byUser+"/cancel").with(authentication(user)).with(csrf())).andExpect(status().isOk());
+        assertTrue(cancel(byUser,"{\"reason\":\"정정\"}",409).getResponse().getContentAsString().contains("MATCH_NOT_ADMIN_CANCELLABLE"));
+        String stale=create(snapshotAt(5000,6000,child()),"caregiver-c");
+        assertTrue(cancel(stale,"{\"reason\":\"정정\",\"expectedStatus\":\"APPROVED\"}",409).getResponse().getContentAsString().contains("MATCH_STATE_CONFLICT"));
+        assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,stale));
+        assertEquals(0,count("select count(*) from gcare_admin_audit where entity_id in (?,?,?)",confirmed,byUser,stale));
+        cancel(UUID.randomUUID().toString(),"{\"reason\":\"정정\"}",404);
+    }
+    @Test public void adminCancelValidatesInputAndRoles()throws Exception {
+        String id=create(snapshot(child()),"caregiver-a");
+        cancel(id,"{}",400);cancel(id,"{\"reason\":\"   \"}",400);cancel(id,"{\"reason\":\""+new String(new char[501]).replace('\0','가')+"\"}",400);
+        cancel(id,"{\"reason\":\"x\",\"expectedStatus\":\"BOGUS\"}",400);cancel("not-an-id","{\"reason\":\"정정\"}",400);
+        mvc.perform(post(root+"/"+id+"/cancel").with(authentication(admin)).contentType("application/json").content("{\"reason\":\"정정\"}")).andExpect(status().isForbidden());
+        mvc.perform(post(root+"/"+id+"/cancel").with(csrf()).contentType("application/json").content("{\"reason\":\"정정\"}")).andExpect(status().isUnauthorized());
+        for(MemberRole role:Arrays.asList(MemberRole.USER,MemberRole.CAREGIVER))
+            mvc.perform(post(root+"/"+id+"/cancel").with(authentication(member("other","Test",role))).with(csrf()).contentType("application/json").content("{\"reason\":\"정정\"}")).andExpect(status().isForbidden());
+        assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));
+    }
+    @Test public void adminCancelLinksOptionalWorkNote()throws Exception {
+        String id=create(snapshot(child()),"caregiver-a");
+        cancel(id,"{\"reason\":\"정정\",\"note\":{\"visibility\":\"INTERNAL\",\"body\":\"전화 확인\"}}",200);
+        assertEquals(1,count("select count(*) from gcare_work_note where subject_type='MATCH_REQUEST' and subject_id=? and stage='MATCH_ADMIN_CANCELLED' and author_role='ADMIN'",id));
+    }
+    @Test public void detailShowsTimelineWithoutSensitiveValuesAndDecryptedAuditReason()throws Exception {
+        String id=create(snapshot(child()),"caregiver-a");
+        jdbc.update("insert into gcare_match_event (event_id,match_request_id,from_status,to_status,actor_member_id,actor_role,evidence_snapshot,occurred_at) values(?,?,?,?,?,?,?,?)",
+            UUID.randomUUID().toString(),id,"REQUESTED","REQUESTED","caregiver-a","CAREGIVER","{\"userConfirmed\":true,\"addressDetail\":\"secret street\"}",new Timestamp(2000));
+        jdbc.update("insert into gcare_match_event (event_id,match_request_id,from_status,to_status,actor_member_id,actor_role,evidence_snapshot,occurred_at) values(?,?,?,?,?,?,?,?)",
+            UUID.randomUUID().toString(),id,"CONFIRMED","CONFIRMED","caregiver-a","CAREGIVER","{\"type\":\"SENSITIVE_DETAILS_VIEWED\",\"childPayload\":\"secret child\"}",new Timestamp(3000));
+        cancel(id,"{\"reason\":\"중복 신청 정정\"}",200);
+        MvcResult result=mvc.perform(get(root+"/"+id).with(authentication(admin))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn();
+        String text=result.getResponse().getContentAsString();JsonNode detail=json.readTree(text);
+        assertEquals(id,detail.get("request").get("matchRequestId").asText());assertEquals(4,detail.get("events").size());
+        assertFalse(text.contains("secret"));assertFalse(text.contains("evidenceSnapshot"));
+        Set<String> types=new HashSet<>();for(JsonNode e:detail.get("events"))types.add(e.get("evidenceType").isNull()?"-":e.get("evidenceType").asText());
+        assertTrue(types.containsAll(Arrays.asList("-","CONFIRMATION_EVIDENCE","SENSITIVE_DETAILS_VIEWED")));
+        assertEquals(1,detail.get("audits").size());JsonNode audit=detail.get("audits").get(0);
+        assertEquals("중복 신청 정정",audit.get("reason").asText());assertEquals("ADMIN_CANCEL",audit.get("action").asText());assertEquals("REQUESTED",audit.get("beforeStatus").asText());assertEquals("CANCELLED",audit.get("afterStatus").asText());
+        mvc.perform(get(root+"/"+UUID.randomUUID()).with(authentication(admin))).andExpect(status().isNotFound());
+        mvc.perform(get(root+"/bad").with(authentication(admin))).andExpect(status().isBadRequest());
+        mvc.perform(get(root+"/"+id).with(authentication(member("other","Test",MemberRole.USER)))).andExpect(status().isForbidden());
+        mvc.perform(get(root+"/"+id)).andExpect(status().isUnauthorized());
     }
 }

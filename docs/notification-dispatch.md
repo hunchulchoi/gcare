@@ -193,4 +193,11 @@
 
 일괄 승인의 응답 미리보기는 1건이다. 이 이벤트의 `NotificationEvent.voucher_claim_id`에 청구 id가 들어간다(신규 nullable 열, 운영 마이그레이션 필요).
 
-취소·자동취소·확정 후 취소 알림은 아직 만들지 않는다(정책 미합의, 2절 후보 표 참조). `NotificationEvent`의 `review_decision_id`는 심사 이벤트에만 값이 있고(null 허용, 유니크는 업무 키가 담당), 매칭 이벤트는 `match_request_id`, `match_event_id`를 가진다. 이벤트 목록 API는 심사 결정을 외부 조인하여 매칭 이벤트도 함께 조회한다(`businessEventId`는 결정 id 또는 매칭 이벤트 id). 운영 스키마는 DB 확정 후 승인된 마이그레이션으로 만든다.
+관리자 매칭 취소(ICARE-28)는 `POST /api/admin/match-requests/{id}/cancel`이 취소 MatchEvent 한 건에 대해 양측에게 가는 이벤트를 같은 트랜잭션에서 만든다. 수신자별 업무 키가 달라 재전송은 새 이벤트를 만들지 않고, 응답 미리보기는 이용자용·돌보미용 2건이다(재전송은 빈 배열).
+
+| 전이 | 이벤트 종류 | 수신자 | `businessSendKey` | 응답 미리보기 |
+| --- | --- | --- | --- | --- |
+| 관리자 취소 | `MATCH_ADMIN_CANCELLED` | 이용자 | `MATCH_ADMIN_CANCELLED:{matchEventId}:USER` | 이용자용 |
+| 관리자 취소 | `MATCH_ADMIN_CANCELLED` | 대상 돌보미 | `MATCH_ADMIN_CANCELLED:{matchEventId}:CAREGIVER` | 돌보미용 |
+
+이용자·돌보미의 취소, 자동취소, 확정 후 취소 알림은 아직 만들지 않는다(정책 미합의, 2절 후보 표 참조). `NotificationEvent`의 `review_decision_id`는 심사 이벤트에만 값이 있고(null 허용, 유니크는 업무 키가 담당), 매칭 이벤트는 `match_request_id`, `match_event_id`를 가진다. 이벤트 목록 API는 심사 결정을 외부 조인하여 매칭 이벤트도 함께 조회한다(`businessEventId`는 결정 id 또는 매칭 이벤트 id). 운영 스키마는 DB 확정 후 승인된 마이그레이션으로 만든다.

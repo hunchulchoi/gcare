@@ -6,7 +6,9 @@ import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpServletRequest;
 import kr.gcare.service.*;
 import org.springframework.context.annotation.Profile;
-import org.springframework.dao.DataAccessException;
+import kr.gcare.security.SensitiveDataException;
+import org.springframework.dao.*;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.TransactionException;
@@ -27,6 +29,12 @@ public class AdminMatchRequestController {
         boolean nameFilterPresent=request.getParameterMap().containsKey("name")||request.getParameterMap().containsKey("displayName");
         return service.list(auth,status,from,to,sort,nameFilterPresent,page,size);
     }
+    @GetMapping("/{matchRequestId}") public Map<String,Object> detail(Authentication auth,@PathVariable("matchRequestId")String id){return service.detail(auth,id);}
+    @PostMapping(value="/{matchRequestId}/cancel",consumes="application/json") public Map<String,Object> cancel(Authentication auth,@PathVariable("matchRequestId")String id,
+        @RequestBody(required=false)AdminMatchRequestCancelInput body){return service.cancel(auth,id,body);}
+    @ExceptionHandler(HttpMessageNotReadableException.class) public ResponseEntity<Map<String,String>> unreadable(Exception ignored){return error(400,"INVALID_MATCH_ADMIN_CANCEL");}
+    @ExceptionHandler(SensitiveDataException.class) public ResponseEntity<Map<String,String>> protection(SensitiveDataException ignored){return error(503,"SENSITIVE_DATA_UNAVAILABLE");}
+    @ExceptionHandler({OptimisticLockingFailureException.class,DataIntegrityViolationException.class}) public ResponseEntity<Map<String,String>> writeConflict(Exception ignored){return error(409,"MATCH_STATE_CONFLICT");}
     @ExceptionHandler(MatchRequestFailure.class) public ResponseEntity<Map<String,String>> failure(MatchRequestFailure failure){return error(failure.getStatus(),failure.getCode());}
     @ExceptionHandler({MethodArgumentTypeMismatchException.class,ServletRequestBindingException.class})
     public ResponseEntity<Map<String,String>> input(Exception ignored){return error(400,"INVALID_ADMIN_MATCH_SEARCH");}
