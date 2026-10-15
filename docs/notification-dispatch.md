@@ -17,10 +17,10 @@
    - 업무 트랜잭션 내에서 외부 통신사 API를 동기 호출하지 않으며, Spring의 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 또는 Transactional Outbox 패턴을 적용한다.
    - 외부 통신 장애나 발송 실패가 비즈니스 트랜잭션의 커밋을 차단하거나 롤백시키지 않도록 발송 인프라를 업무 트랜잭션과 철저히 격리한다.
 2. **업무 멱등키(`businessSendKey`) 기반 중복 발송 차단**:
-   - 동일 업무 이벤트로 인해 동일 수신자에게 중복 메시지가 발송되는 것을 방지하기 위해 [NotificationDispatch](data-model.md#38-notificationdispatch--notificationattempt--adminauditlog)에 유일 제약(`UK`)이 걸린 `businessSendKey`를 의무화한다.
-   - 스케줄러 배치 재실행, 네트워크 타임아웃, 서버 재시작 등의 상황에서도 동일 `businessSendKey`에 대해서는 두 번째 Dispatch 생성을 DB 레벨에서 원자적으로 차단한다.
+   - 멱등 키는 두 단계다. 이벤트(업무 발생 1건)는 `businessSendKey` UK, 전달(Dispatch)은 (event, 수신자, 채널) 복합 UK이다. 키 규약은 [데이터 모델](data-model.md#키-규약-event--dispatch--attempt-icare-42-구현)을 따른다.
+   - 스케줄러 배치 재실행, 네트워크 타임아웃, 서버 재시작 등의 상황에서도 같은 (event, 수신자, 채널)의 두 번째 Dispatch 생성을 DB 레벨에서 원자적으로 차단한다.
 3. **발송 단위(Dispatch)와 시도(Attempt)의 체인 분리**:
-   - 1건의 업무 알림 의뢰(`NotificationDispatch`) 아래에 1..N건의 실제 통신 시도(`NotificationAttempt`)를 append-only로 연결한다.
+   - 1건의 전달(`NotificationDispatch`) 아래에 1..N건의 실제 통신 시도(`NotificationDispatchAttempt`)를 append-only로 연결한다.
    - 최초 발송은 `parentAttemptId = null`, 통신 장애로 인한 재시도는 `parentAttemptId`로 직전 시도를 참조하여 오류 원인 및 재처리 이력을 투명하게 보존한다.
 4. **링크 보안 및 최소 권한 본인 검증**:
    - 알림 메시지에 포함되는 모든 업무 링크(실적 입력, 후기 작성, 상세주소 확인 등)는 공개 토큰 방식이 아닌 플랫폼 로그인 및 세션을 전제하는 상대 경로를 제공한다.
@@ -103,7 +103,56 @@
 
 ---
 
-## 5. 관련 문서 및 교차 참조
+## 6. 구현 체크포인트 (ICARE-42 Dispatch · Attempt · 발송기)
+
+> [!NOTE]
+> 아래 재시도 횟수·백오프·대기 시간은 **개발 가정**이며 공단 합의 전 운영 규칙이 아니다. 실제 업체 호출은 구현하지 않았다.
+
+### 6.1 동작
+
+1. 이벤트 저장과 같은 트랜잭션에서 Dispatch를 만든다. 기본 채널은 ALIMTALK 1건이다.
+2. `NotificationDispatchService.processDue(now, limit)`가 `PENDING`/`FAILED` 중 `next_attempt_at <= now`인 건을 오래된 순으로 가져온다.
+3. 건별로 조건부 UPDATE(`status in (PENDING, FAILED)` 일 때만 `SENDING`)로 선점한다. 갱신 행이 1인 작업자만 발송하므로 동시 작업자가 중복 발송하지 않는다. 선점·결과 기록은 각각 짧은 별도 트랜잭션이며 업체 호출은 트랜잭션 밖에서 한다.
+4. 발송기 `NotificationSender`와 연락처 `NotificationContactResolver`는 인터페이스다. 빈이 없으면 기본값이 비활성(fail-closed)이다. 연락처는 발송 직전에만 조회하고 지역 변수로만 사용하며 저장·로그하지 않는다. 업체에는 `dispatchId-attemptNo` 형식의 `requestId`를 멱등 토큰으로 전달할 수 있다.
+5. 결과 처리:
+   - 발송기 비활성 또는 연락처 출처 미설정: Attempt `NOT_SENT`(`SENDER_DISABLED`/`CONTACT_SOURCE_UNCONFIGURED`) 기록, Dispatch는 `PENDING` 유지, `next_attempt_at = now + disabled-recheck-minutes`, 재시도 횟수 미증가.
+   - 연락처 없음: `GIVEN_UP`(`CONTACT_UNAVAILABLE`), 재시도 없음.
+   - 성공: `SENT`.
+   - 일시 실패(업체 `RETRYABLE_FAILURE` 또는 예외 `SEND_EXCEPTION`): 횟수 증가 후 `max-attempts` 미만이면 `FAILED`와 백오프 대기, 이상이면 `GIVEN_UP`.
+   - 영구 실패: 즉시 `GIVEN_UP`.
+6. `GIVEN_UP`된 ALIMTALK 건은 `sms-fallback-enabled=true`일 때 같은 트랜잭션에서 SMS Dispatch(`fallback_of_dispatch_id` 연결)를 만든다. 유일 제약으로 1건뿐이다.
+7. `SENDING`이 `claim-timeout-minutes`를 넘기면 작업자 중단으로 보고 `FAILED`(`CLAIM_EXPIRED`)로 풀어 다시 시도한다(횟수 미증가). 업체가 `requestId`로 중복 제거하지 않으면 이 경우 중복 발송 가능성이 남는다.
+8. 저장하는 업체 메시지는 6자리 이상 숫자열·이메일 형태를 마스킹하고 200자로 자른다. 예외는 클래스 이름만 저장한다.
+
+### 6.2 설정 (`gcare.notification.dispatch.*`, 모두 개발 가정)
+
+| 속성 | 기본 | 의미 |
+| --- | --- | --- |
+| `channels` | `ALIMTALK` | 이벤트 생성 시 만들 채널(쉼표 구분, `ALIMTALK`/`SMS`) |
+| `max-attempts` | `3` | Dispatch당 실제 발송 시도 상한(1~10) |
+| `backoff-minutes` | `5,15` | n번째 실패 후 대기 분. 마지막 값 반복 |
+| `sms-fallback-enabled` | `false` | ALIMTALK 포기 시 SMS 대체발송 생성 |
+| `disabled-recheck-minutes` | `15` | 발송기·연락처 미설정 시 재확인 간격 |
+| `claim-timeout-minutes` | `10` | 선점 후 이 시간이 지나면 중단된 작업으로 간주 |
+
+### 6.3 실행 방식
+
+프로젝트에 스케줄러가 없어 `@Scheduled`를 추가하지 않았다. 관리자 전용 `POST /api/admin/notification-dispatches/process-due?limit=50`(CSRF 필요, limit 1~100)이 `processDue`를 1회 실행하고 `claimed/sent/retrying/givenUp/notSent` 건수를 반환한다. 주기 실행은 운영 환경 스케줄러(예: 서버 cron의 관리자 호출, 또는 승인된 `@Scheduled`)로 별도 결정한다.
+
+### 6.4 남은 일 · 합의 필요
+
+- 업체·프로토콜·템플릿 승인 후 `NotificationSender` 구현, 연락처 출처 확정 후 `NotificationContactResolver` 구현(둘 다 미결정).
+- 템플릿 변수 치환: 템플릿 스냅샷에 확정된 변수 문법과 승인 템플릿 참조가 없어 구현하지 않았다. Dispatch에는 템플릿 코드·버전을 아직 저장하지 않는다.
+- 주기 실행 방식, 야간 발송 제한, 재시도·백오프·대체발송 값의 공단 합의.
+- Dispatch/Attempt 관리자 조회·마스킹 API와 통계는 [ICARE-43](notification-history.md)에서 다룬다.
+- 운영 DB 확정 후 `FOR UPDATE SKIP LOCKED` 등 DB별 최적화와 다중 노드 동시성 검증, 스키마 마이그레이션.
+- 이벤트 생산자는 현재 심사 결정뿐이며 다른 업무 이벤트 매핑(2절)은 후보이다.
+
+### 6.5 TDD 기록
+
+`NotificationDispatchServiceTest` 12건. RED: 신규 클래스 없음으로 컴파일 실패. GREEN: 12건 통과(동시 ensure 8스레드 1건, 동시 processDue 6스레드 발송 1회, 재시도 3회 후 포기/Dispatch 1·Attempt 3, 비활성 기본값, SMS 대체 1건, 연락처·번호 미저장, 선점 만료, 관리자·CSRF 엔드포인트).
+
+## 7. 관련 문서 및 교차 참조
 
 - [알림 발송 이력 조회 및 성공·실패 통계 정책 초안 (ICARE-43)](notification-history.md)
 - [돌봄 익일 실적·후기 자동 안내 정책 초안 (ICARE-33)](next-day-notices.md)

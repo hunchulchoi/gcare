@@ -15,6 +15,9 @@ public class NotificationEvent {
     @Column(name="recipient_member_id",nullable=false,length=255,updatable=false) private String recipientMemberId;
     @Temporal(TemporalType.TIMESTAMP) @Column(name="created_at",nullable=false,updatable=false) private Date createdAt;
     protected NotificationEvent() { }
+    public String getEventId(){return eventId;}
+    public String getEventKind(){return eventKind;}
+    public String getRecipientMemberId(){return recipientMemberId;}
     public NotificationEvent(ReviewDecision decision) {
         eventId=UUID.randomUUID().toString();eventKind="REVIEW_ITEM_DECIDED";businessSendKey=eventKind+":"+decision.getDecisionId();
         this.decision=decision;recipientMemberId=decision.getSubmission().getMemberId();createdAt=new Date();

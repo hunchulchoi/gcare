@@ -68,6 +68,8 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 템플릿 작성본은 `/api/admin/notification-templates/{code}/versions/{version}` GET/PUT/DELETE와 목록/이력/사본 GET을 제공한다. 작성본/본문 암호화·revision·불변 변경 사본·조건부 보관·버전 재사용 금지·미구현 승인/발행/발송은 [템플릿 모델 계약](data-model.md#notificationtemplatedraft--notificationtemplatesnapshot-작성본-구현)을 따른다. 작성본 등록은 업체 승인이나 실제 발송 가능 판정이 아니다.
 
+발송 작업자는 `POST /api/admin/notification-dispatches/process-due?limit=` (ADMIN, CSRF)로 기한이 된 Dispatch를 1회 처리하고 `claimed/sent/retrying/givenUp/notSent` 건수를 반환한다(오류: 403 `ACCESS_DENIED`, 400 `INVALID_PROCESS_LIMIT`, 503 저장소 오류). 업체가 설정되지 않으면 아무것도 보내지 않고 `NOT_SENT` 시도를 기록한다. 키 규약과 재시도·대체발송은 [발송 정책 초안 6절](notification-dispatch.md#6-구현-체크포인트-icare-42-dispatch-attempt-발송기)을 따른다.
+
 관리자 작성 화면은 `/admin/notification-templates`, 버전별 변경 이력은 `/admin/notification-templates/{code}/versions/{version}/history`를 제공한다. 목록은 본문을 조회하지 않고 선택한 현재 작성본 또는 불변 변경 사본만 상세 GET한다. 보관 버전은 읽기 전용이며 저장 성공 후 현재 작성본 재조회 실패 시 성공 안내를 유지하고 폼을 잠근다. [화면 검증](data-model.md#템플릿-작성본-관리자-화면-체크포인트)에 경계를 기록한다.
 
 공통 보안 필터는 공개/인증 화면·정적 자산·401/403/503/로그인 redirect를 포함한 응답에 `Referrer-Policy: no-referrer`를 추가한다. 기본 외부 요청의 URL 전달 차단과 검증 범위는 [접근 제어 문서](access-control.md#icare-3-referrer-정책-체크포인트)에 기록한다.

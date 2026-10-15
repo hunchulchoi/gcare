@@ -8,7 +8,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class NotificationEventRepository {
     @PersistenceContext private EntityManager entityManager;
-    public void insert(NotificationEvent event){entityManager.persist(event);entityManager.flush();}
+    @org.springframework.beans.factory.annotation.Autowired private NotificationDispatchRepository dispatches;
+    /** Persists the event and its initial dispatches in the caller's transaction (outbox); sending happens later, outside it. */
+    public void insert(NotificationEvent event){entityManager.persist(event);entityManager.flush();dispatches.createForEvent(event);}
     private Predicate[] conditions(CriteriaBuilder b,Root<NotificationEvent> r,String query,String id,String kind,String recipient) {
         List<Predicate> conditions=new ArrayList<>();if(id!=null)conditions.add(b.equal(r.get("eventId"),id));
         if(!kind.isEmpty())conditions.add(b.equal(r.get("eventKind"),kind));
