@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reasonExcerpt} from '../src/main/frontend/profile-history.js';
 import {decisionInputError,decisionFormFields,decisionControlsState,registerReviewDecisionEditor,savedPreviews} from '../src/main/frontend/review-decisions.js';
 const id='aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb';
 const criteria={code:'profile',publicationId:id,targetKind:'PROFILE'};
@@ -51,12 +50,10 @@ test('demo notification previews of a saved decision are filtered and shown thro
   assert.match(source,/showDemoNotification\(preview,dialog,doc\)/);assert.doesNotMatch(source,/innerHTML|\balert\(|\bconfirm\(/);
 });
 
-test('decision history table shows an excerpt of the decision reason but not for the caregiver result view',async()=>{
+test('decision history keeps the reason out of the list (API contract) and labels the copy button as including it',async()=>{
   const {readFileSync}=await import('node:fs');
   const source=readFileSync(new URL('../src/main/frontend/profile-history.js',import.meta.url),'utf8');
-  assert.match(source,/accessorKey:'reason',header:'판단 사유'/);
-  assert.match(source,/column\.accessorKey==='reason'\),1\)/);
-  assert.equal(reasonExcerpt(' 첫째\n둘째 '),'첫째 둘째');
-  assert.equal(reasonExcerpt('x'.repeat(61)),'x'.repeat(60)+'…');
-  assert.equal(reasonExcerpt(null),'-');assert.equal(reasonExcerpt('  '),'-');
+  // GET .../decisions deliberately omits the encrypted reason (ReviewDecisionApiTest); the copy dialog shows it.
+  assert.doesNotMatch(source,/accessorKey:'reason'/);
+  assert.match(source,/decisions\?'사유·사본 확인'/);
 });

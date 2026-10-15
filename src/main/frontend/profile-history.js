@@ -11,12 +11,6 @@ export function adminSubmissionSnapshotText(detail) {
 export function decisionLabel(value) {
   const labels={APPROVE:'항목 승인',SUPPLEMENT:'보완',REJECT:'반려'};return typeof labels[value]==='string'?labels[value]:'판단 확인 필요';
 }
-/** Table excerpt of a decision reason (text only); the full reason stays in the decision copy. */
-export function reasonExcerpt(value,max=60) {
-  if (typeof value !== 'string' || !value.trim()) return '-';
-  const flat = value.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? flat.slice(0, max) + '…' : flat;
-}
 export function decisionSnapshotText(d) {
   return `결정 ID: ${d.decisionId}\n제출 ID: ${d.submissionId}\n기준: ${d.categoryCode} · ${d.categoryName}\n기준 사본: ${d.categoryPublicationId}\n증빙 ID: ${d.credentialId||'사전정보 항목'}\n항목 내 결정 번호: ${d.decisionNo}\n직전 결정: ${d.previousDecisionId||'없음'}\n판단: ${decisionLabel(d.result)}\n사유: ${d.reason}\n심사자 ID: ${d.reviewerMemberId}\n심사 정책: ${d.policyVersion}\n승인 기간: ${d.validFrom?`${d.validFrom} ~ ${d.validTo}`:'설정 없음'}\n결정 시각: ${new Date(d.decidedAt).toLocaleString('ko-KR')}\n\n항목별 기록이며 회원 승인·공개 자격 확정과 구분합니다.`;
 }
@@ -70,7 +64,7 @@ export function registerProfileHistory(doc, dialog) {
   ]:decisions?[
     {accessorKey:'decisionNo',header:'항목 내 결정 번호'},{accessorKey:'categoryCode',header:'기준 코드',enableSorting:false},
     {accessorKey:'categoryName',header:'당시 기준 이름',enableSorting:false},{accessorKey:'credentialId',header:'증빙 ID',enableSorting:false},
-    {accessorKey:'result',header:'판단'},{accessorKey:'reason',header:'판단 사유',enableSorting:false},{accessorKey:'reviewerMemberId',header:'심사자 ID'},
+    {accessorKey:'result',header:'판단'},{accessorKey:'reviewerMemberId',header:'심사자 ID'},
     {accessorKey:'validFrom',header:'승인 시작일',enableSorting:false},{accessorKey:'validTo',header:'승인 종료일',enableSorting:false},
     {accessorKey:'decidedAt',header:'결정 시각'},{id:'detail',header:'결정 사본',enableSorting:false},
   ]:[
@@ -81,7 +75,7 @@ export function registerProfileHistory(doc, dialog) {
     { id:'detail', header:'제출 사본', enableSorting:false },
   ];
   if(admin)columns.unshift({accessorKey:'memberId',header:'회원 ID'});
-  if(ownerResults){columns.splice(columns.findIndex(column=>column.accessorKey==='reason'),1);columns.splice(columns.findIndex(column=>column.accessorKey==='reviewerMemberId'),1);columns.find(column=>column.accessorKey==='credentialId').header='대상 증빙';columns.find(column=>column.id==='detail').header='항목 결과';}
+  if(ownerResults){columns.splice(columns.findIndex(column=>column.accessorKey==='reviewerMemberId'),1);columns.find(column=>column.accessorKey==='credentialId').header='대상 증빙';columns.find(column=>column.id==='detail').header='항목 결과';}
   const table = core.createTable({
     columns, data: [], state: {}, getCoreRowModel: core.getCoreRowModel(),
     getRowId: row => templates?templateHistory?row.snapshotId:row.templateId:notifications?row.eventId:decisions?row.decisionId:row.submissionId,
@@ -133,8 +127,8 @@ export function registerProfileHistory(doc, dialog) {
           if(!templateHistory){const link=doc.createElement('a');link.href=`${root.dataset.historyBaseUrl}/${encodeURIComponent(row.original.templateCode)}/versions/${row.original.templateVersion}/history`;link.textContent='변경 사본';link.className='krds-btn small tertiary';td.append(link);}
         } else if (cell.column.id === 'detail') {
           const button=doc.createElement('button');button.type='button';button.className='krds-btn small tertiary';
-          button.textContent=notifications?'이벤트 확인':'사본 확인';if(notifications)button.dataset.notificationId=row.original.eventId;else if(decisions)button.dataset.decisionId=row.original.decisionId;else button.dataset.submissionId=row.original.submissionId;
-          button.setAttribute('aria-label',notifications?`${row.original.eventId} 이벤트 확인`:decisions?`${row.original.categoryCode} 결정 ${row.original.decisionNo} 사본 확인`:`제출 ${row.original.submissionNo} 사본 확인`);td.append(button);
+          button.textContent=notifications?'이벤트 확인':decisions?'사유·사본 확인':'사본 확인';if(notifications)button.dataset.notificationId=row.original.eventId;else if(decisions)button.dataset.decisionId=row.original.decisionId;else button.dataset.submissionId=row.original.submissionId;
+          button.setAttribute('aria-label',notifications?`${row.original.eventId} 이벤트 확인`:decisions?`${row.original.categoryCode} 결정 ${row.original.decisionNo} 사유·사본 확인`:`제출 ${row.original.submissionNo} 사본 확인`);td.append(button);
           if(notifications){const link=doc.createElement('a');link.href=`${root.dataset.reviewBaseUrl}/${encodeURIComponent(row.original.submissionId)}/review`;link.textContent='원본 심사';link.className='krds-btn small tertiary';td.append(link);}
           if(admin&&root.dataset.reviewBaseUrl){const link=doc.createElement('a');link.href=`${root.dataset.reviewBaseUrl}/${encodeURIComponent(row.original.submissionId)}/review`;link.textContent='항목별 심사';link.className='krds-btn small tertiary';td.append(link);}
           if(!decisions&&root.dataset.resultsBaseUrl){const link=doc.createElement('a');link.href=`${root.dataset.resultsBaseUrl}/${encodeURIComponent(row.original.submissionId)}/review-results`;link.textContent='항목 결과';link.className='krds-btn small tertiary';td.append(link);}
@@ -148,7 +142,6 @@ export function registerProfileHistory(doc, dialog) {
         else if(templates&&cell.column.id==='action')td.textContent=value==='CREATED'?'생성':value==='UPDATED'?'수정':value==='ARCHIVED'?'보관':'행위 확인 필요';
         else if(notifications&&cell.column.id==='eventKind')td.textContent=eventKindLabel(value);
         else if(decisions&&cell.column.id==='result')td.textContent=decisionLabel(value);
-        else if(decisions&&cell.column.id==='reason')td.textContent=reasonExcerpt(value);
         else if(ownerResults&&cell.column.id==='credentialId')td.textContent=value?`${row.original.documentType} · 버전 ${row.original.documentVersion}`:'사전정보';
         else td.textContent = value == null ? '-' : String(value);
         tr.append(td);

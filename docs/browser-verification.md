@@ -268,7 +268,7 @@ CSP(ICARE-55 이후 `script-src`는 `'unsafe-eval'`만 허용, 스타일은 `'un
 | D1 표가 비어 `e.renderValue is not a function` | 모듈이 TanStack 열 정의의 기본 `cell`에 원시 값을 넘겼다. 열 표시 형식을 `meta.format`으로 옮기고 `table-cell.js`의 `cellText()`로만 그린다 | `tools/fixtures/table-core-8.21.3.umd.js`(CDN과 같은 SRI 해시의 실제 라이브러리, 테스트 전용)를 `match-requests.test.mjs`가 사용. RED에서 같은 오류로 실패 확인. `table-cell.test.mjs`는 `columnDef.cell` 사용을 금지 |
 | D2 JS 생성 체크박스가 보이지 않음 | 맨 입력은 KRDS CSS가 숨긴다. `krds-check.js`의 `krdsCheck()`로 `div.krds-form-check > input + label`을 만든다(레이블 "선택", 접근 가능한 이름에 행 식별) | `krds-check.test.mjs`가 모듈이 만든 체크박스·라디오의 래퍼를 검사 |
 | D3 공개 범위 문구 모순 | 저장은 `republishAll()`로 공개본을 다시 생성한다. SweetAlert2 확인·결과 문구를 이에 맞춤 | `profile-visibility.test.mjs` |
-| 판단 사유가 결정 이력에 안 보임 | 표에 "판단 사유" 열(60자 발췌)을 추가. 업무 기록 타임라인의 대상(`PROFILE_SUBMISSION`)은 올바르며, 결정 요청의 `note`는 API 전용 필드이고 화면은 타임라인 폼으로 기록을 추가한다 | `review-decisions.test.mjs` |
+| 판단 사유가 결정 이력에 안 보임 | 처음에는 표에 "판단 사유" 열을 추가했으나, 이력 목록 API는 계약상 암호화된 사유를 반환하지 않아(ReviewDecisionApiTest) 열이 항상 "-"였다(재점검에서 발견). 열을 빼고 상세 버튼을 "사유·사본 확인"으로 바꿔 사유는 결정 사본 대화상자에서만 보이게 했다. 업무 기록 타임라인의 대상(`PROFILE_SUBMISSION`)은 올바르며, 결정 요청의 `note`는 API 전용 필드다 | `review-decisions.test.mjs` |
 | 목록 동작 이름 | 등록 후 "실적 보기/수정", "후기 보기/수정" (목록 항목의 `reportRegistered`/`reviewRegistered`) | `MatchRequestApiTest`, `ActivityReportApiTest`, `SatisfactionReviewApiTest`, `page-module-contracts.test.mjs` |
 | 관심 버튼 접근 가능한 이름 | `aria-label`을 "관심 등록: {id}" 형태로 보이는 글자로 시작 (WCAG 2.5.3) | `caregiver-search.test.mjs` |
 | 업무 기록 첨부 입력 | `/caregiver/credentials`와 같은 KRDS 파일 선택 패턴 | `work-notes.test.mjs` |
