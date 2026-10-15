@@ -11,6 +11,88 @@
       <p>아이를 위한 돌봄과<br>퇴직공무원 돌보미를 연결합니다.</p>
       <div class="home-hero-actions">
         <a th:href="@{/login}" class="krds-btn large primary">로그인</a>
+        <a href="#service-guide" class="krds-btn large tertiary">이용 안내 보기</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="home-band" aria-labelledby="home-features-title">
+    <div class="inner home-section">
+      <h2 id="home-features-title">서비스 소개</h2>
+      <p class="home-lead">돌봄이 필요한 가정과 서류 심사를 마친 퇴직공무원 돌보미를 한곳에서 연결하고, 신청부터 이용 후 기록까지 함께 관리합니다.</p>
+      <ul class="home-cards">
+        <li>
+          <h3>심사를 마친 돌보미 찾기</h3>
+          <p>자격·경력 증빙 심사에서 승인되고 활동 중인 돌보미만 검색됩니다. 지역, 돌봄 유형, 가능한 일정으로 찾아볼 수 있습니다.</p>
+        </li>
+        <li>
+          <h3>요청부터 확정까지 한눈에</h3>
+          <p>돌봄 수요를 등록하고 돌보미에게 요청합니다. 같은 자녀·같은 일정은 확정 전까지 최대 3명에게 요청할 수 있고, 진행 상태를 신청 내역에서 확인합니다.</p>
+        </li>
+        <li>
+          <h3>이용 후 기록과 후기</h3>
+          <p>돌봄이 끝나면 돌보미는 활동 실적을, 이용자는 만족도와 후기를 남깁니다. 이 기록은 이후 이용 내역 확인에 활용됩니다.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="home-band home-band-subtle" id="service-guide" aria-labelledby="home-guide-title" tabindex="-1">
+    <div class="inner home-section">
+      <h2 id="home-guide-title">이용 안내</h2>
+      <div class="home-guides">
+        <section class="home-guide" aria-labelledby="guide-user-title">
+          <h3 id="guide-user-title">이용자(보호자) 이용 절차</h3>
+          <ol class="home-steps">
+            <li><strong>회원 정보와 동의</strong><span>로그인 후 필요한 개인정보 수집·이용 동의를 확인합니다.</span></li>
+            <li><strong>자녀와 돌봄 수요 등록</strong><span>자녀 정보와 원하는 일정·지역·돌봄 유형을 등록합니다.</span></li>
+            <li><strong>돌보미 검색과 요청</strong><span>조건에 맞는 돌보미를 찾아 매칭을 요청합니다.</span></li>
+            <li><strong>매칭 확정과 이용</strong><span>돌보미가 승인하고 확정되면 일정에 맞춰 돌봄을 이용합니다.</span></li>
+            <li><strong>만족도·후기 작성</strong><span>이용이 끝나면 만족도와 후기를 남깁니다.</span></li>
+          </ol>
+        </section>
+        <section class="home-guide" aria-labelledby="guide-caregiver-title">
+          <h3 id="guide-caregiver-title">돌보미 활동 절차</h3>
+          <ol class="home-steps">
+            <li><strong>프로필 작성</strong><span>자기소개, 활동 지역, 가능한 돌봄 유형과 연령을 입력합니다.</span></li>
+            <li><strong>증빙 제출과 심사</strong><span>자격·경력 등 증빙을 제출하고 관리자 심사를 받습니다.</span></li>
+            <li><strong>활동 일정 등록</strong><span>승인 후 가능한 일정을 캘린더에 등록하면 검색에 노출됩니다.</span></li>
+            <li><strong>요청 확인과 확정</strong><span>들어온 매칭 요청을 확인하고 승인하거나 거절합니다.</span></li>
+            <li><strong>활동 실적 등록</strong><span>돌봄을 마친 뒤 활동 실적을 등록합니다.</span></li>
+          </ol>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section class="home-band" aria-labelledby="home-trust-title">
+    <div class="inner home-section">
+      <h2 id="home-trust-title">안심하고 이용할 수 있도록</h2>
+      <ul class="home-cards">
+        <li>
+          <h3>정보 공개 범위 제한</h3>
+          <p>상세주소와 아이의 민감정보는 해당 매칭에서 최종 확정된 돌보미에게만 공개됩니다.</p>
+        </li>
+        <li>
+          <h3>동의는 언제든 확인</h3>
+          <p>동의한 항목과 변경 이력을 내 정보의 동의 관리에서 확인할 수 있습니다.</p>
+        </li>
+        <li>
+          <h3>관리자 심사와 기록</h3>
+          <p>돌보미 승인과 매칭 진행 내역은 관리자가 확인하고, 상태 변경 이력이 남습니다.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="home-band home-band-cta" aria-labelledby="home-cta-title">
+    <div class="inner home-section home-cta">
+      <div>
+        <h2 id="home-cta-title">데모 계정으로 둘러보기</h2>
+        <p>시연용 데모 서비스입니다. 로그인 화면에서 관리자·이용자·돌보미 역할을 골라 바로 체험할 수 있으며, 화면의 데이터는 모두 가상의 자료입니다.</p>
+      </div>
+      <div class="home-hero-actions">
+        <a th:href="@{/login}" class="krds-btn large primary">로그인하고 시작하기</a>
         <a th:href="@{/sitemap}" class="krds-btn large tertiary">서비스 전체 메뉴</a>
       </div>
     </div>

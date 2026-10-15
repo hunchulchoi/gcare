@@ -125,6 +125,17 @@ public class WebBoundaryTest {
             && (photo[photo.length - 2] & 0xff) == 0xff && (photo[photo.length - 1] & 0xff) == 0xd9);
     }
 
+    @Test public void homeIsAPublicServiceLandingWithGuidesForBothRoles() throws Exception {
+        mvc.perform(get("/"))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("href=\"#service-guide\"")))
+            .andExpect(content().string(containsString("id=\"service-guide\"")))
+            .andExpect(content().string(containsString("이용자(보호자) 이용 절차")))
+            .andExpect(content().string(containsString("돌보미 활동 절차")))
+            .andExpect(content().string(containsString("최종 확정된 돌보미에게만")))
+            .andExpect(content().string(containsString("데모 계정으로 둘러보기")));
+    }
+
     @Test public void protectedPageRequiresLogin() throws Exception {
         mvc.perform(get("/account")).andExpect(status().isFound())
             .andExpect(redirectedUrl("/login"));
