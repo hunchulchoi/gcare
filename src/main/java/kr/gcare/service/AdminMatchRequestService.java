@@ -1,5 +1,6 @@
 package kr.gcare.service;
 
+import java.time.Clock;
 import java.util.*;
 import com.fasterxml.jackson.databind.*;
 import kr.gcare.persistence.audit.AdminAuditLog;
@@ -14,17 +15,19 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Administrator view of all match requests: list, detail with event timeline and audit entries, and the administrator cancellation (ICARE-28).
  *
- * <p>개발 가정 (docs/matching-policy-draft.md, 관리자 정정 v0): the only correction is the cancellation of a REQUESTED or APPROVED request; the reason is
- * required (at most {@value #REASON_MAX} characters) and stored encrypted in the audit entry; CONFIRMED requests are not cancelled here.
+ * <p>개발 가정 (docs/matching-policy-draft.md, 관리자 정정 v0): the only correction is the cancellation of a REQUESTED, APPROVED or CONFIRMED request (ICARE-27:
+ * a CONFIRMED one releases the caregiver's schedule and is refused while a voucher claim holds the usage); the reason is
+ * required (at most {@value #REASON_MAX} characters) and stored encrypted in the audit entry.
  */
 @Service @Transactional(readOnly=true)
 public class AdminMatchRequestService {
     public static final int REASON_MAX=500;
     public static final String REASON_FIELD="matchAdminCancelReason";
     private static final String UUID_PATTERN="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-    private static final String[] ROW_FIELDS={"matchRequestId","demandSnapshotId","memberId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause"};
+    private static final String[] ROW_FIELDS={"matchRequestId","demandSnapshotId","memberId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","confirmDeadlineAt"};
     private final AdminMatchRequestRepository repository;private final AccessPolicy access;
     private final ChildRepository children;private final SensitiveFieldCipher cipher;private final ActionNotifier notifier;private final WorkNoteService notes;
+    @org.springframework.beans.factory.annotation.Autowired private Clock clock;
     public AdminMatchRequestService(AdminMatchRequestRepository repository,AccessPolicy access,ChildRepository children,SensitiveFieldCipher cipher,ActionNotifier notifier,WorkNoteService notes) {
         this.repository=repository;this.access=access;this.children=children;this.cipher=cipher;this.notifier=notifier;this.notes=notes;
     }
@@ -98,7 +101,7 @@ public class AdminMatchRequestService {
         }
         String before=request.getStatus();
         if(expected!=null&&!expected.equals(before))throw new MatchRequestFailure(409,"MATCH_STATE_CONFLICT");
-        if(!request.adminCancelRequested())throw new MatchRequestFailure(409,"MATCH_NOT_ADMIN_CANCELLABLE");
+        if(!request.adminCancelRequested(new Date(clock.millis())))throw new MatchRequestFailure(409,"MATCH_NOT_ADMIN_CANCELLABLE");
         MatchEvent event=repository.appendAdminCancellation(request,admin,before);
         AdminAuditLog log=AdminAuditLog.stateChange(admin,AdminMatchRequestRepository.AUDIT_TYPE,id,"ADMIN_CANCEL",repository.auditCount(id),before,"CANCELLED");
         log.protectReason(cipher.encrypt(reason,log.getAuditId(),id,REASON_FIELD));

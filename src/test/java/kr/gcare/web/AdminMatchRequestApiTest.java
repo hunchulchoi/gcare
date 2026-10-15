@@ -103,7 +103,7 @@ public class AdminMatchRequestApiTest {
         assertEquals(expected.get(0),page.get("items").get(0).get("matchRequestId").asText());
         assertEquals(expected.get(1),list("size","1","page","1").get("items").get(0).get("matchRequestId").asText());
         assertEquals(0,list("page","2","size","1").get("items").size());
-        Set<String> fields=new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","memberId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause"));
+        Set<String> fields=new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","memberId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","confirmDeadlineAt"));
         for(JsonNode item:list().get("items")) {Set<String> actual=new HashSet<>();item.fieldNames().forEachRemaining(actual::add);assertEquals(fields,actual);}
         assertEquals(2,jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class).intValue());
     }

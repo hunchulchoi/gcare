@@ -1,5 +1,6 @@
 package kr.gcare.service;
 
+import java.time.Clock;
 import java.util.*;
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
@@ -26,6 +27,8 @@ public class MatchRequestService {
     }
     private static final String UUID_PATTERN="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     @org.springframework.beans.factory.annotation.Autowired private SensitiveFieldCipher cipher;
+    @org.springframework.beans.factory.annotation.Autowired private Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired private ConfirmationDeadlinePolicy deadlines;
     public static String caseKey(String matchRequestId){return "MATCH_REQUEST:"+matchRequestId;}
     private void checkNote(WorkNoteDraft note){if(!notes.validDraft(note))throw new MatchRequestFailure(400,"INVALID_MATCH_NOTE");}
     private void note(String author,String role,MatchEvent event,String stage,WorkNoteDraft draft) {
@@ -109,11 +112,12 @@ public class MatchRequestService {
         if(!"REQUESTED".equals(request.getStatus()))throw new MatchRequestFailure(409,approve?"MATCH_NOT_APPROVABLE":"MATCH_NOT_DECLINABLE");
         if(approve&&repository.hasConfirmedSchedule(actor,((Number)row[4]).longValue(),((Number)row[5]).longValue()))
             throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
-        if(approve)request.approveRequested();else request.declineRequested();
+        if(approve){Date now=new Date(clock.millis());request.approveRequested(now,Date.from(deadlines.deadline(now.toInstant())));}else request.declineRequested();
         MatchEvent decided=repository.appendCaregiverDecision(request,actor);
         note(actor,"CAREGIVER",decided,approve?"MATCH_APPROVED":"MATCH_DECLINED",note);
         Map<String,Object> preview=notifier.match(approve?"MATCH_APPROVED":"MATCH_DECLINED","",owner,"USER",id,decided.getEventId(),true);
-        Map<String,Object> result=withSlots(owner,repository.caregiverView(id,actor)).get(0);result.put("notificationPreviews",previews(preview));return result;
+        Map<String,Object> result=withSlots(owner,repository.caregiverView(id,actor)).get(0);result.put("confirmDeadlineAt",request.getConfirmDeadlineAt());
+        result.put("notificationPreviews",previews(preview));return result;
     }
     @Transactional public Map<String,Object> confirmUser(Authentication auth,String id){return confirm(auth,id,false,null);}
     @Transactional public Map<String,Object> confirmCaregiver(Authentication auth,String id){return confirm(auth,id,true,null);}
@@ -165,7 +169,7 @@ public class MatchRequestService {
             throw new MatchRequestFailure(409,"MATCH_NOTE_CONFLICT");
         }
         List<Object[]> rows=caregiverSide?repository.caregiverView(id,actor):repository.ownedView(id,actor);
-        Map<String,Object> result=withSlots(owner,rows).get(0);result.putAll(confirmationEvidence(request));
+        Map<String,Object> result=withSlots(owner,rows).get(0);result.putAll(confirmationEvidence(request));result.put("confirmDeadlineAt",request.getConfirmDeadlineAt());
         boolean granted=caregiverSide&&sensitiveAccessGranted(request,actor);
         result.put("sensitiveAccessAvailable",granted);result.put("sensitiveGrantedAt",granted?request.getConfirmedAt():null);result.put("notificationPreviews",previews);return result;
     }
@@ -285,7 +289,8 @@ public class MatchRequestService {
         String[] fields={"matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause"};
         for(int i=0;i<fields.length;i++)view.put(fields[i],row[i]);
         // List rows additionally carry each side's confirmation flag (no timestamps or evidence).
-        if(row.length==12){view.put("userConfirmed",row[10]);view.put("caregiverConfirmed",row[11]);}view.put("max",3);return view;}
+        // and the confirmation deadline (null until the caregiver approves).
+        if(row.length==13){view.put("userConfirmed",row[10]);view.put("caregiverConfirmed",row[11]);view.put("confirmDeadlineAt",row[12]);}view.put("max",3);return view;}
     private String owner(Authentication auth){return member(auth,"USER");}
     private String member(Authentication auth,String role) {
         if(!access.hasRole(auth,role))throw new MatchRequestFailure(403,"ACCESS_DENIED");

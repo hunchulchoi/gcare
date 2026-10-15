@@ -141,6 +141,7 @@ function validRow(row) {
     && Number.isSafeInteger(row.careStartAt) && Number.isSafeInteger(row.careEndAt) && row.careEndAt > row.careStartAt
     && !Number.isNaN(new Date(row.createdAt).getTime())
     && typeof row.userConfirmed === 'boolean' && typeof row.caregiverConfirmed === 'boolean'
+    && (row.confirmDeadlineAt == null || Number.isSafeInteger(row.confirmDeadlineAt))
     && row.max === 3 && Number.isInteger(row.activeCount) && row.activeCount >= 0 && row.activeCount <= 3
     && Number.isInteger(row.remainingSlots) && row.remainingSlots >= 0 && row.remainingSlots <= 3;
 }
@@ -203,6 +204,7 @@ function register(config, doc, dialog) {
     { accessorKey: 'careStartAt', header: '돌봄 시작', cell: formatTime },
     { accessorKey: 'careEndAt', header: '돌봄 종료', enableSorting: false, cell: formatTime },
     { accessorKey: 'status', header: '상태', enableSorting: false, cell: value => stateLabels[value] },
+    { id: 'deadline', header: '확정 마감', enableSorting: false },
     { id: 'confirmation', header: '확정 현황', enableSorting: false },
     { id: 'slots', header: '활성 대상 / 최대', enableSorting: false },
     { accessorKey: 'remainingSlots', header: '잔여 슬롯', enableSorting: false },
@@ -276,6 +278,7 @@ function register(config, doc, dialog) {
       const tr = doc.createElement('tr');
       for (const column of table.getAllLeafColumns()) {
         if (column.id === 'confirmation') cell(tr, confirmationLabel(row));
+        else if (column.id === 'deadline') cell(tr, row.status === 'APPROVED' && row.confirmDeadlineAt ? formatTime(row.confirmDeadlineAt) : '-');
         else if (column.id === 'slots') cell(tr, `${row.activeCount} / ${row.max}`);
         else if (column.id === 'actions') {
           const td = doc.createElement('td');
