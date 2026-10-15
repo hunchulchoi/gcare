@@ -50,7 +50,8 @@ public class SecurityHeadersTest {
                 containsString("default-src 'self'"), containsString("object-src 'none'"),
                 containsString("base-uri 'self'"), containsString("form-action 'self'"),
                 containsString("frame-ancestors 'none'"), containsString("connect-src 'self'"),
-                containsString("script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net"),
+                containsString("script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net;"),
+                not(containsString("script-src 'self' 'unsafe-inline'")),
                 containsString("style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net"),
                 containsString("font-src 'self' https://cdn.jsdelivr.net"))));
     }

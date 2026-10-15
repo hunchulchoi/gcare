@@ -32,10 +32,10 @@ public class AdminMatchRequestPageTest {
             .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(view().name("admin-match-requests"))
             .andExpect(content().string(containsString("<section data-admin-match-requests")))
             .andExpect(content().string(containsString("data-api-url=\"/api/admin/match-requests\"")))
-            .andExpect(content().string(containsString("TableCore"))).andExpect(content().string(containsString("registerPageModules")))
+            .andExpect(content().string(containsString("@tanstack/table-core@8.21.3")))
             .andExpect(content().string(containsString("name=\"status\""))).andExpect(content().string(containsString("name=\"fromAt\"")))
             .andExpect(content().string(containsString("name=\"toAt\""))).andExpect(content().string(containsString("name=\"sort\"")))
-            .andExpect(content().string(containsString("nameSearchAvailable")))
+            
             .andExpect(content().string(not(containsString("name=\"name\"")))).andExpect(content().string(not(containsString("name=\"displayName\""))))
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))))

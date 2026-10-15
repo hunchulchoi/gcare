@@ -32,7 +32,7 @@ public class ReviewExpiryPageTest {
             .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(view().name("admin-review-expiries"))
             .andExpect(content().string(containsString("<section data-admin-review-expiries")))
             .andExpect(content().string(containsString("data-api-url=\"/api/admin/review-expiries\"")))
-            .andExpect(content().string(containsString("TableCore"))).andExpect(content().string(containsString("registerPageModules")))
+            .andExpect(content().string(containsString("@tanstack/table-core@8.21.3")))
             .andExpect(content().string(containsString("name=\"validToFrom\""))).andExpect(content().string(containsString("name=\"validToTo\"")))
             .andExpect(content().string(containsString("required"))).andExpect(content().string(containsString("name=\"q\"")))
             .andExpect(content().string(containsString("name=\"sort\""))).andExpect(content().string(containsString("name=\"size\"")))

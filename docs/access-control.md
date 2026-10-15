@@ -164,16 +164,16 @@ TDD RED: WebBoundaryTest에서 공개 홈 응답의 Referrer-Policy가 null이�
 - HTTPS 강제 리다이렉트는 앱에서 하지 않는다. TLS는 프록시/컨테이너에서 종료하므로 리다이렉트 루프 위험이 있고, HTTP→HTTPS 전환은 프록시에서 처리한다.
 - 세션 쿠키: `HttpOnly`, `Secure`(`ApplicationInitializer.hardenSessionCookie`). 로컬 HTTP 개발에서만 `-Dgcare.session.cookie-secure=false`로 Secure를 끈다. 운영에서는 끄지 않는다.
 - 세션 만료: 비활동 30분(`SESSION_TIMEOUT_SECONDS`, 개발 가정, 합의 필요). Servlet 3.1에는 코드 API가 없어 `HttpSessionListener`로 새 세션마다 설정한다.
-- CSP: `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`.
+- CSP: `default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`.
 - 기존 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`를 유지하며 `SecurityHeadersTest`가 확인한다.
 - SRI: 모든 jsdelivr `<script>`/`<link>`에 `integrity="sha384-…"`와 `crossorigin="anonymous"`를 둔다. 버전을 올릴 때는 정확한 URL을 내려받아 `curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A`로 해시를 다시 계산한다. `tools/cdn-sri.test.mjs`가 누락·비고정 버전을 막는다. `site.css`의 CDN 폰트(`@font-face`)는 CSS로 로드되어 SRI를 지정할 수 없다.
 
 ### CSP 결정과 절충 (임시 허용)
 
-- `script-src 'unsafe-inline'`: 9개 화면(활동 보고서, 만족도, 매칭 요청 등)이 `<script type="module" th:inline="none">` 인라인 모듈을 쓴다. 다른 작업자가 편집 중인 매칭 화면이 포함되어 이번 체크포인트에서 외부 모듈로 옮기지 않았다. 외부 모듈 이전 후 nonce 또는 `'unsafe-inline'` 제거가 후속 작업이다.
+- `script-src`에서 `'unsafe-inline'`을 제거했다(ICARE-55). 모든 페이지 스크립트는 `/assets/*.js` 외부 ES module이며 템플릿에 코드가 있는 인라인 `<script>`는 없다. `tools/inline-script-pages.test.mjs`가 템플릿의 인라인 스크립트와 인라인 이벤트 핸들러 속성을 막고 `SecurityHeadersTest`가 헤더를 확인한다. 새 화면은 데이터 속성과 외부 모듈을 쓴다. 실제 브라우저에서 CSP 위반이 없는지는 [browser-verification.md](browser-verification.md)의 미검증 항목이다.
 - `script-src 'unsafe-eval'`: Alpine.js 표준 빌드(`alpinejs@3.17.4/dist/cdn.min.js`)가 `x-data` 표현식을 `Function`으로 평가한다. Alpine CSP 빌드는 표현식 제약 때문에 화면 재작성이 필요해 범위 밖이다.
 - `style-src 'unsafe-inline'`: htmx가 주입하는 indicator `<style>`과 템플릿 2곳의 `style` 속성 때문이다.
-- 이 상태에서도 외부 출처 제한(jsdelivr 외 차단), `object-src 'none'`, `base-uri`/`form-action`/`frame-ancestors` 제한, 인라인 이벤트 핸들러 속성 없음(감사 결과 0건)의 이점은 유지된다. XSS 완화 효과는 `'unsafe-inline'`/`'unsafe-eval'` 때문에 제한적이다.
+- 이 상태에서도 외부 출처 제한(jsdelivr 외 차단), `object-src 'none'`, `base-uri`/`form-action`/`frame-ancestors` 제한, 인라인 이벤트 핸들러 속성 없음(감사 결과 0건)의 이점은 유지된다. 스크립트 인라인 실행은 막지만 `'unsafe-eval'`(Alpine)과 스타일 `'unsafe-inline'`이 남아 XSS 완화 효과는 부분적이다.
 
 ### 프록시/컨테이너가 해야 할 일 (앱 코드로 대체 불가)
 

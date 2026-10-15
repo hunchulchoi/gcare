@@ -40,7 +40,7 @@ public class VoucherCategoryPageTest {
             .andExpect(content().string(containsString("data-voucher-amount-rules")))
             .andExpect(content().string(containsString("/api/admin/voucher-categories/"+code+"/amount-rules")))
             .andExpect(content().string(containsString("합성 분류 &lt;literal&gt;")))
-            .andExpect(content().string(containsString("TableCore")))
+            .andExpect(content().string(containsString("@tanstack/table-core@8.21.3")))
             .andExpect(content().string(containsString("금액(양의 정수)")))
             .andExpect(content().string(not(containsString("bootstrap"))));
     }
