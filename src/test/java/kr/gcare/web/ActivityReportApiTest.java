@@ -75,6 +75,9 @@ public class ActivityReportApiTest {
         assertEquals(view,json.readTree(read(caregiver,id,200).getResponse().getContentAsString()));
         Set<String> fields=new HashSet<>();view.fieldNames().forEachRemaining(fields::add);
         assertEquals(new HashSet<>(Arrays.asList("matchRequestId","reporterMemberId","activityFlag","inactiveReasonCode","reportedAt","createdAt","updatedAt","editable","editableUntil","revision","reasonCodesFinal")),fields);
+        JsonNode listed=null;for(JsonNode item:json.readTree(mvc.perform(get("/api/caregiver/match-requests").with(authentication(caregiver)).with(csrf().asHeader())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("items"))
+            if(id.equals(item.get("matchRequestId").asText()))listed=item;
+        assertNotNull(listed);assertTrue(listed.get("reportRegistered").asBoolean());
         assertEquals("CONFIRMED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));
         assertEquals(new Timestamp(0),jdbc.queryForObject("select updated_at from gcare_match_request where match_request_id=?",Timestamp.class,id));
         assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());

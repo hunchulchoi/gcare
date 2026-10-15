@@ -20,9 +20,14 @@
       <textarea th:id="${headingId} + '-body'" name="body" required maxlength="2000" rows="4" class="krds-input" th:attr="aria-describedby=${headingId} + '-warning'" disabled></textarea>
       <p th:id="${headingId} + '-warning'" class="consent-notice">공개 메모는 상대 당사자에게 보입니다. 상세주소·연락처·아이 민감정보 등 개인정보를 적지 마세요. 최대 2,000자.</p>
     </div>
-    <div class="table-filter">
-      <label th:for="${headingId} + '-file'">첨부 파일(선택)</label>
-      <input type="file" th:id="${headingId} + '-file'" name="file" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" class="krds-input" th:attr="aria-describedby=${headingId} + '-file-help'" disabled>
+    <div class="table-filter krds-file-upload">
+      <div class="file-upload">
+        <label th:for="${headingId} + '-file'">첨부 파일(선택)</label>
+        <input type="file" th:id="${headingId} + '-file'" name="file" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" class="credential-file-input" tabindex="-1" th:attr="aria-describedby=${headingId} + '-file-help ' + ${headingId} + '-file-selected'" disabled>
+        <button type="button" data-work-note-file-picker class="krds-btn medium secondary" disabled>파일 선택</button>
+        <button type="button" data-work-note-file-clear class="krds-btn small tertiary" disabled>선택 지우기</button>
+      </div>
+      <p th:id="${headingId} + '-file-selected'" data-work-note-file-selected role="status">선택된 파일이 없습니다.</p>
       <p th:id="${headingId} + '-file-help'" class="consent-notice">PDF, PNG, JPG 파일을 메모당 최대 3개까지 첨부할 수 있습니다. 파일은 암호화되어 저장되고 악성코드 검사를 통과한 뒤에만 열람할 수 있으며, 메모와 같은 공개 범위가 적용됩니다.</p>
     </div>
     <div class="table-filter-actions"><button type="submit" data-work-note-save class="krds-btn medium primary" disabled>기록 추가</button></div>

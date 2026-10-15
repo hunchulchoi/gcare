@@ -22,6 +22,10 @@ public class OperationalStatisticsRepository {
         if(filter.careType!=null)text.append(" and ").append(demand).append(".careType=:careType");
         return text.toString();
     }
+    /** True when the request's MatchEvent history ever moved it to the status, even if it was cancelled afterwards (policy-consultation section 9). */
+    private static String reached(String request,String status) {
+        return "exists (select e.eventId from MatchEvent e where e.request="+request+" and e.toStatus='"+status+"')";
+    }
     private static String requestIds(OperationalStatisticsFilter filter){return "(select sm.matchRequestId"+scope("sm","sd",filter)+")";}
     private static <T> TypedQuery<T> bind(TypedQuery<T> query,OperationalStatisticsFilter filter) {
         if(filter.from!=null)query.setParameter("from",Date.from(filter.from),TemporalType.TIMESTAMP);
@@ -32,10 +36,10 @@ public class OperationalStatisticsRepository {
     }
     private static long number(Object value){return value==null?0L:((Number)value).longValue();}
 
-    /** demandCount, requestCount, approvedRequestCount, autoCancelCount, confirmedRequestCount. */
+    /** demandCount, requestCount, approvedRequestCount (history), autoCancelCount, confirmedRequestCount. */
     public long[] requestCounts(OperationalStatisticsFilter filter) {
         Object[] row=bind(entityManager.createQuery("select count(distinct d.demandId),count(m),"
-            +"sum(case when m.status in ('APPROVED','CONFIRMED') or m.cancelCause='AUTO_CANCEL' then 1 else 0 end),"
+            +"sum(case when "+reached("m","APPROVED")+" then 1 else 0 end),"
             +"sum(case when m.cancelCause='AUTO_CANCEL' then 1 else 0 end),"
             +"sum(case when m.status='CONFIRMED' then 1 else 0 end)"+scope("m","d",filter),Object[].class),filter).getSingleResult();
         long[] result=new long[row.length];
@@ -43,7 +47,7 @@ public class OperationalStatisticsRepository {
         return result;
     }
     public long confirmedDemandCount(OperationalStatisticsFilter filter) {
-        return bind(entityManager.createQuery("select count(distinct d.demandId)"+scope("m","d",filter)+" and m.status='CONFIRMED'",Long.class),filter).getSingleResult();
+        return bind(entityManager.createQuery("select count(distinct d.demandId)"+scope("m","d",filter)+" and "+reached("m","CONFIRMED"),Long.class),filter).getSingleResult();
     }
     public long activityReportCount(OperationalStatisticsFilter filter) {
         return bind(entityManager.createQuery("select count(a) from ActivityReport a where a.matchRequestId in "+requestIds(filter),Long.class),filter).getSingleResult();

@@ -1,4 +1,5 @@
 /** Care-demand snapshot history: TanStack core table with server search/filter/sort and a read-only detail view. */
+import { cellText } from './table-cell.js';
 const genders = { M: '남아', F: '여아' };
 
 export function yesNo(value) {
@@ -45,14 +46,14 @@ export function snapshotErrorMessage(status) {
 }
 
 const columns = [
-  { accessorKey: 'snapshotNo', header: '사본 번호', cell: value => `#${value}` },
-  { accessorKey: 'capturedAt', header: '동결 일시', cell: formatTime },
+  { accessorKey: 'snapshotNo', header: '사본 번호', meta: { format: value => `#${value}` } },
+  { accessorKey: 'capturedAt', header: '동결 일시', meta: { format: formatTime } },
   { accessorKey: 'careType', header: '돌봄 유형', enableSorting: false },
   { accessorKey: 'regionCode', header: '지역 코드', enableSorting: false },
   { accessorKey: 'preferredPool', header: '희망 인력풀', enableSorting: false },
-  { accessorKey: 'multiChildCare', header: '동시돌봄', enableSorting: false, cell: yesNo },
-  { accessorKey: 'cctvPresent', header: 'CCTV', enableSorting: false, cell: yesNo },
-  { accessorKey: 'childCount', header: '아이 수', enableSorting: false, cell: value => `${value || 0}명` },
+  { accessorKey: 'multiChildCare', header: '동시돌봄', enableSorting: false, meta: { format: yesNo } },
+  { accessorKey: 'cctvPresent', header: 'CCTV', enableSorting: false, meta: { format: yesNo } },
+  { accessorKey: 'childCount', header: '아이 수', enableSorting: false, meta: { format: value => `${value || 0}명` } },
   { id: 'detail', header: '상세', enableSorting: false },
 ];
 const detailFields = {
@@ -138,7 +139,7 @@ export function registerDemandSnapshots(doc, dialog) {
           td.append(button);
         } else {
           const value = cell.getValue();
-          td.textContent = cell.column.columnDef.cell ? cell.column.columnDef.cell(value) : value == null || value === '' ? '-' : String(value);
+          td.textContent = cellText(cell);
         }
         tr.append(td);
       }

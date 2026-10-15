@@ -258,3 +258,19 @@ CSP(ICARE-55 이후 `script-src`는 `'unsafe-eval'`만 허용, 스타일은 `'un
 | KRDS 카드·표 스타일, 모바일 폭 표 가로 스크롤, 키보드 조작 | 브라우저 미검증 |
 
 실제 브라우저 확인은 수행하지 않았다.
+
+## E2E 결함 수정 — ICARE-60
+
+실제 Chromium 종단 실행에서 발견한 결함의 수정 기록이다. 수정 후 Chromium 재확인은 조정 담당자가 병합·재배포 후 수행하며 이 문서의 항목은 자동 테스트까지 확인했다.
+
+| 결함 | 원인과 수정 | 자동 검증 |
+|---|---|---|
+| D1 표가 비어 `e.renderValue is not a function` | 모듈이 TanStack 열 정의의 기본 `cell`에 원시 값을 넘겼다. 열 표시 형식을 `meta.format`으로 옮기고 `table-cell.js`의 `cellText()`로만 그린다 | `tools/fixtures/table-core-8.21.3.umd.js`(CDN과 같은 SRI 해시의 실제 라이브러리, 테스트 전용)를 `match-requests.test.mjs`가 사용. RED에서 같은 오류로 실패 확인. `table-cell.test.mjs`는 `columnDef.cell` 사용을 금지 |
+| D2 JS 생성 체크박스가 보이지 않음 | 맨 입력은 KRDS CSS가 숨긴다. `krds-check.js`의 `krdsCheck()`로 `div.krds-form-check > input + label`을 만든다(레이블 "선택", 접근 가능한 이름에 행 식별) | `krds-check.test.mjs`가 모듈이 만든 체크박스·라디오의 래퍼를 검사 |
+| D3 공개 범위 문구 모순 | 저장은 `republishAll()`로 공개본을 다시 생성한다. SweetAlert2 확인·결과 문구를 이에 맞춤 | `profile-visibility.test.mjs` |
+| 판단 사유가 결정 이력에 안 보임 | 표에 "판단 사유" 열(60자 발췌)을 추가. 업무 기록 타임라인의 대상(`PROFILE_SUBMISSION`)은 올바르며, 결정 요청의 `note`는 API 전용 필드이고 화면은 타임라인 폼으로 기록을 추가한다 | `review-decisions.test.mjs` |
+| 목록 동작 이름 | 등록 후 "실적 보기/수정", "후기 보기/수정" (목록 항목의 `reportRegistered`/`reviewRegistered`) | `MatchRequestApiTest`, `ActivityReportApiTest`, `SatisfactionReviewApiTest`, `page-module-contracts.test.mjs` |
+| 관심 버튼 접근 가능한 이름 | `aria-label`을 "관심 등록: {id}" 형태로 보이는 글자로 시작 (WCAG 2.5.3) | `caregiver-search.test.mjs` |
+| 업무 기록 첨부 입력 | `/caregiver/credentials`와 같은 KRDS 파일 선택 패턴 | `work-notes.test.mjs` |
+
+기대된 404(현재 작성본 없음, 아직 등록하지 않은 실적·후기)의 콘솔 소음은 API 계약(404 코드)을 그대로 두고 바꾸지 않았다. 클라이언트와 테스트가 404를 "없음"으로 해석하므로 200 빈 응답으로 바꾸면 계약 변경이 크다.

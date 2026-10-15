@@ -60,7 +60,15 @@ public class AdminStatisticsApiTest {
         long start=at(careStart);
         jdbc.update("insert into gcare_match_request (match_request_id,member_id,demand_id,demand_snapshot_id,caregiver_id,status,cancel_cause,care_start_at,care_end_at,user_confirmed,caregiver_confirmed,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             id,"stat-user",demand,snapshot,"stat-cg-"+UUID.randomUUID(),status,cause,start,start+3600000,"CONFIRMED".equals(status),"CONFIRMED".equals(status),utc(at(created)),utc(at(created)));
+        if("APPROVED".equals(status)||"CONFIRMED".equals(status)||"AUTO_CANCEL".equals(cause))transition(id,"REQUESTED","APPROVED");
+        if("CONFIRMED".equals(status))transition(id,"APPROVED","CONFIRMED");
+        if("AUTO_CANCEL".equals(cause))transition(id,"APPROVED","CANCELLED");
         return id;
+    }
+    /** Records a MatchEvent transition of the request, as the real state changes do. */
+    private void transition(String requestId,String from,String to){
+        jdbc.update("insert into gcare_match_event (event_id,match_request_id,from_status,to_status,actor_member_id,actor_role,occurred_at) values(?,?,?,?,?,?,?)",
+            UUID.randomUUID().toString(),requestId,from,to,"stat-actor","SYSTEM",new Timestamp(0));
     }
     private void claim(String status,String requestId,long amount){
         String claim=UUID.randomUUID().toString();
@@ -125,6 +133,19 @@ public class AdminStatisticsApiTest {
         assertEquals(25000,m.get("voucherPaidAmount").asLong());
         JsonNode filter=body(SUMMARY+MARCH+"&regionCode=R1").get("filter");
         assertEquals("2026-03-01",filter.get("from").asText());assertEquals("R1",filter.get("regionCode").asText());assertTrue(filter.get("careType").isNull());
+    }
+    @Test public void approvalAndConfirmationAreCountedFromHistoryEvenAfterALaterCancellation()throws Exception {
+        String d=demand("R3","T1");
+        String approvedThenCancelled=request(d,"CANCELLED","USER_CANCELLED","2026-03-12T09:00:00","2026-03-25T10:00:00");
+        transition(approvedThenCancelled,"REQUESTED","APPROVED");transition(approvedThenCancelled,"APPROVED","CANCELLED");
+        String confirmedThenCancelled=request(demand("R3","T1"),"CANCELLED","USER_CANCELLED","2026-03-12T09:00:01","2026-03-26T10:00:00");
+        transition(confirmedThenCancelled,"REQUESTED","APPROVED");transition(confirmedThenCancelled,"APPROVED","CONFIRMED");transition(confirmedThenCancelled,"CONFIRMED","CANCELLED");
+        request(d,"CANCELLED","CAREGIVER_DECLINED","2026-03-12T09:00:02","2026-03-27T10:00:00");
+        JsonNode m=metrics(MARCH+"&regionCode=R3");
+        assertEquals(2,m.get("demandCount").asInt());assertEquals(3,m.get("requestCount").asInt());
+        assertEquals(2,m.get("approvedRequestCount").asInt());assertEquals(2.0/3,m.get("approvalRate").asDouble(),0.0001);
+        assertEquals(1,m.get("confirmedDemandCount").asInt());assertEquals(0.5,m.get("confirmationRate").asDouble(),0.0001);
+        assertEquals(0,m.get("autoCancelCount").asInt());
     }
     @Test public void periodUsesSeoulDayEdgesOfTheRequestCreatedAt()throws Exception {
         assertEquals(6,metrics("?from=2026-03-01&to=2026-03-31").get("requestCount").asInt());

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { matchListParams, canConfirm, canConfirmedCancel, reasonError, matchErrorMessage, registerMatchRequests, registerCaregiverMatchRequests, buildNoteForm, noteFromInput, responsePreviews, buildSensitiveDetails } from '../src/main/frontend/match-requests.js';
 import { DEMO_NOTICE } from '../src/main/frontend/demo-notification.js';
+import { realTableCore } from './real-table-core.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const userTemplate = read('../src/main/webapp/WEB-INF/templates/match-requests.html');
@@ -71,43 +72,6 @@ test('registration ignores unrelated pages', () => {
   assert.equal(typeof registerCaregiverMatchRequests({ querySelector: () => null }, {}), 'function');
 });
 
-// Minimal stand-ins for the DOM and the TanStack core API used by the module.
-function stubTableCore() {
-  return {
-    getCoreRowModel: () => () => null,
-    createTable(initial) {
-      let options = initial;
-      const defs = initial.columns.map(def => ({ id: def.id || def.accessorKey, columnDef: def }));
-      const make = def => ({
-        id: def.id, columnDef: def.columnDef,
-        getCanSort: () => def.columnDef.accessorKey !== undefined && def.columnDef.enableSorting !== false,
-        getIsSorted: () => { const sort = options.state.sorting.find(item => item.id === def.id); return sort ? (sort.desc ? 'desc' : 'asc') : false; },
-        toggleSorting() {
-          options.onStateChange(old => {
-            const sort = old.sorting.find(item => item.id === def.id);
-            return { ...old, sorting: [{ id: def.id, desc: sort ? !sort.desc : false }] };
-          });
-        },
-      });
-      const table = {
-        initialState: { sorting: [], pagination: { pageIndex: 0, pageSize: 10 } },
-        setOptions(updater) { options = typeof updater === 'function' ? updater(options) : updater; },
-        setState(updater) { options.onStateChange(updater); },
-        getColumn: id => make(defs.find(def => def.id === id)),
-        getAllLeafColumns: () => defs.map(make),
-        getRowModel: () => ({ rows: options.data.map(original => ({ id: options.getRowId(original), original })) }),
-        getCanPreviousPage: () => options.state.pagination.pageIndex > 0,
-        getCanNextPage: () => (options.state.pagination.pageIndex + 1) * options.state.pagination.pageSize < options.rowCount,
-        getPageCount: () => Math.ceil(options.rowCount / options.state.pagination.pageSize),
-        setPageIndex: index => options.onStateChange(old => ({ ...old, pagination: { ...old.pagination, pageIndex: index } })),
-        previousPage: () => table.setPageIndex(options.state.pagination.pageIndex - 1),
-        nextPage: () => table.setPageIndex(options.state.pagination.pageIndex + 1),
-      };
-      return table;
-    },
-  };
-}
-
 function fixture(side) {
   let focused;
   const element = () => {
@@ -145,7 +109,7 @@ function fixture(side) {
     notesUrl: side === 'user' ? '/gcare/user/match-requests' : '/gcare/caregiver/match-requests' };
   root.querySelector = selector => hooks[selector];
   const redirects = [];
-  const view = { TableCore: stubTableCore(), location: { assign: url => redirects.push(url), reload() {} } };
+  const view = { TableCore: realTableCore(), location: { assign: url => redirects.push(url), reload() {} } };
   const doc = {
     defaultView: view, createElement: () => element(),
     querySelector: selector => (selector === (side === 'user' ? '[data-match-requests]' : '[data-caregiver-match-requests]') ? root

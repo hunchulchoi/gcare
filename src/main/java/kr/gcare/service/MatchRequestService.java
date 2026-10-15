@@ -1,6 +1,7 @@
 package kr.gcare.service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.*;
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
@@ -117,7 +118,7 @@ public class MatchRequestService {
         if(!"REQUESTED".equals(request.getStatus()))throw new MatchRequestFailure(409,approve?"MATCH_NOT_APPROVABLE":"MATCH_NOT_DECLINABLE");
         if(approve&&repository.hasConfirmedSchedule(actor,((Number)row[4]).longValue(),((Number)row[5]).longValue()))
             throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
-        if(approve){Date now=new Date(clock.millis());request.approveRequested(now,Date.from(deadlines.deadline(now.toInstant())));}else request.declineRequested();
+        if(approve){Date now=new Date(clock.millis());request.approveRequested(now,Date.from(deadlines.deadline(now.toInstant(),Instant.ofEpochMilli(request.getCareStartAt()))));}else request.declineRequested();
         MatchEvent decided=repository.appendCaregiverDecision(request,actor);
         note(actor,"CAREGIVER",decided,approve?"MATCH_APPROVED":"MATCH_DECLINED",note);
         Map<String,Object> preview=notifier.match(approve?"MATCH_APPROVED":"MATCH_DECLINED","",owner,"USER",id,decided.getEventId(),true);
@@ -272,7 +273,7 @@ public class MatchRequestService {
         String owner=owner(auth);consents.requireRequiredConsents(auth);
         if(page<0||page>1000000||size<1||size>100)throw new MatchRequestFailure(400,"INVALID_MATCH_PAGE");
         MatchRequestFilter filter=filter(status,from,to,q,sort);
-        List<Map<String,Object>> items=withSlots(owner,repository.list(owner,filter,page,size));
+        List<Map<String,Object>> items=withRegistration(withSlots(owner,repository.list(owner,filter,page,size)),false);
         Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(owner,filter));result.put("page",page);result.put("size",size);return result;
     }
     public Map<String,Object> caregiverList(Authentication auth,int page,int size){return caregiverList(auth,page,size,null,null,null,null,null);}
@@ -280,7 +281,7 @@ public class MatchRequestService {
         String actor=member(auth,"CAREGIVER");consents.requireRequiredConsents(auth);
         if(page<0||page>1000000||size<1||size>100)throw new MatchRequestFailure(400,"INVALID_MATCH_PAGE");
         MatchRequestFilter filter=filter(status,from,to,q,sort);
-        List<Map<String,Object>> items=withSlots(actor,repository.listForCaregiver(actor,filter,page,size),true);
+        List<Map<String,Object>> items=withRegistration(withSlots(actor,repository.listForCaregiver(actor,filter,page,size),true),true);
         Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.countForCaregiver(actor,filter));result.put("page",page);result.put("size",size);return result;
     }
     private MatchRequestFilter filter(List<String> status,Long from,Long to,String q,String sort) {
@@ -299,6 +300,16 @@ public class MatchRequestService {
             field=sort.substring(0,sort.indexOf(','));descending=sort.endsWith("desc");
         }
         return new MatchRequestFilter(statuses,from,to,query,field,descending);
+    }
+    /** Adds, to list rows only, whether this side already registered its own activity report (caregiver) or satisfaction review (user); drives the list action label. */
+    private List<Map<String,Object>> withRegistration(List<Map<String,Object>> items,boolean caregiver) {
+        List<String> ids=new ArrayList<>();
+        for(Map<String,Object> item:items)ids.add((String)item.get("matchRequestId"));
+        Set<String> registered=ids.isEmpty()?Collections.<String>emptySet():new HashSet<>(entityManager.createQuery(caregiver
+            ?"select a.matchRequestId from ActivityReport a where a.matchRequestId in :ids":"select r.matchRequestId from SatisfactionReview r where r.matchRequestId in :ids",String.class)
+            .setParameter("ids",ids).getResultList());
+        for(Map<String,Object> item:items)item.put(caregiver?"reportRegistered":"reviewRegistered",registered.contains(item.get("matchRequestId")));
+        return items;
     }
     private List<Map<String,Object>> withSlots(String owner,List<Object[]> rows){return withSlots(owner,rows,false);}
     private List<Map<String,Object>> withSlots(String member,List<Object[]> rows,boolean caregiver) {

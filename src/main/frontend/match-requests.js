@@ -2,6 +2,7 @@
 import { formatTime } from './care-demand-snapshots.js';
 import { WORK_NOTE_MAX, WORK_NOTE_VISIBILITY, workNoteInputError } from './work-notes.js';
 import { showDemoNotification } from './demo-notification.js';
+import { columnText } from './table-cell.js';
 
 export const stateLabels = { REQUESTED: '요청 중', APPROVED: '승인', CONFIRMED: '확정', CANCELLED: '취소' };
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -76,6 +77,7 @@ export function buildNoteForm(doc, prefix) {
   const radios = {};
   for (const [value, text] of Object.entries(WORK_NOTE_VISIBILITY)) {
     const wrap = doc.createElement('div');
+    wrap.className = 'krds-form-check';
     const radio = doc.createElement('input');
     radio.type = 'radio';
     radio.name = `${prefix}-visibility`;
@@ -239,11 +241,11 @@ function register(config, doc, dialog) {
   const next = root.querySelector('[data-table-next]');
   const pageLabel = root.querySelector('[data-table-page]');
   const columns = [
-    { accessorKey: 'createdAt', header: '신청 시각', cell: formatTime },
+    { accessorKey: 'createdAt', header: '신청 시각', meta: { format: formatTime } },
     { accessorKey: config.idColumn, header: config.idHeader, enableSorting: false },
-    { accessorKey: 'careStartAt', header: '돌봄 시작', cell: formatTime },
-    { accessorKey: 'careEndAt', header: '돌봄 종료', enableSorting: false, cell: formatTime },
-    { accessorKey: 'status', header: '상태', enableSorting: false, cell: value => stateLabels[value] },
+    { accessorKey: 'careStartAt', header: '돌봄 시작', meta: { format: formatTime } },
+    { accessorKey: 'careEndAt', header: '돌봄 종료', enableSorting: false, meta: { format: formatTime } },
+    { accessorKey: 'status', header: '상태', enableSorting: false, meta: { format: value => stateLabels[value] } },
     { id: 'deadline', header: '확정 마감', enableSorting: false },
     { id: 'confirmation', header: '확정 현황', enableSorting: false },
     { id: 'slots', header: '활성 대상 / 최대', enableSorting: false },
@@ -345,7 +347,7 @@ function register(config, doc, dialog) {
           tr.append(td);
         } else {
           const value = row[column.id];
-          cell(tr, column.columnDef.cell ? column.columnDef.cell(value) : value == null || value === '' ? '-' : String(value));
+          cell(tr, columnText(column, value));
         }
       }
       body.append(tr);

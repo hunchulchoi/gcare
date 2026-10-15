@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {visibilityPolicyError,visibilityRecordError,visibilitySelectionError,visibilitySnapshotText,registerProfileVisibility} from '../src/main/frontend/profile-visibility.js';
 const policy=()=>({saveAvailable:true,allowedFields:['qualifications','careTypes'],policyVersion:'synthetic-v1',effectiveForSearch:true,effectiveForDetail:true});
 const record=()=>({ruleKey:'current',revision:0,visibleFields:['careTypes'],policyVersion:'synthetic-v1',updatedAt:0,effectiveForSearch:true,effectiveForDetail:true});
@@ -130,4 +131,12 @@ test('permission loss while a snapshot is open ends aria-busy and dismisses the 
   const click=new Event('click');Object.defineProperty(click,'target',{value:button});f.root.dispatchEvent(click);await tick();assert.equal(f.form.attributes['aria-busy'],'true');
   denied=true;f.filters.dispatchEvent(new Event('submit'));await tick();assert.equal(f.form.attributes['aria-busy'],'false');assert.equal(f.root.querySelector('[data-visibility-table]').attributes['aria-busy'],'false');assert.equal(f.controls.save.disabled,true);assert.equal(f.summary.textContent,'');
  }finally{release?.();f.restore();}
+});
+
+test('save copy matches the server: saving regenerates approved public profiles, so the page never claims they stay unchanged', () => {
+  const source = readFileSync(new URL('../src/main/frontend/profile-visibility.js', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../src/main/webapp/WEB-INF/templates/profile-visibility.html', import.meta.url), 'utf8');
+  assert.match(page, /다시 생성/);
+  assert.doesNotMatch(source, /공개 정보는 변경되지 않/);
+  assert.match(source, /다시 생성/);
 });

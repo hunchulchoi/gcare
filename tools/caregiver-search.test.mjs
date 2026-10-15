@@ -77,3 +77,10 @@ test('satisfaction summary text shows the average with count or a shortage notic
   assert.equal(satisfactionText(undefined),'-');
   assert.equal(satisfactionText({average:'<b>',count:1,insufficient:false}),'-');
 });
+
+test('favorite toggle accessible name contains its visible text', () => {
+  const source = readFileSync(new URL('../src/main/frontend/caregiver-search.js', import.meta.url), 'utf8');
+  assert.match(source, /aria-label', `\$\{text\}: \$\{id\}`/);
+  assert.match(source, /button\.textContent = text;/);
+  assert.doesNotMatch(source, /관심 돌보미`\)/);
+});

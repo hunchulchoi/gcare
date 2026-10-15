@@ -78,6 +78,9 @@ public class SatisfactionReviewApiTest {
         assertEquals(view,json.readTree(read(reviewer,id,200).getResponse().getContentAsString()));
         Set<String> fields=new HashSet<>();view.fieldNames().forEachRemaining(fields::add);
         assertEquals(new HashSet<>(Arrays.asList("matchRequestId","reviewerMemberId","caregiverId","usageFlag","unusedReasonCode","score","reviewText","completed","reviewedAt","completedAt","createdAt","updatedAt","editable","editableUntil","revision","policyFinal","voucherClaimEligible","voucherPolicyConnected")),fields);
+        JsonNode listed=null;for(JsonNode item:json.readTree(mvc.perform(get("/api/match-requests").with(authentication(reviewer))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("items"))
+            if(id.equals(item.get("matchRequestId").asText()))listed=item;
+        assertNotNull(listed);assertTrue(listed.get("reviewRegistered").asBoolean());
         byte[] encrypted=jdbc.queryForObject("select review_text_enc from gcare_satisfaction_review where match_request_id=?",byte[].class,id);assertNotNull(encrypted);assertFalse(new String(encrypted,java.nio.charset.StandardCharsets.UTF_8).contains(text));
         assertEquals("CONFIRMED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));assertEquals(new Timestamp(0),jdbc.queryForObject("select updated_at from gcare_match_request where match_request_id=?",Timestamp.class,id));
         assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class).intValue());assertEquals(0,jdbc.queryForObject("select count(*) from gcare_activity_report",Integer.class).intValue());

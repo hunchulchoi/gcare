@@ -31,12 +31,12 @@
 | --- | --- | --- | --- |
 | 수요 수(`demandCount`) | `count(distinct demandId)` | - | `MatchRequest` → `CareDemand` |
 | 요청 수(`requestCount`) | `count(request)` | - | `MatchRequest`. 한 수요의 여러 요청은 각각 센다(3건이면 수요 1, 요청 3) |
-| 승인 이상 요청(`approvedRequestCount`) | 상태가 `APPROVED`·`CONFIRMED`이거나 취소 사유가 `AUTO_CANCEL`인 요청 | - | `MatchRequest.status`, `cancelCause`. 승인 후 이용자·관리자가 취소한 요청은 승인 시각을 따로 두지 않아 포함하지 못한다 |
+| 승인 이상 요청(`approvedRequestCount`) | 매칭 이력(`MatchEvent`)에 `APPROVED`로의 전이가 한 번이라도 있는 요청. 승인 후 취소(이용자·관리자·자동 취소)된 요청도 포함한다 | - | `MatchEvent.toStatus` (정책 협의 §9) |
 | 승인율(`approvalRate`) | 승인 이상 요청 수 | 요청 수 | 같음 |
-| 확정 수요(`confirmedDemandCount`) | `CONFIRMED` 요청이 하나 이상인 수요 수(수요 기준, 요청 3건 중 1건만 확정돼도 1) | - | `MatchRequest.status` |
+| 확정 수요(`confirmedDemandCount`) | 매칭 이력에 `CONFIRMED`로의 전이가 있는 요청이 하나 이상인 수요 수(수요 기준, 요청 3건 중 1건만 확정돼도 1, 확정 후 취소된 요청 포함) | - | `MatchEvent.toStatus` (정책 협의 §9) |
 | 확정률(`confirmationRate`) | 확정 수요 수 | 수요 수 | 같음 |
 | 자동 취소 수(`autoCancelCount`) | 취소 사유 문자열이 `AUTO_CANCEL`인 요청 | - | `MatchRequest.cancelCause`(문자열로 세므로 상태 정책 변경 전후 모두 동작) |
-| 확정 요청(`confirmedRequestCount`) | 상태 `CONFIRMED` 요청 | - | 실적·후기 비율의 분모 |
+| 확정 요청(`confirmedRequestCount`) | 현재 상태가 `CONFIRMED`인 요청 | - | 실적·후기 비율의 분모. 확정 후 취소된 요청은 실적·후기 대상이 아니므로 이력이 아닌 현재 상태 기준을 유지한다 |
 | 실적 등록률(`activityReportRate`) | 실적이 등록된 요청 수(`activityReportCount`) | 확정 요청 | `ActivityReport` |
 | 후기 등록률(`reviewRate`) | 후기가 등록된 요청 수(`reviewCount`, 이용/미이용 모두) | 확정 요청 | `SatisfactionReview` |
 | 평균 만족도(`averageSatisfaction`) | 완료된 이용(`USED`) 후기 점수 평균(소수 둘째 자리 반올림). 건수는 `satisfactionScoredCount` | 점수가 있는 후기 수 | `SatisfactionReview.score`. 돌보미 평균의 "3건 이상" 규칙은 적용하지 않는다 |

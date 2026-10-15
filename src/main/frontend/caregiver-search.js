@@ -175,8 +175,10 @@ export function registerCaregiverSearch(doc, dialog) {
     button.dataset.action = 'favorite';
     button.dataset.id = id;
     button.setAttribute('aria-pressed', String(on));
-    button.setAttribute('aria-label', `${id} 관심 돌보미`);
-    button.textContent = on ? '관심 해제' : '관심 등록';
+    const text = on ? '관심 해제' : '관심 등록';
+    // The accessible name starts with the visible text (WCAG 2.5.3) and adds which caregiver it acts on.
+    button.setAttribute('aria-label', `${text}: ${id}`);
+    button.textContent = text;
     button.disabled = busy;
     return button;
   }
