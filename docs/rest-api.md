@@ -244,6 +244,11 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 수정·삭제 메서드 없음(405). no-store, CSRF, `produces=application/json`(406).
 - 오류 코드: 400 `INVALID_WORK_NOTE_SUBJECT|INVALID_WORK_NOTE_BODY|INVALID_WORK_NOTE_VISIBILITY|INVALID_WORK_NOTE_INPUT|INVALID_WORK_NOTE_REQUEST_KEY|INVALID_WORK_NOTE_IDENTIFIER|INVALID_WORK_NOTE_PAGE|INVALID_WORK_NOTE_REQUEST`, 403 `REQUIRED_CONSENT_MISSING`, 404 `WORK_NOTE_SUBJECT_NOT_FOUND|WORK_NOTE_NOT_FOUND`, 409 `WORK_NOTE_KEY_CONFLICT|WORK_NOTE_WRITE_CONFLICT|WORK_NOTE_STAGE_CLOSED`, 503 `SENSITIVE_DATA_UNAVAILABLE|WORK_NOTE_STORAGE_UNAVAILABLE`.
 - 상태 전이 요청(심사 결정 PUT, 프로필 제출 POST)은 선택 `note: {body, visibility}`를 받아 같은 트랜잭션에 저장한다. 상세: [업무 기록](work-notes.md).
+- 첨부(체크포인트 3): 메모 view에 `attachments[]`(`attachmentId, noteId, filename, mediaType, byteSize, status(QUARANTINED|CLEAN|REJECTED), inspectionOutcome, image, createdAt`)가 포함된다. 메모를 볼 수 있는 사람만 목록을 본다.
+- `POST /api/work-notes/{noteId}/attachments` multipart(`file` 1개만) + `Idempotency-Key: <UUID>`: 메모 작성자 본인만, 메모당 최대 3개. 201 + Location(내용 URL), 같은 키·같은 내용 200, 다른 내용 409 `WORK_NOTE_ATTACHMENT_KEY_CONFLICT`. 형식·크기·시그니처·이미지 디코딩 한도는 증빙 업로드 설정(`gcare.credential.allowed-formats|max-bytes|image-max-pixels`)을 쓴다. 저장 직후 ClamAV 검사를 시도하고 스캐너가 없거나 실패하면 QUARANTINED로 남는다.
+- `POST /api/work-notes/{noteId}/attachments/{id}/inspection`: 작성자가 QUARANTINED 파일 검사를 다시 시도한다(200 + 첨부 view, CLEAN이 아니면 `inspectionOutcome`에 사유, 이미 CLEAN/REJECTED면 409 `WORK_NOTE_ATTACHMENT_INSPECTION_CLOSED`, 동시 검사 429).
+- `GET /api/work-notes/{noteId}/attachments/{id}/content[?variant=thumbnail|display]`: 메모와 같은 열람 규칙(PUBLIC 당사자·관리자, INTERNAL 관리자·작성자, 그 외 404). CLEAN만 내려주며 QUARANTINED 423 `WORK_NOTE_ATTACHMENT_QUARANTINED`, REJECTED 423 `WORK_NOTE_ATTACHMENT_REJECTED`. 이미지가 아니면 variant 404, 알 수 없는 variant 400, 무결성 불일치 503 `WORK_NOTE_ATTACHMENT_INTEGRITY_FAILURE`. `Cache-Control: no-store`.
+- 첨부 오류: 400 `INVALID_WORK_NOTE_ATTACHMENT|INVALID_WORK_NOTE_ATTACHMENT_VARIANT`, 403 `WORK_NOTE_ATTACHMENT_AUTHOR_ONLY`, 404 `WORK_NOTE_ATTACHMENT_NOT_FOUND`, 409 `WORK_NOTE_ATTACHMENT_LIMIT`, 413 `WORK_NOTE_ATTACHMENT_TOO_LARGE`, 503 `WORK_NOTE_ATTACHMENT_POLICY_UNAVAILABLE`.
 
 ## 승인 돌보미 공개 프로필 — ICARE-14
 

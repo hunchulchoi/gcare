@@ -19,8 +19,9 @@ public class WorkNoteService {
     private final ConsentService consents;
     private final AccessPolicy access;
     private final SensitiveFieldCipher cipher;
-    public WorkNoteService(WorkNoteRepository repository,List<WorkNoteSubjectResolver> resolvers,ConsentService consents,AccessPolicy access,SensitiveFieldCipher cipher) {
-        this.repository=repository;this.consents=consents;this.access=access;this.cipher=cipher;
+    private final WorkNoteAttachmentRepository attachments;
+    public WorkNoteService(WorkNoteRepository repository,WorkNoteAttachmentRepository attachments,List<WorkNoteSubjectResolver> resolvers,ConsentService consents,AccessPolicy access,SensitiveFieldCipher cipher) {
+        this.repository=repository;this.attachments=attachments;this.consents=consents;this.access=access;this.cipher=cipher;
         for(WorkNoteSubjectResolver r:resolvers)if(this.resolvers.put(r.type(),r)!=null)throw new IllegalStateException("Duplicate work note resolver");
     }
     public static final class Saved {
@@ -37,7 +38,10 @@ public class WorkNoteService {
         Actor actor=actor(auth);WorkNoteSubjectType kind=type(type);WorkNoteSubjectResolver.Subject subject=subject(auth,actor,kind,subjectId);
         String caseKey=subject.caseRoot?subject.caseKey:null;
         List<Map<String,Object>> items=new ArrayList<>();
-        for(WorkNote note:repository.timeline(caseKey,kind,subjectId,actor.id,actor.admin,page,size))items.add(view(note,actor));
+        List<WorkNote> notes=repository.timeline(caseKey,kind,subjectId,actor.id,actor.admin,page,size);
+        List<String> ids=new ArrayList<>();for(WorkNote note:notes)ids.add(note.getNoteId());
+        Map<String,List<WorkNoteAttachment>> files=attachments.byNotes(ids);
+        for(WorkNote note:notes)items.add(view(note,actor,files.get(note.getNoteId())));
         Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);
         result.put("total",repository.count(caseKey,kind,subjectId,actor.id,actor.admin));result.put("page",page);result.put("size",size);return result;
     }
@@ -47,7 +51,7 @@ public class WorkNoteService {
         WorkNote note=repository.find(noteId);if(note==null||!resolvers.containsKey(note.getSubjectType()))throw failure(404,"WORK_NOTE_NOT_FOUND");
         try{subject(auth,actor,note.getSubjectType(),note.getSubjectId());}catch(WorkNoteFailure f){throw failure(404,"WORK_NOTE_NOT_FOUND");}
         if(!actor.admin&&note.getVisibility()!=WorkNoteVisibility.PUBLIC&&!actor.id.equals(note.getAuthorMemberId()))throw failure(404,"WORK_NOTE_NOT_FOUND");
-        return view(note,actor);
+        return view(note,actor,attachments.byNotes(Collections.singleton(noteId)).get(noteId));
     }
 
     @Transactional public Saved append(Authentication auth,String key,WorkNoteInput input) {
@@ -62,12 +66,12 @@ public class WorkNoteService {
         if(replay!=null) {
             if(replay.getSubjectType()!=kind||!replay.getSubjectId().equals(input.subjectId)||!"NOTE".equals(replay.getStage())
                     ||replay.getVisibility()!=visibility||!body(replay).equals(input.body))throw failure(409,"WORK_NOTE_KEY_CONFLICT");
-            return new Saved(view(replay,actor),false);
+            return new Saved(view(replay,actor,null),false);
         }
         String id=UUID.randomUUID().toString();
         WorkNote note=new WorkNote(id,kind,input.subjectId,subject.caseKey,"NOTE",null,actor.id,actor.admin?"ADMIN":subject.roleOf(actor.id),
             visibility,cipher.encrypt(input.body,id,input.subjectId,FIELD),key);
-        repository.insert(note);return new Saved(view(note,actor),true);
+        repository.insert(note);return new Saved(view(note,actor,null),true);
     }
 
     /** True when an optional transition memo is absent or valid. Transition services report their own typed error. */
@@ -123,13 +127,26 @@ public class WorkNoteService {
         return true;
     }
     private String body(WorkNote note){return cipher.decrypt(note.getBody(),note.getNoteId(),note.getSubjectId(),FIELD);}
-    private Map<String,Object> view(WorkNote note,Actor actor) {
+    private Map<String,Object> view(WorkNote note,Actor actor,List<WorkNoteAttachment> files) {
         Map<String,Object> result=new LinkedHashMap<>();
         result.put("noteId",note.getNoteId());result.put("subjectType",note.getSubjectType().name());result.put("subjectId",note.getSubjectId());
         result.put("stage",note.getStage());result.put("linkedEventId",note.getLinkedEventId());result.put("authorRole",note.getAuthorRole());
         if(actor.admin)result.put("authorMemberId",note.getAuthorMemberId());
         result.put("mine",actor.id.equals(note.getAuthorMemberId()));result.put("visibility",note.getVisibility().name());
-        result.put("body",body(note));result.put("createdAt",note.getCreatedAt());return result;
+        result.put("body",body(note));result.put("createdAt",note.getCreatedAt());
+        List<Map<String,Object>> attached=new ArrayList<>();if(files!=null)for(WorkNoteAttachment file:files)attached.add(attachmentView(file));
+        result.put("attachments",attached);return result;
+    }
+    /** Managed note for linking an attachment inside the caller's transaction; the caller has already authorized the reader. */
+    WorkNote noteReference(String noteId){return repository.find(noteId);}
+    /** Metadata only; the file name is decrypted for a reader who already passed the note's visibility check. */
+    public Map<String,Object> attachmentView(WorkNoteAttachment file) {
+        Map<String,Object> result=new LinkedHashMap<>();
+        result.put("attachmentId",file.getAttachmentId());result.put("noteId",file.getNoteId());
+        result.put("filename",cipher.decrypt(file.getFilename(),file.getAttachmentId(),file.getUploader(),WorkNoteAttachmentService.FILENAME_FIELD));
+        result.put("mediaType",file.getMediaType());result.put("byteSize",file.getByteSize());result.put("status",file.getScanStatus());
+        result.put("inspectionOutcome",file.getInspectionOutcome());result.put("image",WorkNoteAttachmentService.isImage(file.getMediaType()));
+        result.put("createdAt",file.getCreatedAt());return result;
     }
     private WorkNoteFailure failure(int status,String code){return new WorkNoteFailure(status,code);}
 }
