@@ -5,4 +5,6 @@ public class SatisfactionReviewInput {
     public String unusedReasonCode;
     public Integer score;
     public String reviewText;
+    /** Required by edits only; the revision the client last read. */
+    public Long expectedRevision;
 }

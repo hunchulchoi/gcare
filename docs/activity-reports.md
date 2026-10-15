@@ -134,3 +134,19 @@
 - [사용자 이용·만족도·후기 정책 및 계약 초안](satisfaction-reviews.md)
 - [매칭 정책 결정 초안 — 후속 상태 전이 후보](matching-policy-draft.md#3-미합의-항목-및-후속-상태-전이-후보)
 - [원문 및 PRD 검수 기준 — SFR-14](https://plane.devfor.link/zodiac/projects/9f792987-5f4e-4e1c-88de-3c86fe4c0fe5/pages/fb963b3f-423e-4e7f-aa78-4b4628b15d69/)
+
+---
+
+## 6. 구현 결과 — 본인 수정 (ICARE-31 후속)
+
+`PUT /api/caregiver/match-requests/{id}/activity-report`는 본문 `{activityFlag, inactiveReasonCode, expectedRevision}`으로 본인 실적을 수정하고 200과 갱신된 실적(`reportedAt`·`createdAt`은 유지, `updatedAt` 갱신)을 반환한다. 입력 검증은 등록과 같다.
+
+- 수정 기한: 등록(`createdAt`) 후 7일 이내(`editableUntil`, 포함). 기한 계산은 `ReportEditPolicy` 인터페이스(기본 `DefaultReportEditPolicy`)에 있으며 공단 합의 전 임의 결정이다([정책 협의 §7](policy-consultation.md)).
+- 청구 후 수정 금지: 해당 이용내역에 활성 바우처 청구 잠금(`gcare_voucher_claim_usage_lock`)이 있으면 수정할 수 없다. 청구가 취소되어 잠금이 풀리면 기한 안에서 다시 수정할 수 있다.
+- 이력: 수정할 때마다 수정 전 값을 추가 전용 이력 테이블에 한 행 보존한다(수정·삭제 API 없음). `revision`은 이력 행 수 + 1이며 최초 등록은 1이다. 이력 행의 `revision_no`는 대체된 판의 번호, `edited_at`·`editor_member_id`는 수정 시각과 수정자다.
+- 동시성: 수정은 매칭 행을 잠근 뒤 `expectedRevision`을 현재 `revision`과 비교한다. 다르면 409 `REPORT_REVISION_STALE`이다. 잠금 순서는 등록과 같다.
+- 오류: 기한 경과 409 `REPORT_EDIT_CLOSED`, 청구 포함 409 `REPORT_EDIT_LOCKED`(둘 다 해당하면 LOCKED), `expectedRevision` 누락 또는 입력 오류 400, 본인 외 404, 역할 불일치 403.
+- 응답 필드: `editable`(기한 이내이고 청구 잠금이 없을 때 true), `editableUntil`(epoch ms), `revision`.
+- 화면 `/caregiver/activity-reports`: 기한 이내에는 수정 모드(버튼 "실적 수정", SweetAlert2 확인 후 PUT, 저장 뒤 즉시 재조회)와 수정 가능 기한을 표시하고, 기한 경과·청구 포함이면 읽기 전용이다.
+- 이력 테이블 `gcare_activity_report_revision`(마이그레이션 V3). 이력 조회 API·화면은 없다.
+- 미검증: 브라우저 검수, 운영 DB에서의 청구 제출과 수정의 동시 실행(수정은 매칭 행 잠금, 청구 제출은 사용 잠금 행 삽입이라 경합 시 청구가 이미 읽은 값을 수정이 바꿀 수 있음).

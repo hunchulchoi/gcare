@@ -178,3 +178,11 @@
 - [데이터 모델 — NotificationDispatch / Attempt / AdminAuditLog](data-model.md#38-notificationdispatch--notificationattempt--adminauditlog)
 - [운영 통계 지표 초안 (ICARE-44)](operational-statistics.md)
 - [원문 및 PRD 검수 기준 — SFR-12/14/15](https://plane.devfor.link/zodiac/projects/9f792987-5f4e-4e1c-88de-3c86fe4c0fe5/pages/fb963b3f-423e-4e7f-aa78-4b4628b15d69/)
+
+---
+
+## 5. 진술 불일치 표시 (ICARE-34 후속, 임의 결정)
+
+- 돌보미가 미활동(`INACTIVE`)인데 이용자가 이용(`USED`)으로 등록했거나, 돌보미가 활동(`ACTIVE`)인데 이용자가 미이용(`UNUSED`)으로 등록한 매칭을 불일치로 표시한다. 표시 전용이며 상태·정정·청구에 영향을 주지 않는다([정책 협의 §7](policy-consultation.md)).
+- `GET /api/admin/activity-reviews`의 각 item에 `mismatch`(boolean)를 추가했다. 조건 `mismatch=true`는 불일치 매칭만, 생략·`false`는 전체다. 그 밖의 값은 400 `INVALID_ADMIN_ACTIVITY_REVIEW_SEARCH`다. 기존 `reportingStatus`의 `DISPUTED_*`와 같은 집합이다.
+- 화면: 필터 "진술 불일치"와 표의 "진술 불일치" 열(배지 "불일치").

@@ -121,6 +121,20 @@ public class AdminActivityReviewApiTest {
         JsonNode filtered=list("?review=MISSING&size=1");
         assertEquals(1,filtered.get("items").size());assertEquals(2,filtered.get("total").asInt());
     }
+    @Test public void flagsAndFiltersStatementMismatchWithoutChangingStatus()throws Exception {
+        String activeUnused=match("ar-user-7","ar-cg-3","CONFIRMED",6000),inactiveUsed=match("ar-user-8","ar-cg-3","CONFIRMED",7000),activeUsed=match("ar-user-9","ar-cg-3","CONFIRMED",8000);
+        report(activeUnused,"ACTIVE",null);review(activeUnused,"UNUSED","CAREGIVER_NO_SHOW",null);
+        report(inactiveUsed,"INACTIVE","USER_NO_SHOW");review(inactiveUsed,"USED",null,4);
+        report(activeUsed,"ACTIVE",null);review(activeUsed,"USED",null,5);
+        JsonNode all=list("?size=100");Set<String> flagged=new HashSet<>();
+        for(JsonNode item:all.get("items")){assertTrue(item.get("mismatch").isBoolean());if(item.get("mismatch").asBoolean())flagged.add(item.get("matchRequestId").asText());}
+        assertEquals(set(activeUnused,inactiveUsed),flagged);
+        JsonNode filtered=list("?mismatch=true&size=100");assertEquals(set(activeUnused,inactiveUsed),ids(filtered));assertEquals(2,filtered.get("total").asInt());
+        assertEquals(all.get("total").asInt(),list("?mismatch=false&size=100").get("total").asInt());
+        assertEquals(set(activeUnused),ids(list("?mismatch=true&review=REGISTERED&q=ar-user-7&size=100")));
+        for(JsonNode item:filtered.get("items"))assertTrue(item.get("reportingStatus").asText().startsWith("DISPUTED"));
+        bad("?mismatch=yes","INVALID_ADMIN_ACTIVITY_REVIEW_SEARCH");
+    }
     @Test public void rejectsInvalidInputAndNameSearch()throws Exception {
         String code="INVALID_ADMIN_ACTIVITY_REVIEW_SEARCH";
         bad("?activityReport=ALL",code);bad("?review=x",code);

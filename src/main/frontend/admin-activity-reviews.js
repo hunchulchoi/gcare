@@ -40,6 +40,7 @@ export function reviewListParams(state) {
   if (q) params.set('q', q);
   if (state.activityReport) params.set('activityReport', state.activityReport);
   if (state.review) params.set('review', state.review);
+  if (state.mismatch === 'true') params.set('mismatch', 'true');
   const from = localDay(state.careEndFrom, 0);
   const to = localDay(state.careEndTo, 1);
   if (from != null) params.set('careEndFrom', String(from));
@@ -86,6 +87,7 @@ const columns = [
   { id: 'activityReport', header: '돌보미 실적', enableSorting: false, accessorFn: row => activityLabel(row.activityReport) },
   { id: 'satisfactionReview', header: '이용자 후기', enableSorting: false, accessorFn: row => reviewLabel(row.satisfactionReview) },
   { accessorKey: 'reportingStatus', header: '통합 상태', enableSorting: false, cell: reportingStatusLabel },
+  { accessorKey: 'mismatch', header: '진술 불일치', enableSorting: false, cell: value => (value === true ? '불일치' : '-') },
 ];
 
 export function registerAdminActivityReviews(doc, swal) {
@@ -111,7 +113,7 @@ export function registerAdminActivityReviews(doc, swal) {
   const pageLabel = root.querySelector('[data-table-page]');
   const quick = Array.from(root.querySelectorAll('[data-quick-filter]'));
   const remind = root.querySelector('[data-remind]');
-  let filters = { q: '', activityReport: '', review: '', careEndFrom: '', careEndTo: '' };
+  let filters = { q: '', activityReport: '', review: '', mismatch: '', careEndFrom: '', careEndTo: '' };
   let loading = false;
   let failed = false;
   let active = true;
@@ -168,6 +170,14 @@ export function registerAdminActivityReviews(doc, swal) {
       for (const cell of row.getVisibleCells()) {
         const td = doc.createElement('td');
         const value = cell.getValue();
+        if (cell.column.id === 'mismatch' && value === true) {
+          const badge = doc.createElement('span');
+          badge.className = 'consent-badge';
+          badge.textContent = '불일치';
+          td.append(badge);
+          tr.append(td);
+          continue;
+        }
         td.textContent = cell.column.columnDef.cell ? cell.column.columnDef.cell(value) : value == null || value === '' ? '-' : String(value);
         tr.append(td);
       }
@@ -304,7 +314,7 @@ export function registerAdminActivityReviews(doc, swal) {
     clearTimeout(debounce);
     if (!validRange()) return;
     filters = {
-      q: form.elements.q.value, activityReport: form.elements.activityReport.value, review: form.elements.review.value,
+      q: form.elements.q.value, activityReport: form.elements.activityReport.value, review: form.elements.review.value, mismatch: form.elements.mismatch.value,
       careEndFrom: form.elements.careEndFrom.value, careEndTo: form.elements.careEndTo.value,
     };
     syncQuick();

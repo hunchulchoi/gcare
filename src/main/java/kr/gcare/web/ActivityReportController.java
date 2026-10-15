@@ -25,6 +25,7 @@ public class ActivityReportController {
         Map<String,Object> result=service.create(auth,id,input);
         return ResponseEntity.created(URI.create(request.getContextPath()+"/api/caregiver/match-requests/"+id+"/activity-report")).body(result);
     }
+    @PutMapping(consumes="application/json") public Map<String,Object> update(Authentication auth,@PathVariable("matchRequestId")String id,@RequestBody ActivityReportInput input){return service.update(auth,id,input);}
     @GetMapping public Map<String,Object> get(Authentication auth,@PathVariable("matchRequestId")String id){return service.get(auth,id);}
     @ExceptionHandler(ActivityReportFailure.class) public ResponseEntity<Map<String,String>> failure(ActivityReportFailure failure){return error(failure.getStatus(),failure.getCode());}
     @ExceptionHandler(ConsentFailure.class) public ResponseEntity<Map<String,String>> consent(ConsentFailure failure){return error(failure.getStatus(),failure.getCode());}

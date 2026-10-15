@@ -71,10 +71,10 @@ public class ActivityReportApiTest {
         String id=source(2000);long before=System.currentTimeMillis();MvcResult result=save(id,active,201);long after=System.currentTimeMillis();
         assertEquals(path(id),result.getResponse().getHeader("Location"));JsonNode view=json.readTree(result.getResponse().getContentAsString());
         assertEquals(id,view.get("matchRequestId").asText());assertEquals("activity-caregiver",view.get("reporterMemberId").asText());assertEquals("ACTIVE",view.get("activityFlag").asText());assertTrue(view.get("inactiveReasonCode").isNull());
-        assertTrue(view.get("reportedAt").asLong()>=before);assertTrue(after>=view.get("reportedAt").asLong());assertFalse(view.get("editable").asBoolean());assertFalse(view.get("reasonCodesFinal").asBoolean());
+        assertTrue(view.get("reportedAt").asLong()>=before);assertTrue(after>=view.get("reportedAt").asLong());assertTrue(view.get("editable").asBoolean());assertEquals(1,view.get("revision").asInt());assertFalse(view.get("reasonCodesFinal").asBoolean());
         assertEquals(view,json.readTree(read(caregiver,id,200).getResponse().getContentAsString()));
         Set<String> fields=new HashSet<>();view.fieldNames().forEachRemaining(fields::add);
-        assertEquals(new HashSet<>(Arrays.asList("matchRequestId","reporterMemberId","activityFlag","inactiveReasonCode","reportedAt","createdAt","updatedAt","editable","reasonCodesFinal")),fields);
+        assertEquals(new HashSet<>(Arrays.asList("matchRequestId","reporterMemberId","activityFlag","inactiveReasonCode","reportedAt","createdAt","updatedAt","editable","editableUntil","revision","reasonCodesFinal")),fields);
         assertEquals("CONFIRMED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));
         assertEquals(new Timestamp(0),jdbc.queryForObject("select updated_at from gcare_match_request where match_request_id=?",Timestamp.class,id));
         assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());
@@ -123,7 +123,7 @@ public class ActivityReportApiTest {
         for(String body:Arrays.asList("{}","null","{","{\"activityFlag\":\"OTHER\"}","{\"activityFlag\":\"ACTIVE\",\"inactiveReasonCode\":\"USER_NO_SHOW\"}","{\"activityFlag\":\"INACTIVE\",\"inactiveReasonCode\":\"MADE_UP\"}","{\"activityFlag\":\"ACTIVE\",\"activitySummary\":\"synthetic\"}","{\"activityFlag\":\"ACTIVE\",\"reportedAt\":0}","{\"activityFlag\":\"ACTIVE\",\"reporterMemberId\":\"other\"}"))save(id,body,400);
         mvc.perform(post(path(id)).with(authentication(caregiver)).with(csrf()).contentType("text/plain").content(active)).andExpect(status().isUnsupportedMediaType());
         mvc.perform(get(path(id)).with(authentication(caregiver)).accept("application/xml")).andExpect(status().isNotAcceptable());
-        mvc.perform(put(path(id)).with(authentication(caregiver)).with(csrf()).contentType("application/json").content(active)).andExpect(status().isMethodNotAllowed());
+        mvc.perform(patch(path(id)).with(authentication(caregiver)).with(csrf()).contentType("application/json").content(active)).andExpect(status().isMethodNotAllowed());
         assertEquals(0,jdbc.queryForObject("select count(*) from gcare_activity_report",Integer.class).intValue());
     }
     @Test public void repeatedSubmissionsCannotOverwriteFirstReportAndPkIsUnique()throws Exception {
