@@ -57,6 +57,7 @@ public class VoucherClaimPageTest {
             .andExpect(content().string(containsString("name=\"note\"")))
             .andExpect(content().string(containsString("name=\"visibility\"")))
             .andExpect(content().string(containsString("data-claim-submit")))
+            .andExpect(content().string(containsString("data-claim-cancel-help")))
             .andExpect(content().string(containsString("href=\"/user/voucher-account\"")))
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))))

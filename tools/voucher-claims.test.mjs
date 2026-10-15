@@ -54,9 +54,9 @@ function server(state, post) {
   const writes = [];
   globalThis.fetch = async (url, options = {}) => {
     state.signals.push(options.signal);
-    if (options.method === 'POST') { writes.push({ url, options }); return post(writes.length); }
+    if (options.method === 'POST') { writes.push({ url, options }); return post(writes.length, String(url)); }
     if (String(url).startsWith('/gcare/api/user/voucher-claims/claimable')) { state.requests.push(String(url)); return response(state.claimable); }
-    if (String(url).startsWith('/gcare/api/user/voucher-claims?')) return response(claimsPage);
+    if (String(url).startsWith('/gcare/api/user/voucher-claims?')) { state.claimLoads = (state.claimLoads || 0) + 1; return response(state.claimsPage ?? claimsPage); }
     return response({}, 404);
   };
   return writes;
@@ -236,5 +236,162 @@ test('cleanup aborts requests and removes every listener', async () => {
     release();
     assert.deepEqual([...env.live], []);
     assert.ok(env.state.signals.length > 0);
+  } finally { globalThis.fetch = old; }
+});
+
+// ---- cancellation of own claims (ICARE-39)
+const submittedClaim = { claimId: A, status: 'SUBMITTED', submittedAt: 1700000000000, totalAmount: 60000, itemCount: 2, categoryCode: 'support-a', cancelledAt: null };
+const cancelledClaim = { ...submittedClaim, claimId: B, status: 'CANCELLED', cancelledAt: 1700000100000 };
+const withClaims = (items) => ({ items, total: items.length, page: 0, size: 10 });
+function cancelButtons(env) {
+  const tbody = env.node('[data-claims-table]').querySelector('tbody');
+  const buttons = [];
+  const walk = node => { for (const child of node.children) { if (child.dataset?.claimCancelId) buttons.push(child); walk(child); } };
+  walk(tbody);
+  return { tbody, buttons };
+}
+
+test('claim list shows status labels and a cancel button only for SUBMITTED claims', async () => {
+  const env = await open();
+  env.state.claimsPage = withClaims([submittedClaim, cancelledClaim, { ...submittedClaim, claimId: C, status: 'APPROVED' }]);
+  const old = globalThis.fetch;
+  server(env.state, () => response({}, 200));
+  try {
+    const release = env.start();
+    await settle();
+    const { tbody, buttons } = cancelButtons(env);
+    assert.equal(buttons.length, 1);
+    assert.equal(buttons[0].dataset.claimCancelId, A);
+    assert.match(buttons[0].attrs['aria-label'], /취소/);
+    const labels = tbody.children.map(tr => tr.children[3].textContent);
+    assert.deepEqual(labels, ['제출됨', '취소됨', '승인됨']);
+    release();
+  } finally { globalThis.fetch = old; }
+});
+
+test('cancel waits for the SweetAlert2 confirmation, posts with CSRF, then fetches the lists again', async () => {
+  const env = await open();
+  env.state.claimsPage = withClaims([submittedClaim]);
+  const old = globalThis.fetch;
+  const writes = server(env.state, () => response({ ...submittedClaim, status: 'CANCELLED', cancelledAt: 5 }, 200));
+  try {
+    const release = env.start();
+    await settle();
+    const { tbody, buttons } = cancelButtons(env);
+    const loadsBefore = env.state.claimLoads, claimableBefore = env.state.requests.length;
+    await tbody.handlers.click({ target: buttons[0] });
+    await settle();
+    assert.equal(env.fired.length, 1);
+    assert.equal(env.fired[0].showCancelButton, true);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].url, `/gcare/api/user/voucher-claims/${A}/cancel`);
+    assert.equal(writes[0].options.method, 'POST');
+    assert.equal(writes[0].options.headers['X-CSRF-TOKEN'], 'tok');
+    assert.ok(env.state.claimLoads > loadsBefore, 'own claims are fetched again');
+    assert.ok(env.state.requests.length > claimableBefore, 'the claimable usages are fetched again');
+    assert.match(env.node('[data-claim-feedback]').textContent, /청구를 취소했습니다/);
+    release();
+  } finally { globalThis.fetch = old; }
+});
+
+test('dismissing the cancel confirmation sends nothing and returns focus to the button', async () => {
+  const env = await open(false);
+  env.state.claimsPage = withClaims([submittedClaim]);
+  const old = globalThis.fetch;
+  const writes = server(env.state, () => response({}, 200));
+  try {
+    const release = env.start();
+    await settle();
+    const { tbody, buttons } = cancelButtons(env);
+    let focused = 0;
+    buttons[0].focus = () => { focused++; };
+    await tbody.handlers.click({ target: buttons[0] });
+    await settle();
+    assert.equal(env.fired.length, 1);
+    assert.equal(writes.length, 0);
+    assert.equal(focused, 1);
+    release();
+  } finally { globalThis.fetch = old; }
+});
+
+test('a second click while a cancellation is running does not send a second request', async () => {
+  const env = await open();
+  env.state.claimsPage = withClaims([submittedClaim]);
+  const old = globalThis.fetch;
+  const writes = server(env.state, () => new Promise(resolve => setTimeout(() => resolve(response({ ...submittedClaim, status: 'CANCELLED' }, 200)), 30)));
+  try {
+    const release = env.start();
+    await settle();
+    const { tbody, buttons } = cancelButtons(env);
+    const first = tbody.handlers.click({ target: buttons[0] });
+    const second = tbody.handlers.click({ target: buttons[0] });
+    await Promise.all([first, second]);
+    await settle();
+    assert.equal(writes.length, 1);
+    assert.equal(env.fired.length, 1);
+    release();
+  } finally { globalThis.fetch = old; }
+});
+
+test('a claim that can no longer be cancelled is explained and the lists are fetched again', async () => {
+  const env = await open();
+  env.state.claimsPage = withClaims([submittedClaim]);
+  const old = globalThis.fetch;
+  const writes = server(env.state, () => response({ code: 'VOUCHER_CLAIM_NOT_CANCELLABLE' }, 409));
+  try {
+    const release = env.start();
+    await settle();
+    const { tbody, buttons } = cancelButtons(env);
+    const loadsBefore = env.state.claimLoads;
+    await tbody.handlers.click({ target: buttons[0] });
+    await settle();
+    assert.equal(writes.length, 1);
+    assert.match(env.node('[data-claim-feedback]').textContent, /취소할 수 없는 상태/);
+    assert.ok(env.state.claimLoads > loadsBefore);
+    release();
+  } finally { globalThis.fetch = old; }
+});
+
+test('an ended session during cancellation locks the page and goes to login', async () => {
+  const env = await open();
+  env.state.claimsPage = withClaims([submittedClaim]);
+  const old = globalThis.fetch;
+  server(env.state, () => response({}, 401));
+  try {
+    const release = env.start();
+    await settle();
+    const { tbody, buttons } = cancelButtons(env);
+    await tbody.handlers.click({ target: buttons[0] });
+    await settle();
+    assert.deepEqual(env.calls, [['assign', '/gcare/login']]);
+    release();
+  } finally { globalThis.fetch = old; }
+});
+
+test('the claim detail offers cancellation for a SUBMITTED claim and refreshes after it', async () => {
+  const env = await open();
+  env.state.claimsPage = withClaims([submittedClaim]);
+  const old = globalThis.fetch;
+  const writes = server(env.state, () => response({ ...submittedClaim, status: 'CANCELLED', cancelledAt: 5 }, 200));
+  const base = globalThis.fetch;
+  let current = { ...submittedClaim, items: [] };
+  globalThis.fetch = async (url, options = {}) => (String(url) === `/gcare/api/user/voucher-claims/${A}` ? response(current) : base(url, options));
+  try {
+    const release = env.start();
+    await settle();
+    const detail = env.node('[data-claim-detail]');
+    const { tbody } = cancelButtons(env);
+    const show = env.find(tbody, child => child.dataset?.claimId === A);
+    await tbody.handlers.click({ target: show });
+    await settle();
+    const button = env.find(detail, child => child.dataset?.claimCancelId === A);
+    assert.ok(button, 'detail has a cancel button');
+    current = { ...submittedClaim, status: 'CANCELLED', cancelledAt: 5, items: [] };
+    await detail.handlers.click({ target: button });
+    await settle();
+    assert.equal(writes.length, 1);
+    assert.match(detail.children[0].textContent, /취소됨/);
+    assert.equal(env.find(detail, child => child.dataset?.claimCancelId === A), null);
+    release();
   } finally { globalThis.fetch = old; }
 });

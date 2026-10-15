@@ -17,7 +17,7 @@
 | 심사 결정 등록·조회 | `/api/caregivers/{caregiverId}/review-decisions` | POST / GET |
 | 동의 상태 조회·갱신 | `/api/me/consents/{itemCode}` | GET / PUT |
 | 활동 실적·만족도/후기(구현 v0) | `/api/caregiver/match-requests/{matchRequestId}/activity-report`(돌보미 POST/GET), `/api/user/match-requests/{matchRequestId}/satisfaction-review`(이용자 POST/GET) | POST / GET |
-| 바우처 다건 청구(구현 v0) | `/api/user/voucher-claims` | GET / POST |
+| 바우처 다건 청구(구현 v0) | `/api/user/voucher-claims` | GET / POST (`/{claimId}/cancel` POST) |
 | 권한 있는 증빙 파일 조회(구현됨) | `/api/caregiver/credentials/versions/{credentialId}/content`(본인), `/api/admin/profile-submissions/{submissionId}/credentials/{credentialId}/content`(관리자). 선택 조회 조건 `?variant=thumbnail\|display`로 CLEAN 이미지의 섬네일·표시용 복사본을 받는다(생략 시 원본, PDF는 404 `CREDENTIAL_DERIVATIVE_NOT_APPLICABLE`) | GET |
 | 현재 세션 종료(구현됨) | `/api/session` | DELETE |
 
@@ -306,16 +306,17 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 | 메서드·경로 | 설명 |
 | --- | --- |
-| `GET /api/user/voucher-claims/claimable?page=&size=&q=&sort=careEndAt,asc\|desc` | 청구 가능한 본인 이용내역. 양측 확정(`CONFIRMED`)·돌봄 종료·본인 후기 완료(`usageFlag=USED`)·미청구인 건만 반환한다. `q`는 돌보미 식별자 부분 검색. 응답은 `items[{matchRequestId,caregiverId,careStartAt,careEndAt,categoryCode,amount,amountRuleId,amountVersion}]`·`total`·`page`·`size`·`maxItemsPerClaim`·`categoryCode`·`unitAmount`(금액 규칙이 없으면 null)·`account{ready,reason}`(`reason`은 `NO_ACCOUNT`·`PROOF_NOT_CLEAN`·null). 계좌 미준비는 목록 조회를 막지 않고 안내만 한다. |
+| `GET /api/user/voucher-claims/claimable?page=&size=&q=&sort=careEndAt,asc\|desc` | 청구 가능한 본인 이용내역. 양측 확정(`CONFIRMED`)·돌봄 종료·본인 후기 완료(`usageFlag=USED`)이고 돌보미가 미활동(`INACTIVE`)으로 등록하지 않았으며 활성 청구가 없는 건만 반환한다. `q`는 돌보미 식별자 부분 검색. 응답은 `items[{matchRequestId,caregiverId,careStartAt,careEndAt,categoryCode,amount,amountRuleId,amountVersion}]`·`total`·`page`·`size`·`maxItemsPerClaim`·`categoryCode`·`unitAmount`(금액 규칙이 없으면 null)·`account{ready,reason}`(`reason`은 `NO_ACCOUNT`·`PROOF_NOT_CLEAN`·null). 계좌 미준비는 목록 조회를 막지 않고 안내만 한다. |
 | `POST /api/user/voucher-claims` | 다건 청구 제출. `Idempotency-Key`(소문자 UUID) 필수. 본문 `{"matchRequestIds":[1~50개],"note":{"body","visibility"}?}`. 201과 Location, 같은 키 재전송은 200과 같은 본문. |
 | `GET /api/user/voucher-claims?page=&size=&sort=submittedAt,asc\|desc` | 본인 청구 헤더 목록(`items[]`에 명세 없음). |
+| `POST /api/user/voucher-claims/{claimId}/cancel` | 본인 `SUBMITTED` 청구 취소(CSRF). 200과 취소된 청구 헤더·명세(`status=CANCELLED`, `cancelledAt`). 이미 취소된 청구에 다시 보내면 200으로 같은 결과(멱등). 취소하면 이용내역을 다시 청구할 수 있고 청구·명세는 이력으로 남는다. 다른 상태는 409 `VOUCHER_CLAIM_NOT_CANCELLABLE`, 타인·없는 청구는 404 `VOUCHER_CLAIM_NOT_FOUND`, 형식 오류는 400 `INVALID_VOUCHER_CLAIM_IDENTIFIER`. |
 | `GET /api/user/voucher-claims/{claimId}` | 본인 청구 헤더와 명세(`items[{matchRequestId,caregiverId,careStartAt,careEndAt,categoryCode,amountRuleId,amountVersion,lineAmount}]`). 타인 청구는 404 `VOUCHER_CLAIM_NOT_FOUND`. |
 
-- 헤더 필드: `claimId`·`status`(현재 `SUBMITTED`뿐)·`submittedAt`(epoch ms)·`categoryCode`·`eligibleValidFrom`·`eligibleValidTo`·`eligibleCheckedOn`(제출 시 지원 대상자 스냅샷)·`accountVersionId`(제출 시 입금계좌 버전)·`totalAmount`·`itemCount`.
-- 게이트 순서: USER 역할(403 `ACCESS_DENIED`) → 키·본문 형식(400 `INVALID_VOUCHER_CLAIM_REQUEST_KEY|INVALID_VOUCHER_CLAIM_REQUEST`) → 필수 동의(403) → 같은 키 재전송 확인 → 지원 대상자 `isEligible`(Asia/Seoul 오늘, 403 `VOUCHER_CLAIM_NOT_ELIGIBLE`) → 입금계좌 없음 409 `VOUCHER_ACCOUNT_REQUIRED` → CLEAN 계좌사본 없음 409 `VOUCHER_ACCOUNT_PROOF_REQUIRED` → 분류 금액 규칙 없음 409 `VOUCHER_AMOUNT_RULE_MISSING` → 이용내역: 본인 소유가 아니거나 없는 ID 404 `MATCH_REQUEST_NOT_FOUND`, 청구 조건 미충족 409 `VOUCHER_USAGE_NOT_CLAIMABLE`, 이미 청구됨 409 `VOUCHER_USAGE_ALREADY_CLAIMED`(두 409는 `matchRequestIds`를 함께 반환). 한 건이라도 실패하면 전체를 거절하며 부분 청구는 없다.
+- 헤더 필드: `claimId`·`status`(`SUBMITTED`·`CANCELLED`·`APPROVED`·`REJECTED`·`PAID`, 관리자 전이는 ICARE-40/41)·`cancelledAt`(취소 전 null)·`submittedAt`(epoch ms)·`categoryCode`·`eligibleValidFrom`·`eligibleValidTo`·`eligibleCheckedOn`(제출 시 지원 대상자 스냅샷)·`accountVersionId`(제출 시 입금계좌 버전)·`totalAmount`·`itemCount`.
+- 게이트 순서: USER 역할(403 `ACCESS_DENIED`) → 키·본문 형식(400 `INVALID_VOUCHER_CLAIM_REQUEST_KEY|INVALID_VOUCHER_CLAIM_REQUEST`) → 필수 동의(403) → 같은 키 재전송 확인 → 지원 대상자 `isEligible`(Asia/Seoul 오늘, 403 `VOUCHER_CLAIM_NOT_ELIGIBLE`) → 입금계좌 없음 409 `VOUCHER_ACCOUNT_REQUIRED` → 입금계좌 수집 동의 철회 403 `VOUCHER_ACCOUNT_CONSENT_REQUIRED` → CLEAN 계좌사본 없음 409 `VOUCHER_ACCOUNT_PROOF_REQUIRED` → 분류 금액 규칙 없음 409 `VOUCHER_AMOUNT_RULE_MISSING` → 이용내역: 본인 소유가 아니거나 없는 ID 404 `MATCH_REQUEST_NOT_FOUND`, 청구 조건 미충족 409 `VOUCHER_USAGE_NOT_CLAIMABLE`, 이미 활성 청구가 있음 409 `VOUCHER_USAGE_ALREADY_CLAIMED`(활성 청구는 `gcare_voucher_claim_usage_lock`으로 판정, 취소된 청구는 해당 없음; 두 409는 `matchRequestIds`를 함께 반환). 한 건이라도 실패하면 전체를 거절하며 부분 청구는 없다.
 - 같은 키에 다른 이용내역 목록·다른 메모를 보내면 409 `VOUCHER_CLAIM_KEY_CONFLICT`.
 - 오류 공통: 400 `INVALID_VOUCHER_CLAIM_PAGE|INVALID_VOUCHER_CLAIM_SORT|INVALID_VOUCHER_CLAIM_SEARCH|INVALID_VOUCHER_CLAIM_IDENTIFIER`, 409 `VOUCHER_CLAIM_WRITE_CONFLICT`, 503 `VOUCHER_CLAIM_STORAGE_UNAVAILABLE`.
-- 후기 응답의 `voucherClaimEligible`은 같은 청구 가능 규칙(지원 대상자 + 완료 USED 후기 + 미청구)을 따르며 `voucherPolicyConnected`는 true다. 계좌 준비 여부는 반영하지 않는다.
+- 후기 응답의 `voucherClaimEligible`은 같은 청구 가능 규칙(지원 대상자 + 청구 가능 판정 정책: 완료 USED 후기·돌보미 미활동 아님 + 활성 청구 없음)을 따르며 `voucherPolicyConnected`는 true다. 계좌 준비 여부는 반영하지 않는다.
 - 화면: `/user/voucher-claims`(USER, 지원 대상자만). 이용자 메뉴에서 "바우처 청구"와 "입금계좌 관리"로 연결한다.
 - ADMIN 조회·상태 변경·취소는 ICARE-40/41 범위이며 제공하지 않는다.
 
@@ -330,3 +331,6 @@ ADMIN 전용(그 외 역할 403, 비로그인 401)이며 모든 응답은 `Cache
 | `GET /api/admin/voucher-claims/export.csv` + 목록과 같은 필터(페이지·정렬 제외) | UTF-8 BOM CSV, 명세 단위 1행, 수식 방지 처리, 마스킹 계좌값만. 파일명 `voucher-claims-YYYYMMDD.csv`. 조건 오류 400, 10,000행 초과 413 `VOUCHER_CLAIM_EXPORT_TOO_LARGE`. |
 
 화면: `/admin/voucher-claims`(ADMIN, 관리자 메뉴 "바우처 청구 현황"). 저장소 오류는 503 `VOUCHER_CLAIM_STORAGE_UNAVAILABLE`, 암호 복호화 실패는 503 `SENSITIVE_DATA_UNAVAILABLE`이다.
+
+- 정책 인터페이스와 임시 기준은 [바우처 청구 §8.6](voucher-claims.md#86-정책-인터페이스와-취소재청구)와 [정책 협의 목록](policy-consultation.md)을 따른다.
+- ADMIN 조회·승인·반려·지급은 ICARE-40/41 범위이며 이 사용자 API에서는 제공하지 않는다.

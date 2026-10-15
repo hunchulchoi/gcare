@@ -3,13 +3,13 @@ package kr.gcare.persistence.voucher;
 import javax.persistence.*;
 
 /**
- * One claimed usage (ICARE-39). The unique match_request_id is the final database guard against claiming the same usage twice,
- * whichever claim, key or member sent it. Amount, rule version and care period are snapshots and never change.
+ * One claimed usage (ICARE-39). Items are history: a usage can appear in several claims after cancellations, but once per claim. The guard
+ * against two active claims of one usage is {@link VoucherClaimUsageLock}. Amount, rule version and care period are snapshots and never change.
  */
 @Entity
 @Table(name="gcare_voucher_claim_item",
-    uniqueConstraints=@UniqueConstraint(name="uk_voucher_claim_item_usage",columnNames={"match_request_id"}),
-    indexes=@Index(name="ix_voucher_claim_item_claim",columnList="claim_id"))
+    uniqueConstraints=@UniqueConstraint(name="uk_voucher_claim_item_usage",columnNames={"claim_id","match_request_id"}),
+    indexes={@Index(name="ix_voucher_claim_item_claim",columnList="claim_id"),@Index(name="ix_voucher_claim_item_usage",columnList="match_request_id")})
 public class VoucherClaimItem {
     @Id @Column(name="claim_item_id",length=36,updatable=false) private String claimItemId;
     @Column(name="claim_id",nullable=false,length=36,updatable=false) private String claimId;

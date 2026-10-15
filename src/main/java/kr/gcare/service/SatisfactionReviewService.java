@@ -71,10 +71,9 @@ public class SatisfactionReviewService {
                 if(Character.isISOControl(character)&&character!='\n'&&character!='\r'&&character!='\t')throw new SatisfactionReviewFailure(400,"INVALID_REVIEW_TEXT");}
         }
     }
-    /** Same rule as the claimable usage list (ICARE-39): approved voucher user today, completed USED review, not yet claimed. Account readiness is not part of it. */
+    /** Same rule as the claimable usage list (ICARE-39): approved voucher user today and a claimable, unclaimed usage under the claimability policy. Account readiness is not part of it. */
     private boolean claimable(SatisfactionReview review) {
-        return review.isCompleted()&&"USED".equals(review.getUsageFlag())&&voucherUsers.isEligible(review.getReviewerMemberId(),LocalDate.now(VoucherClaimService.ZONE))
-            &&!claims.isClaimed(review.getMatchRequestId());
+        return voucherUsers.isEligible(review.getReviewerMemberId(),LocalDate.now(VoucherClaimService.ZONE))&&claims.isClaimable(review.getReviewerMemberId(),review.getMatchRequestId());
     }
     private Map<String,Object> view(SatisfactionReview review) {
         Map<String,Object> view=new LinkedHashMap<>();view.put("matchRequestId",review.getMatchRequestId());view.put("reviewerMemberId",review.getReviewerMemberId());

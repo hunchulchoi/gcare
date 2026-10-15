@@ -85,6 +85,9 @@ public class VoucherAccountService {
         return owner;
     }
 
+    /** Fails unless the member's voucher-account collection consent is currently agreed (not withdrawn). Used again when a claim is submitted. */
+    public void requireAccountConsent(Authentication auth){accountConsentVersion(auth);}
+
     private int accountConsentVersion(Authentication auth) {
         String code=environment.getProperty(CONSENT_PROPERTY);
         if(code==null||!code.matches("[A-Za-z0-9_-]{1,64}")) throw new VoucherAccountFailure(503,"VOUCHER_ACCOUNT_CONSENT_POLICY_UNAVAILABLE");

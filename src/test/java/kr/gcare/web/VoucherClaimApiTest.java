@@ -123,6 +123,28 @@ public class VoucherClaimApiTest {
         assertEquals("NO_ACCOUNT",view.get("account").get("reason").asText());assertFalse(view.get("account").get("ready").asBoolean());
         assertEquals(30000,view.get("unitAmount").asLong());
     }
+    private void activity(String matchRequestId,String flag){
+        jdbc.update("insert into gcare_activity_report (match_request_id,reporter_member_id,activity_flag,inactive_reason_code,reported_at,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            matchRequestId,"synthetic-caregiver",flag,"INACTIVE".equals(flag)?"MUTUAL_CANCEL":null,new Timestamp(0),new Timestamp(0),new Timestamp(0));
+    }
+    @Test public void inactiveActivityReportBlocksClaimButMissingOrActiveReportDoesNot() throws Exception {
+        String none=usage("claim-user"),active=usage("claim-user"),inactive=usage("claim-user");account(user,true);
+        activity(active,"ACTIVE");activity(inactive,"INACTIVE");
+        JsonNode view=claimable(user,"",200);Set<String> ids=new HashSet<>();for(JsonNode item:view.get("items"))ids.add(item.get("matchRequestId").asText());
+        assertEquals(new HashSet<>(Arrays.asList(none,active)),ids);assertEquals(2,view.get("total").asInt());
+        MvcResult blocked=claim(user,key(),body(none,inactive),409);code(blocked,"VOUCHER_USAGE_NOT_CLAIMABLE");assertEquals(inactive,tree(blocked).get("matchRequestIds").get(0).asText());
+        assertEquals(0,count("gcare_voucher_claim"));
+        claim(user,key(),body(none,active),201);
+    }
+    @Test public void inactiveReportedAfterListingIsRecheckedAtSubmission() throws Exception {
+        String id=usage("claim-user");account(user,true);assertEquals(1,claimable(user,"",200).get("total").asInt());
+        activity(id,"INACTIVE");code(claim(user,key(),body(id),409),"VOUCHER_USAGE_NOT_CLAIMABLE");assertEquals(0,count("gcare_voucher_claim_item"));
+    }
+    @Test public void withdrawnAccountConsentBlocksSubmissionEvenWithCleanProof() throws Exception {
+        String id=usage("claim-user");account(user,true);
+        consents.changeOwn(user,"voucher-account",1,ConsentState.WITHDRAWN,0L);
+        code(claim(user,key(),body(id),403),"VOUCHER_ACCOUNT_CONSENT_REQUIRED");assertEquals(0,count("gcare_voucher_claim"));
+    }
     @Test public void claimableReportsAccountReadiness() throws Exception {
         usage("claim-user");account(user,false);
         assertEquals("PROOF_NOT_CLEAN",claimable(user,"",200).get("account").get("reason").asText());
@@ -233,17 +255,102 @@ public class VoucherClaimApiTest {
         }finally{start.countDown();executor.shutdownNow();}
         assertEquals(1,count("gcare_voucher_claim"));assertEquals(1,count("gcare_voucher_claim_item"));
     }
-    @Test public void databaseRejectsSecondItemForSameUsageEvenWithoutService() throws Exception {
+    @Test public void databaseRejectsSecondActiveClaimLockForSameUsageEvenWithoutService() throws Exception {
         String id=usage("claim-user");account(user,true);JsonNode claim=tree(claim(user,key(),body(id),201));
         String other=UUID.randomUUID().toString();
         jdbc.update("insert into gcare_voucher_claim(claim_id,member_id,request_key,request_fingerprint,status,submitted_at,category_code,eligible_checked_on,account_version_id,total_amount,item_count) values(?,?,?,?,?,current_timestamp,?,current_date,?,?,?)",
             other,"claim-user",UUID.randomUUID().toString(),"f","SUBMITTED","support-a",accountVersion,1L,1);
         try{
-            jdbc.update("insert into gcare_voucher_claim_item(claim_item_id,claim_id,match_request_id,caregiver_id,care_start_at,care_end_at,category_code,amount_rule_id,amount_version,line_amount) values(?,?,?,?,?,?,?,?,?,?)",
-                UUID.randomUUID().toString(),other,id,"c",1L,2L,"support-a",UUID.randomUUID().toString(),1,1L);
-            fail("match_request_id must be unique across all claims");
+            jdbc.update("insert into gcare_voucher_claim_usage_lock(match_request_id,claim_id,locked_at) values(?,?,current_timestamp)",id,other);
+            fail("a usage can be locked by one active claim only");
         }catch(org.springframework.dao.DataIntegrityViolationException expected){ }
-        assertNotNull(claim);
+        assertEquals(1,count("gcare_voucher_claim_usage_lock"));assertNotNull(claim);
+    }
+    @Test public void itemHistoryAllowsTheSameUsageInSeveralClaimsButNotTwiceInOneClaim() throws Exception {
+        String id=usage("claim-user");account(user,true);String first=tree(claim(user,key(),body(id),201)).get("claimId").asText();
+        cancel(user,first,200);claim(user,key(),body(id),201);
+        assertEquals(2,count("gcare_voucher_claim_item"));
+        try{
+            jdbc.update("insert into gcare_voucher_claim_item(claim_item_id,claim_id,match_request_id,caregiver_id,care_start_at,care_end_at,category_code,amount_rule_id,amount_version,line_amount) values(?,?,?,?,?,?,?,?,?,?)",
+                UUID.randomUUID().toString(),first,id,"c",1L,2L,"support-a",UUID.randomUUID().toString(),1,1L);
+            fail("one claim lists a usage once");
+        }catch(org.springframework.dao.DataIntegrityViolationException expected){ }
+    }
+    private MvcResult cancel(Authentication who,String claimId,int expected) throws Exception {
+        return mvc.perform(post(API+"/"+claimId+"/cancel").with(authentication(who)).with(csrf())).andExpect(status().is(expected))
+            .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store"))).andReturn();
+    }
+    @Test public void cancelKeepsHistoryFreesUsagesAndAllowsReclaim() throws Exception {
+        String a=usage("claim-user"),b=usage("claim-user");account(user,true);
+        JsonNode created=tree(claim(user,key(),body(a,b),201));String claimId=created.get("claimId").asText();
+        assertEquals(0,claimable(user,"",200).get("total").asInt());
+        JsonNode cancelled=tree(cancel(user,claimId,200));
+        assertEquals("CANCELLED",cancelled.get("status").asText());assertTrue(cancelled.get("cancelledAt").asLong()>0);assertEquals(2,cancelled.get("items").size());
+        assertEquals(claimId,cancelled.get("claimId").asText());
+        assertEquals(1,count("gcare_voucher_claim"));assertEquals(2,count("gcare_voucher_claim_item"));assertEquals(0,count("gcare_voucher_claim_usage_lock"));
+        assertEquals(2,claimable(user,"",200).get("total").asInt());
+        JsonNode again=tree(claim(user,key(),body(a,b),201));
+        assertEquals("SUBMITTED",again.get("status").asText());assertNotEquals(claimId,again.get("claimId").asText());
+        assertEquals(2,count("gcare_voucher_claim"));assertEquals(4,count("gcare_voucher_claim_item"));assertEquals(2,count("gcare_voucher_claim_usage_lock"));
+        assertEquals("CANCELLED",tree(mvc.perform(get(API+"/"+claimId).with(authentication(user))).andExpect(status().isOk()).andReturn()).get("status").asText());
+        assertEquals(2,tree(mvc.perform(get(API).with(authentication(user))).andExpect(status().isOk()).andReturn()).get("total").asInt());
+        code(claim(user,key(),body(a),409),"VOUCHER_USAGE_ALREADY_CLAIMED");
+    }
+    @Test public void cancelIsIdempotentOwnerScopedAndNeedsCsrf() throws Exception {
+        String a=usage("claim-user");account(user,true);String claimId=tree(claim(user,key(),body(a),201)).get("claimId").asText();
+        mvc.perform(post(API+"/"+claimId+"/cancel").with(authentication(user))).andExpect(status().isForbidden());
+        mvc.perform(post(API+"/"+claimId+"/cancel").with(csrf())).andExpect(status().isUnauthorized());
+        code(cancel(other,claimId,404),"VOUCHER_CLAIM_NOT_FOUND");
+        cancel(admin,claimId,403);
+        code(cancel(user,UUID.randomUUID().toString(),404),"VOUCHER_CLAIM_NOT_FOUND");
+        code(cancel(user,"not-a-uuid",400),"INVALID_VOUCHER_CLAIM_IDENTIFIER");
+        assertEquals("SUBMITTED",jdbc.queryForObject("select status from gcare_voucher_claim",String.class));assertEquals(1,count("gcare_voucher_claim_usage_lock"));
+        JsonNode first=tree(cancel(user,claimId,200));JsonNode second=tree(cancel(user,claimId,200));assertEquals(first,second);
+        consents.changeOwn(user,"terms",1,ConsentState.WITHDRAWN,0L);cancel(user,claimId,403);
+    }
+    @Test public void claimsPastSubmittedCannotBeCancelledAndKeepTheirUsagesLocked() throws Exception {
+        String a=usage("claim-user");account(user,true);String claimId=tree(claim(user,key(),body(a),201)).get("claimId").asText();
+        for(String state:Arrays.asList("APPROVED","REJECTED","PAID")){
+            jdbc.update("update gcare_voucher_claim set status=?",state);
+            code(cancel(user,claimId,409),"VOUCHER_CLAIM_NOT_CANCELLABLE");
+            assertEquals(state,jdbc.queryForObject("select status from gcare_voucher_claim",String.class));assertEquals(1,count("gcare_voucher_claim_usage_lock"));
+            assertEquals(0,claimable(user,"",200).get("total").asInt());
+        }
+    }
+    @Test public void simultaneousClaimsAfterCancelCreateExactlyOneNewClaim() throws Exception {
+        String a=usage("claim-user"),b=usage("claim-user");account(user,true);String claimId=tree(claim(user,key(),body(a,b),201)).get("claimId").asText();cancel(user,claimId,200);
+        List<Integer> statuses=race(4,index->mvc.perform(post(API).with(authentication(user)).with(csrf()).contentType("application/json").header("Idempotency-Key",key())
+            .content(index%2==0?body(a,b):body(b,a))).andReturn().getResponse().getStatus());
+        int created=0;for(int status:statuses){if(status==201)created++;else assertEquals(409,status);}
+        assertEquals(1,created);assertEquals(2,count("gcare_voucher_claim"));assertEquals(4,count("gcare_voucher_claim_item"));assertEquals(2,count("gcare_voucher_claim_usage_lock"));
+    }
+    @Test public void simultaneousCancelsOfTheSameClaimAllSucceedOnce() throws Exception {
+        String a=usage("claim-user");account(user,true);String claimId=tree(claim(user,key(),body(a),201)).get("claimId").asText();
+        List<Integer> statuses=race(4,index->mvc.perform(post(API+"/"+claimId+"/cancel").with(authentication(user)).with(csrf())).andReturn().getResponse().getStatus());
+        for(int status:statuses)assertEquals(200,status);
+        assertEquals("CANCELLED",jdbc.queryForObject("select status from gcare_voucher_claim",String.class));assertEquals(0,count("gcare_voucher_claim_usage_lock"));
+    }
+    @Test public void cancelRacingANewSubmissionNeverLeavesTwoActiveClaimsOrAStaleLock() throws Exception {
+        account(user,true);
+        for(int round=0;round<3;round++){
+            String id=usage("claim-user");String claimId=tree(claim(user,key(),body(id),201)).get("claimId").asText();
+            List<Integer> statuses=race(2,index->index==0
+                ?mvc.perform(post(API+"/"+claimId+"/cancel").with(authentication(user)).with(csrf())).andReturn().getResponse().getStatus()
+                :mvc.perform(post(API).with(authentication(user)).with(csrf()).contentType("application/json").header("Idempotency-Key",key()).content(body(id))).andReturn().getResponse().getStatus());
+            assertEquals(200,statuses.get(0).intValue());assertTrue("submission wins only after the cancel committed",statuses.get(1)==201||statuses.get(1)==409);
+            int active=jdbc.queryForObject("select count(*) from gcare_voucher_claim_item i join gcare_voucher_claim c on c.claim_id=i.claim_id where i.match_request_id=? and c.status<>'CANCELLED'",Integer.class,id);
+            int locks=jdbc.queryForObject("select count(*) from gcare_voucher_claim_usage_lock where match_request_id=?",Integer.class,id);
+            assertEquals(active,locks);assertEquals(statuses.get(1)==201?1:0,active);
+        }
+    }
+    private interface Call { int run(int index) throws Exception; }
+    private List<Integer> race(int threads,Call call) throws Exception {
+        ExecutorService executor=Executors.newFixedThreadPool(threads);CountDownLatch ready=new CountDownLatch(threads),start=new CountDownLatch(1);List<Future<Integer>> calls=new ArrayList<>();
+        try{
+            for(int i=0;i<threads;i++){final int index=i;calls.add(executor.submit(()->{ready.countDown();if(!start.await(10,TimeUnit.SECONDS))throw new AssertionError("timeout");return call.run(index);}));}
+            assertTrue(ready.await(10,TimeUnit.SECONDS));start.countDown();
+            List<Integer> statuses=new ArrayList<>();for(Future<Integer> future:calls)statuses.add(future.get(30,TimeUnit.SECONDS));return statuses;
+        }finally{start.countDown();executor.shutdownNow();}
     }
     @Test public void ownClaimListAndDetailAreOwnerScoped() throws Exception {
         String a=usage("claim-user"),b=usage("claim-user");account(user,true);

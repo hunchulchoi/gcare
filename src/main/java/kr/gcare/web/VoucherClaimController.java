@@ -45,6 +45,8 @@ public class VoucherClaimController {
         return new ResponseEntity<>(result.value,headers,result.created?HttpStatus.CREATED:HttpStatus.OK);
     }
 
+    @PostMapping("/{claimId}/cancel") public Map<String,Object> cancel(Authentication auth,@PathVariable("claimId") String claimId){return service.cancel(auth,claimId);}
+
     @ExceptionHandler(VoucherClaimFailure.class) public ResponseEntity<Map<String,Object>> failure(VoucherClaimFailure failure) {
         Map<String,Object> body=new LinkedHashMap<>();body.put("code",failure.getCode());
         if(!failure.getMatchRequestIds().isEmpty())body.put("matchRequestIds",failure.getMatchRequestIds());

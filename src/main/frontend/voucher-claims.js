@@ -1,6 +1,6 @@
 /**
  * Voucher claims of the user (ICARE-39): claimable usages in a TanStack core table with row selection, an amount preview,
- * a SweetAlert2 confirmation, an idempotent submission and the user's own claims. All filtering and paging is done by the server.
+ * a SweetAlert2 confirmation, an idempotent submission and the user's own claims, which the user can cancel while they are SUBMITTED. All filtering and paging is done by the server.
  */
 const MESSAGES = {
   VOUCHER_CLAIM_NOT_ELIGIBLE: '바우처 지원 대상자로 승인된 이용자만 청구할 수 있습니다.',
@@ -11,9 +11,12 @@ const MESSAGES = {
   VOUCHER_USAGE_NOT_CLAIMABLE: '청구할 수 없는 이용내역이 포함되어 있습니다. 목록을 다시 불러옵니다.',
   MATCH_REQUEST_NOT_FOUND: '선택한 이용내역을 찾을 수 없습니다. 목록을 다시 불러옵니다.',
   VOUCHER_CLAIM_KEY_CONFLICT: '같은 요청 번호로 다른 내용이 전송되었습니다. 선택을 확인한 뒤 다시 청구해 주세요.',
+  VOUCHER_CLAIM_NOT_CANCELLABLE: '이미 처리되었거나 취소할 수 없는 상태의 청구입니다. 청구 내역을 다시 불러옵니다.',
+  VOUCHER_CLAIM_NOT_FOUND: '청구를 찾을 수 없습니다. 청구 내역을 다시 불러옵니다.',
+  VOUCHER_ACCOUNT_CONSENT_REQUIRED: '입금계좌 수집·이용 동의가 필요합니다. 입금계좌 화면에서 동의 상태를 확인해 주세요.',
   INVALID_VOUCHER_CLAIM_NOTE: '메모를 확인해 주세요. 내용은 필수이며 2000자까지 입력할 수 있습니다.',
 };
-const STATUS_LABELS = { SUBMITTED: '제출됨' };
+const STATUS_LABELS = { SUBMITTED: '제출됨', CANCELLED: '취소됨', APPROVED: '승인됨', REJECTED: '반려됨', PAID: '지급 완료' };
 
 export function registerVoucherClaims(doc, swal) {
   const root = doc.querySelector('[data-voucher-claims]');
@@ -47,6 +50,7 @@ export function registerVoucherClaims(doc, swal) {
 
   let active = true, locked = false, busy = false, listLoading = false, claimsLoading = false;
   let page = 0, total = 0, claimsPageIndex = 0, claimsTotal = 0, unitAmount = null, maxItems = 50, accountReady = false;
+  let shownClaimId = null;
   let listSequence = 0, claimsSequence = 0, detailSequence = 0, listRequest, claimsRequest, detailRequest, writeRequest, popup, timer;
   const selected = new Map();
   let pending = null; // { key, signature }: kept while the outcome of a sent submission is unknown
@@ -69,6 +73,7 @@ export function registerVoucherClaims(doc, swal) {
     clearSelection.disabled = !idle || selected.size === 0;
     submit.disabled = !idle || selected.size === 0 || !accountReady || unitAmount === null;
     for (const box of body.querySelectorAll?.('input') ?? []) box.disabled = !idle;
+    for (const button of root.querySelectorAll?.('button[data-claim-cancel-id]') ?? []) button.disabled = !idle;
     form.setAttribute('aria-busy', String(busy));
   }
   function updateSummary() {
@@ -148,6 +153,12 @@ export function registerVoucherClaims(doc, swal) {
     }
   }
 
+  function cancelButton(claim) {
+    const button = doc.createElement('button');
+    button.type = 'button'; button.className = 'krds-btn small secondary'; button.dataset.claimCancelId = claim.claimId; button.textContent = '청구 취소';
+    button.setAttribute('aria-label', `${date(claim.submittedAt)} 청구 취소`);
+    return button;
+  }
   function renderClaims(items) {
     claimsBody.replaceChildren();
     for (const claim of items) {
@@ -156,7 +167,9 @@ export function registerVoucherClaims(doc, swal) {
       const td = doc.createElement('td'), button = doc.createElement('button');
       button.type = 'button'; button.className = 'krds-btn small tertiary'; button.dataset.claimId = claim.claimId; button.textContent = '명세 보기';
       button.setAttribute('aria-label', `${date(claim.submittedAt)} 청구 명세 보기`);
-      td.append(button); tr.append(td); claimsBody.append(tr);
+      td.append(button);
+      if (claim.status === 'SUBMITTED') td.append(cancelButton(claim));
+      tr.append(td); claimsBody.append(tr);
     }
   }
   async function loadClaims() {
@@ -195,8 +208,11 @@ export function registerVoucherClaims(doc, swal) {
         list.append(li);
       }
       const heading = doc.createElement('p');
-      heading.textContent = `청구 합계 ${won(claim.totalAmount)} · ${claim.itemCount}건 · 지원 분류 ${claim.categoryCode}`;
+      heading.textContent = `${STATUS_LABELS[claim.status] || claim.status} · 청구 합계 ${won(claim.totalAmount)} · ${claim.itemCount}건 · 지원 분류 ${claim.categoryCode}`
+        + (Number.isSafeInteger(claim.cancelledAt) ? ` · 취소 ${date(claim.cancelledAt)}` : '');
       detail.replaceChildren(heading, list);
+      if (claim.status === 'SUBMITTED') detail.append(cancelButton(claim));
+      shownClaimId = claim.claimId;
       detail.focus();
     } catch (error) {
       if (active && current === detailSequence && !locked && error.name !== 'AbortError') detail.textContent = error.message;
@@ -224,6 +240,48 @@ export function registerVoucherClaims(doc, swal) {
     if (status === 400) return '입력 값을 확인해 주세요.';
     return '청구 결과를 확인하지 못했습니다. 아래 청구 내역을 확인한 뒤 필요하면 다시 청구해 주세요.';
   }
+  async function cancelClaim(button) {
+    const claimId = button.dataset.claimCancelId;
+    if (!active || locked || busy || !uuid(claimId)) return;
+    busy = true; controls();
+    let sent = false;
+    writeRequest = new AbortController();
+    try {
+      const token = doc.querySelector('meta[name="csrf-token"]')?.content, header = doc.querySelector('meta[name="csrf-header"]')?.content;
+      if (!token || !header) throw new Error('보안 정보를 확인할 수 없습니다. 화면을 다시 불러와 주세요.');
+      const decision = await dialog.fire({
+        title: '청구를 취소할까요?',
+        text: '취소하면 해당 이용내역을 다시 청구할 수 있습니다. 취소한 청구는 내역에 취소됨으로 남습니다.',
+        showCancelButton: true, confirmButtonText: '청구 취소', didOpen: node => { popup = node; },
+      });
+      popup = null;
+      if (!active || locked || decision.isConfirmed !== true) { button.focus?.(); return; }
+      sent = true;
+      const result = await fetch(`${root.dataset.claimsUrl}/${encodeURIComponent(claimId)}/cancel`, {
+        method: 'POST', credentials: 'same-origin', signal: writeRequest.signal, headers: { Accept: 'application/json', [header]: token },
+      });
+      if (!active) return;
+      if (result.status === 401 || result.status === 403) { lock(result.status); return; }
+      const data = await result.json().catch(() => null);
+      if (!active || locked) return;
+      busy = false;
+      if (result.status === 200 && data?.status === 'CANCELLED') {
+        const refresh = [loadClaimable(), loadClaims()];
+        if (shownClaimId === claimId) refresh.push(showDetail(claimId));
+        await Promise.all(refresh);
+        say('청구를 취소했습니다. 취소한 이용내역은 다시 청구할 수 있습니다.');
+        return;
+      }
+      if (result.status === 409 || result.status === 404) await Promise.all([loadClaimable(), loadClaims()]);
+      say(MESSAGES[data?.code] || '청구 취소 결과를 확인하지 못했습니다. 청구 내역을 확인해 주세요.');
+    } catch (error) {
+      if (active && !locked && error.name !== 'AbortError') {
+        say(sent ? '청구 취소 결과를 확인하지 못했습니다. 청구 내역을 확인한 뒤 필요하면 다시 취소해 주세요.' : error.message);
+      }
+    } finally {
+      if (active) { busy = false; controls(); }
+    }
+  }
   async function submitClaim(event) {
     event.preventDefault();
     if (!active || locked || busy || selected.size === 0 || !accountReady || !form.reportValidity()) return;
@@ -240,7 +298,7 @@ export function registerVoucherClaims(doc, swal) {
       if (!token || !header) throw new Error('보안 정보를 확인할 수 없습니다. 화면을 다시 불러와 주세요.');
       const decision = await dialog.fire({
         title: '바우처를 청구할까요?',
-        text: `선택한 ${ids.length}건, 예상 금액 ${won(unitAmount * ids.length)}을 청구합니다. 제출한 청구는 이 화면에서 취소하거나 수정할 수 없습니다.`,
+        text: `선택한 ${ids.length}건, 예상 금액 ${won(unitAmount * ids.length)}을 청구합니다. 제출한 청구는 처리 전까지 내 청구 내역에서 취소할 수 있고, 내용은 수정할 수 없습니다.`,
         showCancelButton: true, didOpen: node => { popup = node; },
       });
       popup = null;
@@ -286,7 +344,13 @@ export function registerVoucherClaims(doc, swal) {
   on(form, 'submit', submitClaim);
   on(claimsPrev, 'click', () => { if (!claimsPrev.disabled) { claimsPageIndex--; loadClaims(); } });
   on(claimsNext, 'click', () => { if (!claimsNext.disabled) { claimsPageIndex++; loadClaims(); } });
-  on(claimsBody, 'click', event => { const button = event.target?.closest?.('button[data-claim-id]'); if (button && !locked) showDetail(button.dataset.claimId); });
+  on(claimsBody, 'click', event => {
+    const cancel = event.target?.closest?.('button[data-claim-cancel-id]');
+    if (cancel?.dataset.claimCancelId) return cancelClaim(cancel);
+    const button = event.target?.closest?.('button[data-claim-id]');
+    if (button && !locked) showDetail(button.dataset.claimId);
+  });
+  on(detail, 'click', event => { const cancel = event.target?.closest?.('button[data-claim-cancel-id]'); if (cancel?.dataset.claimCancelId) return cancelClaim(cancel); });
 
   updateSummary(); loadClaimable(); loadClaims();
   return () => {
