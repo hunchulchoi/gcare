@@ -24,6 +24,8 @@ public class MatchRequestService {
     public MatchRequestService(MatchRequestRepository repository,ChildRepository children,AccessPolicy access,ConsentService consents,WorkNoteService notes,ActionNotifier notifier) {
         this.repository=repository;this.children=children;this.access=access;this.consents=consents;this.notes=notes;this.notifier=notifier;
     }
+    private static final String UUID_PATTERN="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+    @org.springframework.beans.factory.annotation.Autowired private SensitiveFieldCipher cipher;
     public static String caseKey(String matchRequestId){return "MATCH_REQUEST:"+matchRequestId;}
     private void checkNote(WorkNoteDraft note){if(!notes.validDraft(note))throw new MatchRequestFailure(400,"INVALID_MATCH_NOTE");}
     private void note(String author,String role,MatchEvent event,String stage,WorkNoteDraft draft) {
@@ -164,27 +166,61 @@ public class MatchRequestService {
         }
         List<Object[]> rows=caregiverSide?repository.caregiverView(id,actor):repository.ownedView(id,actor);
         Map<String,Object> result=withSlots(owner,rows).get(0);result.putAll(confirmationEvidence(request));
-        result.put("sensitiveAccessAvailable",caregiverSide&&allowSensitiveAccess(request,actor));result.put("notificationPreviews",previews);return result;
+        boolean granted=caregiverSide&&sensitiveAccessGranted(request,actor);
+        result.put("sensitiveAccessAvailable",granted);result.put("sensitiveGrantedAt",granted?request.getConfirmedAt():null);result.put("notificationPreviews",previews);return result;
     }
+    /** Boolean gate kept for compatibility; it returns no data, so it writes no access audit record. */
     @Transactional public Map<String,Object> sensitiveAccess(Authentication auth,String id) {
         String actor=member(auth,"CAREGIVER");consents.requireRequiredConsents(auth);
-        if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
-            throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
+        if(id==null||!id.matches(UUID_PATTERN))throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
         // The same false response for missing and unassigned requests prevents existence disclosure.
         MatchRequest request=repository.lockForCaregiver(id,actor);
-        return Collections.singletonMap("sensitiveAccessAvailable",request!=null&&allowSensitiveAccess(request,actor));
+        return Collections.singletonMap("sensitiveAccessAvailable",request!=null&&sensitiveAccessGranted(request,actor));
     }
-    private boolean allowSensitiveAccess(MatchRequest request,String actor) {
-        if(!"CONFIRMED".equals(request.getStatus())||!actor.equals(request.getCaregiverId())
-                ||!request.isUserConfirmed()||!request.isCaregiverConfirmed())return false;
-        Date allowedAt=new Date();Map<String,Object> evidence=new LinkedHashMap<>();
-        evidence.put("type","SENSITIVE_ACCESS_ALLOWED");evidence.put("matchRequestId",request.getMatchRequestId());
-        evidence.put("allowedAt",allowedAt.getTime());
+    /**
+     * Returns the detailed address and child sensitive fields frozen in the request's snapshots to the final confirmed caregiver.
+     * Every other caller, state or identifier gets the same 404. An access record is appended only when data is actually returned;
+     * a failed decryption or audit write returns nothing. Decrypted values are never logged or stored in the audit record.
+     */
+    @Transactional public Map<String,Object> sensitiveDetails(Authentication auth,String id) {
+        String actor=member(auth,"CAREGIVER");consents.requireRequiredConsents(auth);
+        MatchRequest request=id!=null&&id.matches(UUID_PATTERN)?repository.lockForCaregiver(id,actor):null;
+        if(request==null||!sensitiveAccessGranted(request,actor))throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
+        Object[] source=repository.sensitiveSource(id);
+        if(source==null)throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
+        Map<String,Object> result=new LinkedHashMap<>();result.put("matchRequestId",id);result.put("sensitiveGrantedAt",request.getConfirmedAt());
+        try {
+            result.put("addressDetail",source[2]==null?null:cipher.decrypt((byte[])source[2],(String)source[0],(String)source[1],"addressDetail"));
+            ObjectMapper mapper=new ObjectMapper();List<Map<String,Object>> children=new ArrayList<>();
+            for(Object[] row:repository.sensitiveChildren(id)) {
+                JsonNode values=mapper.readTree((String)row[1]);Map<String,Object> child=new LinkedHashMap<>();
+                child.put("relation",text(values.get("relation")));child.put("birthYearMonth",text(values.get("birthYearMonth")));
+                for(String field:Arrays.asList("allergy","medication","disabilityDisease","notes")) {
+                    JsonNode packet=values.get(field+"Enc");
+                    child.put(field,packet==null||packet.isNull()?null:cipher.decrypt(packet.binaryValue(),(String)row[0],(String)source[1],field));
+                }
+                children.add(child);
+            }
+            result.put("children",children);
+        } catch(java.io.IOException|RuntimeException failure) {
+            // Fixed code only: decrypted values, ciphertext and cause text are not carried into the error.
+            throw new MatchRequestFailure(503,"SENSITIVE_DATA_UNAVAILABLE");
+        }
+        Date viewedAt=new Date();Map<String,Object> evidence=new LinkedHashMap<>();
+        evidence.put("type","SENSITIVE_DETAILS_VIEWED");evidence.put("matchRequestId",id);evidence.put("viewedAt",viewedAt.getTime());
         String payload;try{payload=new ObjectMapper().writeValueAsString(evidence);}
         catch(JsonProcessingException failure){throw new MatchRequestFailure(503,"MATCH_EVIDENCE_UNAVAILABLE");}
-        // Gate permission is audited before returning true; source snapshots remain encrypted and unread.
-        entityManager.persist(new MatchEvent(request,actor,"CAREGIVER",request.getStatus(),request.getStatus(),allowedAt,payload));
-        entityManager.flush();return true;
+        entityManager.persist(new MatchEvent(request,actor,"CAREGIVER",request.getStatus(),request.getStatus(),viewedAt,payload));
+        entityManager.flush();return result;
+    }
+    private static String text(JsonNode node){return node==null||node.isNull()?null:node.asText();}
+    /**
+     * The single predicate for sensitive-information access. Only a final confirmed match with both confirmations and the assigned
+     * caregiver qualifies, so any later state (cancelled, completed) revokes access automatically. Consent withdrawal is not modelled (policy pending).
+     */
+    private boolean sensitiveAccessGranted(MatchRequest request,String actor) {
+        return "CONFIRMED".equals(request.getStatus())&&actor.equals(request.getCaregiverId())
+            &&request.isUserConfirmed()&&request.isCaregiverConfirmed()&&request.getConfirmedAt()!=null;
     }
     private Map<String,Object> confirmationEvidence(MatchRequest request) {
         Map<String,Object> evidence=new LinkedHashMap<>();evidence.put("userConfirmed",request.isUserConfirmed());

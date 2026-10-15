@@ -12,7 +12,39 @@ const errorCodes = {
   MATCH_NOT_CANCELLABLE: '요청 중인 신청만 취소할 수 있습니다. 목록을 다시 확인해 주세요.',
   INVALID_MATCH_NOTE: '메모 내용과 공개 범위를 확인해 주세요.',
   MATCH_NOTE_CONFLICT: '이미 같은 단계에 다른 내용의 메모가 기록되어 있습니다. 업무 기록을 확인해 주세요.',
+  SENSITIVE_DATA_UNAVAILABLE: '상세 정보를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요. 계속되면 관리자에게 문의해 주세요.',
 };
+
+/**
+ * Detail dialog content for the final confirmed caregiver, built from text nodes only (values are never parsed as HTML).
+ * Returns null when the response is not the expected shape.
+ */
+export function buildSensitiveDetails(doc, value) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.children) || value.children.length > 100) return null;
+  const root = doc.createElement('div');
+  root.style.textAlign = 'left';
+  const notice = doc.createElement('p');
+  notice.textContent = '이 정보는 보호되는 정보이며 열람 기록이 남습니다. 돌봄 목적 외에 사용하거나 다른 곳에 옮겨 적지 마세요.';
+  root.append(notice);
+  const line = (parent, label, text) => {
+    const p = doc.createElement('p');
+    p.textContent = `${label}: ${text == null || text === '' ? '-' : String(text)}`;
+    parent.append(p);
+  };
+  line(root, '상세주소', value.addressDetail);
+  value.children.forEach((child, index) => {
+    const group = doc.createElement('section');
+    const heading = doc.createElement('h3');
+    heading.textContent = `아이 ${index + 1}`;
+    group.append(heading);
+    const data = child || {};
+    for (const [label, key] of [['관계', 'relation'], ['출생 연월', 'birthYearMonth'], ['알레르기', 'allergy'], ['복약', 'medication'], ['장애·질환', 'disabilityDisease'], ['유의사항', 'notes']]) {
+      line(group, label, data[key]);
+    }
+    root.append(group);
+  });
+  return root;
+}
 
 /**
  * Optional memo fields shown in the confirmation dialog. Built from text nodes only. An empty memo means no note is sent.
@@ -134,6 +166,8 @@ const configs = {
       { key: 'decline', label: '거절', path: 'decline', eligible: row => row.status === 'REQUESTED', expect: 'CANCELLED',
         title: '이 신청을 거절할까요?', done: () => '신청을 거절했습니다.' },
       confirmAction('caregiver'),
+      // Read-only: shows the snapshot's sensitive details to the final confirmed caregiver; each successful view is recorded server-side.
+      { key: 'details', label: '상세 정보 보기', view: true, eligible: row => row.status === 'CONFIRMED' && row.userConfirmed && row.caregiverConfirmed },
     ],
   },
 };
@@ -443,6 +477,49 @@ function register(config, doc, dialog) {
     }
   }
 
+  async function showDetails(id, origin) {
+    const row = table.getRowModel().rows.find(candidate => candidate.id === id)?.original;
+    const action = config.actions.find(candidate => candidate.view);
+    if (!active || busy || loading || locked || failed || !row || !action?.eligible(row)) return;
+    busy = true;
+    controls();
+    writeController = new AbortController();
+    try {
+      const response = await fetch(`${root.dataset.apiUrl}/${encodeURIComponent(id)}/sensitive-details/views`, {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: csrfHeaders(), signal: writeController.signal,
+      });
+      if (!active) return;
+      if (response.status === 401 || response.status === 403) {
+        lock(response.status);
+        return;
+      }
+      if (!response.ok) throw Object.assign(new Error('HTTP'), { status: response.status, code: await errorCode(response) });
+      let content = buildSensitiveDetails(doc, await response.json());
+      if (!active || locked) return;
+      if (!content) throw new Error('RESPONSE');
+      try {
+        await dialog.fire({
+          title: '상세 정보', html: content, confirmButtonText: '닫기', returnFocus: false,
+          didOpen: node => { popup = node; },
+        });
+      } finally {
+        popup = null;
+        content = null;
+      }
+      if (active && origin?.isConnected) origin.focus();
+    } catch (error) {
+      if (!active || locked || error.name === 'AbortError') return;
+      say(error.csrf ? '보안 정보를 확인할 수 없습니다. 화면을 다시 불러와 주세요.'
+        : error.message === 'RESPONSE' ? '상세 정보 응답을 확인할 수 없습니다.'
+          : error.status === 404 ? '상세 정보를 볼 수 없는 신청입니다. 목록을 다시 확인해 주세요.' : matchErrorMessage(error.status, error.code));
+    } finally {
+      if (active) {
+        busy = false;
+        controls();
+      }
+    }
+  }
+
   function validRange() {
     const to = form.elements.to;
     to.setCustomValidity(form.elements.from.value && to.value && to.value < form.elements.from.value ? '종료일은 시작일과 같거나 이후여야 합니다.' : '');
@@ -475,7 +552,8 @@ function register(config, doc, dialog) {
     const button = event.target.closest('[data-match-action]');
     if (button && !button.disabled) {
       const action = config.actions.find(candidate => candidate.key === button.dataset.matchAction);
-      if (action) runAction(action, button.dataset.id, button);
+      if (action?.view) showDetails(button.dataset.id, button);
+      else if (action) runAction(action, button.dataset.id, button);
     }
   }
 

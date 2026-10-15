@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { matchListParams, canConfirm, matchErrorMessage, registerMatchRequests, registerCaregiverMatchRequests, buildNoteForm, noteFromInput, responsePreviews } from '../src/main/frontend/match-requests.js';
+import { matchListParams, canConfirm, matchErrorMessage, registerMatchRequests, registerCaregiverMatchRequests, buildNoteForm, noteFromInput, responsePreviews, buildSensitiveDetails } from '../src/main/frontend/match-requests.js';
 import { DEMO_NOTICE } from '../src/main/frontend/demo-notification.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -448,4 +448,67 @@ test('templates give both lists the work-note link base and the work-note page e
   const notes = read('../src/main/webapp/WEB-INF/templates/match-request-work-notes.html');
   assert.match(notes, /timeline\('MATCH_REQUEST',\$\{matchRequestId\}/);
   assert.doesNotMatch(notes, /innerHTML|alert\(|confirm\(/);
+});
+
+const textOf = node => (typeof node === 'string' ? node : `${node.textContent ?? ''}${(node.children ?? []).map(textOf).join('')}`);
+const details = { matchRequestId: id(1), sensitiveGrantedAt: 5000, addressDetail: '<img src=x onerror=alert(1)> 12 Street',
+  children: [{ relation: 'CHILD', birthYearMonth: '2020-05', allergy: 'peanut', medication: null, disabilityDisease: 'none', notes: '<b>call</b>' }] };
+
+test('only confirmed caregiver rows offer detail view; it POSTs with CSRF and shows text-only content with an access notice', async () => {
+  const f = fixture('caregiver');
+  const fired = [];
+  const confirmed = row(1, { status: 'CONFIRMED', userConfirmed: true, caregiverConfirmed: true });
+  await withFetch(async (url, options) => (options.method === 'POST' ? reply(200, details) : page([confirmed, row(2), row(3, { status: 'APPROVED', userConfirmed: true })])), async calls => {
+    const release = registerCaregiverMatchRequests(f.doc, dialogOf([true], fired));
+    await tick();
+    const actions = f.buttons().map(button => `${button.dataset.id.slice(-1)}:${button.dataset.matchAction}`);
+    assert.deepEqual(actions.filter(a => a.endsWith('details')), ['1:details'], 'only the confirmed row');
+    f.click(f.buttons().find(button => button.dataset.matchAction === 'details'));
+    for (let i = 0; i < 6; i++) await tick();
+    const write = calls.find(call => call.options.method === 'POST');
+    assert.equal(write.url, `/gcare/api/caregiver/match-requests/${id(1)}/sensitive-details/views`);
+    assert.equal(write.options.headers['X-CSRF-TOKEN'], 'token-1');
+    assert.equal(write.options.credentials, 'same-origin');
+    assert.equal(fired.length, 1);
+    assert.equal(typeof fired[0].html, 'object', 'content is a DOM node, never an HTML string');
+    const text = textOf(fired[0].html);
+    assert.ok(text.includes('<img src=x onerror=alert(1)> 12 Street'), 'markup in values stays text');
+    assert.ok(text.includes('peanut') && text.includes('<b>call</b>'));
+    assert.match(text, /보호되는 정보/);
+    assert.match(text, /열람 기록/);
+    assert.equal(calls.filter(call => !call.options.method).length, 1, 'viewing does not refetch the list');
+    release();
+  });
+});
+
+test('detail view failures show a fixed Korean message without data and 403 locks the page', async () => {
+  const f = fixture('caregiver');
+  const confirmed = row(1, { status: 'CONFIRMED', userConfirmed: true, caregiverConfirmed: true });
+  await withFetch(async (url, options) => (options.method === 'POST' ? reply(503, { code: 'SENSITIVE_DATA_UNAVAILABLE' }) : page([confirmed])), async () => {
+    const fired = [];
+    const release = registerCaregiverMatchRequests(f.doc, dialogOf([true], fired));
+    await tick();
+    const button = f.buttons().find(b => b.dataset.matchAction === 'details');
+    f.click(button);
+    for (let i = 0; i < 6; i++) await tick();
+    assert.equal(fired.length, 0);
+    assert.match(f.hooks['[data-table-feedback]'].textContent, /상세 정보를 불러올 수 없/);
+    release();
+  });
+  const g = fixture('caregiver');
+  await withFetch(async (url, options) => (options.method === 'POST' ? reply(403, {}) : page([confirmed])), async () => {
+    const release = registerCaregiverMatchRequests(g.doc, dialogOf([true], []));
+    await tick();
+    g.click(g.buttons().find(b => b.dataset.matchAction === 'details'));
+    for (let i = 0; i < 6; i++) await tick();
+    assert.equal(g.buttons().length, 0);
+    release();
+  });
+});
+
+test('buildSensitiveDetails rejects malformed responses', () => {
+  const doc = { createElement: () => ({ style: {}, children: [], append(...items) { this.children.push(...items); }, setAttribute() {} }) };
+  assert.equal(buildSensitiveDetails(doc, null), null);
+  assert.equal(buildSensitiveDetails(doc, { children: 'x' }), null);
+  assert.ok(buildSensitiveDetails(doc, details));
 });
