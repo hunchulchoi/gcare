@@ -124,5 +124,6 @@
 - **당사자·열람**: 청구한 이용자(역할 USER)와 관리자. 그 외 회원과 없는 청구는 404 `WORK_NOTE_SUBJECT_NOT_FOUND`다. `case_key = VOUCHER_CLAIM:{claimId}`이며 청구 타임라인은 이 건의 메모를 모두 모아 보여 준다. 청구자는 독립 메모(`stage=NOTE`)를 추가할 수 있다(개발 가정, 관리자 처리 단계의 쓰기 제한은 ICARE-40/41에서 정한다).
 - **제출 연결 메모**: `POST /api/user/voucher-claims` 본문의 선택 필드 `note`(`{ "body", "visibility" }`)를 청구 헤더·명세 저장과 같은 트랜잭션에서 `appendLinked`로 기록한다. 단계 코드 `VOUCHER_CLAIM_SUBMITTED`, `linked_event_id`는 청구 ID, 작성자 역할은 USER다. 메모가 형식에 맞지 않으면 청구를 만들지 않고 400 `INVALID_VOUCHER_CLAIM_NOTE`다. `note`를 생략한 기존 호출은 그대로 동작한다.
 - **재전송**: 같은 Idempotency-Key 재전송은 같은 청구를 200으로 반환하며 새 메모를 만들지 않는다. 재전송 본문의 이용내역 목록이나 메모(`matchesLinked`)가 원 제출과 다르면 409 `VOUCHER_CLAIM_KEY_CONFLICT`다.
+- **화면**: `/user/voucher-claims`의 청구 폼에 선택 메모(`textarea`)와 공개 범위(본인·관리자 공개 / 관리자 전용(내부))를 두고 SweetAlert2 확인 후 `note`로 보낸다. 연락처·상세주소·아이 민감정보를 적지 말라는 안내만 표시한다. 메모 타임라인 화면은 아직 연결하지 않았으며 API(`GET /api/work-notes?subjectType=VOUCHER_CLAIM&subjectId=`)로 읽는다.
 - **TDD 기록(체크포인트 4)**: RED `VoucherClaimApiTest` 14건 중 메모 관련 2건 실패(메모 `note` 무시, VOUCHER_CLAIM 타임라인 400), 기존 `WorkNoteApiTest`의 "VOUCHER_CLAIM은 예약이라 400" 검증은 `ADMIN_CORRECTION`으로 바꿨다. 구현 후 GREEN.
 - **남은 작업**: `ADMIN_CORRECTION`(관리자 정정, ICARE-41 이후), 청구 메모 타임라인 화면, 관리자 처리 단계 메모. 실제 브라우저 검수는 미검증이다.

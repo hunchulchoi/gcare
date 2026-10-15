@@ -38,6 +38,7 @@ const pages = [
   { template: 'admin-review-expiries', fn: 'registerAdminReviewExpiries', hook: 'data-admin-review-expiries' },
   { template: 'voucher-amount-rules', fn: 'registerVoucherAmountRules', hook: 'data-voucher-amount-rules' },
   { template: 'satisfaction-reviews', fn: 'registerSatisfactionReviews', hook: 'data-satisfaction-reviews' },
+  { template: 'voucher-claims', fn: 'registerVoucherClaims', hook: 'data-voucher-claims' },
 ];
 
 // Generic recording DOM: every listener added through any element is tracked so cleanup can be verified as a net zero.

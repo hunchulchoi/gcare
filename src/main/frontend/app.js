@@ -28,6 +28,7 @@ import { registerAdminReviewExpiries } from './admin-review-expiries.js';
 import { registerVoucherAmountRules } from './voucher-amount-rules.js';
 import { registerSatisfactionReviews } from './satisfaction-reviews.js';
 import { registerVoucherAccount } from './voucher-account.js';
+import { registerVoucherClaims } from './voucher-claims.js';
 import { registerAdminVoucherAccounts } from './admin-voucher-accounts.js';
 
 window.addEventListener('pageshow', event => {
@@ -80,6 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['[data-voucher-amount-rules]',registerVoucherAmountRules],
     ['[data-satisfaction-reviews]',registerSatisfactionReviews],
     ['[data-voucher-account]',registerVoucherAccount],
+    ['[data-voucher-claims]',registerVoucherClaims],
     ['[data-admin-voucher-accounts]',registerAdminVoucherAccounts],
   ]);
 });

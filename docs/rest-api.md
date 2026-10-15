@@ -306,4 +306,5 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 같은 키에 다른 이용내역 목록·다른 메모를 보내면 409 `VOUCHER_CLAIM_KEY_CONFLICT`.
 - 오류 공통: 400 `INVALID_VOUCHER_CLAIM_PAGE|INVALID_VOUCHER_CLAIM_SORT|INVALID_VOUCHER_CLAIM_SEARCH|INVALID_VOUCHER_CLAIM_IDENTIFIER`, 409 `VOUCHER_CLAIM_WRITE_CONFLICT`, 503 `VOUCHER_CLAIM_STORAGE_UNAVAILABLE`.
 - 후기 응답의 `voucherClaimEligible`은 같은 청구 가능 규칙(지원 대상자 + 완료 USED 후기 + 미청구)을 따르며 `voucherPolicyConnected`는 true다. 계좌 준비 여부는 반영하지 않는다.
+- 화면: `/user/voucher-claims`(USER, 지원 대상자만). 이용자 메뉴에서 "바우처 청구"와 "입금계좌 관리"로 연결한다.
 - ADMIN 조회·상태 변경·취소는 ICARE-40/41 범위이며 제공하지 않는다.
