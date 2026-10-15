@@ -76,7 +76,7 @@
 
 ### 4.1 파일·시트
 
-- 형식 후보: Excel CSV(UTF-8 BOM) 또는 xlsx. **POI/대용량 정책·Bounded 한도는 구현 시** [file-transfer](file-transfer.md) 등과 합의.
+- 형식: UTF-8 BOM·RFC 4180 CSV([file-transfer](file-transfer.md) 기준). xlsx·Apache POI는 사용하지 않는다. **대용량 정책·Bounded 한도는 구현 시** [file-transfer](file-transfer.md) 등과 합의.
 - 시트(또는 파일) 후보: `수요_지역`, `수요_유형`, `수요_시간대`, `취소_사유`, `미이용_사유`, `요약_합계`.
 - 파일명에 회원 실명·상세주소·계좌를 넣지 않는다. 기간·추출시각(KST)만.
 

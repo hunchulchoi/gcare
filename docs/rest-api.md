@@ -16,8 +16,8 @@
 | 매칭 조회·허용된 상태 전이 | `/api/match-requests/{matchRequestId}` | GET / PATCH |
 | 심사 결정 등록·조회 | `/api/caregivers/{caregiverId}/review-decisions` | POST / GET |
 | 동의 상태 조회·갱신 | `/api/me/consents/{itemCode}` | GET / PUT |
-| 활동 실적·만족도/후기 | `/api/match-requests/{matchRequestId}/activity-report`, `/satisfaction-review` | GET / PUT |
-| 바우처 다건 청구 | `/api/voucher-claims` | GET / POST |
+| 활동 실적·만족도/후기(구현 v0) | `/api/caregiver/match-requests/{matchRequestId}/activity-report`(돌보미 POST/GET), `/api/user/match-requests/{matchRequestId}/satisfaction-review`(이용자 POST/GET) | POST / GET |
+| 바우처 다건 청구(구현 v0) | `/api/user/voucher-claims` | GET / POST |
 | 권한 있는 증빙 파일 조회(구현됨) | `/api/caregiver/credentials/versions/{credentialId}/content`(본인), `/api/admin/profile-submissions/{submissionId}/credentials/{credentialId}/content`(관리자). 선택 조회 조건 `?variant=thumbnail\|display`로 CLEAN 이미지의 섬네일·표시용 복사본을 받는다(생략 시 원본, PDF는 404 `CREDENTIAL_DERIVATIVE_NOT_APPLICABLE`) | GET |
 | 현재 세션 종료(구현됨) | `/api/session` | DELETE |
 
@@ -230,7 +230,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 후보 코드는 귀책·페널티 판정이 아니다. 실제 활동시간·activitySummary·checklistJson과 reporterMemberId·제출 시각 등 추가 필드는 이번 v0에서 받지 않는다(400 INVALID_ACTIVITY_REPORT_INPUT). 일지의 민감정보 저장·노출 및 세부 필드 정책은 후속이다.
 - 성공 POST는 201과 Location(동일 GET 경로), GET은 200이다. 응답은 matchRequestId·reporterMemberId·activityFlag·inactiveReasonCode·reportedAt·createdAt·updatedAt·`editable:false`·`reasonCodesFinal:false`만 포함한다. 시각은 서버 생성 epoch milliseconds이며 최초 제출 시각을 보존한다. 주소·아이 상세·원천 payload/암호문은 반환·복호화하지 않는다. 모든 응답은 no-store다.
 - ActivityReport는 matchRequestId PK/FK로 최대 1행이다. 매칭 요청 행 잠금 후 상태·종료·중복을 재검사하고 등록한다. 동일/다른 내용 재등록 모두 409 ACTIVITY_REPORT_ALREADY_EXISTS이며 최초 행을 덮어쓰지 않는다. 미등록 실적 조회는 404 ACTIVITY_REPORT_NOT_FOUND, 저장소 장애는 503 ACTIVITY_REPORT_STORAGE_UNAVAILABLE다.
-- 수정·삭제·목록·화면·메뉴·발송은 추가하지 않는다. editable:false는 수정 API 미제공을 표시하며 영구적인 수정 금지 정책 합의를 의미하지 않는다. MatchRequest 상태·확정 일정·MatchEvent·민감접근 권한과 이용자 후기·바우처 적격을 변경하지 않는다.
+- 수정·삭제·돌보미 목록 API·발송은 추가하지 않는다. 돌보미 화면 `/caregiver/activity-reports`와 메뉴 '활동 실적'은 구현되어 있으며 브라우저 검수는 미검증이다. editable:false는 수정 API 미제공을 표시하며 영구적인 수정 금지 정책 합의를 의미하지 않는다. MatchRequest 상태·확정 일정·MatchEvent·민감접근 권한과 이용자 후기·바우처 적격을 변경하지 않는다.
 - H2 TDD는 활동/미활동 후보, 본인·역할·동의·CSRF·확정/종료 경계, 민감 제외, 중복 PK 및 동시 POST 한 행을 검사한다. 운영 DB의 PK/FK·잠금·격리, 최종 사유 코드·수정 기한·결과 불일치 중재는 미검증 또는 미합의다.
 
 ## 이용·만족도·후기 — ICARE-32 B (구현 v0)
@@ -243,7 +243,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - reviewText는 v0에서 선택이며 null/빈 문자열을 허용한다. 최대 2000자·유효 UTF-8, 줄바꿈/탭 외 제어문자 금지(400 INVALID_REVIEW_TEXT)다. 추가 필드·잘못된 JSON은 400 INVALID_SATISFACTION_REVIEW_INPUT이다. reviewerMemberId·caregiverId·completed·시각·바우처 적격을 클라이언트가 지정할 수 없다.
 - 후기 본문은 기존 SensitiveFieldCipher AES-GCM으로 암호화한다. AAD는 매칭 ID·작성자 ID·satisfactionReviewText 필드에 묶는다. 본인 권한·동의·매칭 게이트 후에만 복호화하며 원천 주소·아이 상세·암호문은 반환하지 않는다. 키 누락·암호문 인증 실패는 503 SATISFACTION_REVIEW_PROTECTION_UNAVAILABLE로 차단하며 본문을 로그/오류에 기록하지 않는다.
 - 성공 POST는 201과 Location(동일 GET 경로), GET은 200, 응답은 no-store다. 응답 필드는 matchRequestId·reviewerMemberId·caregiverId·usageFlag·unusedReasonCode·score·reviewText·completed·reviewedAt·completedAt·createdAt·updatedAt·editable·policyFinal·voucherClaimEligible·voucherPolicyConnected다. 시각은 서버 생성 epoch milliseconds다.
-- 정상 제출은 `completed=true`와 completedAt을 기록한다. 이는 v0 입력 제출 완료이며 매칭 이용완료나 청구 자격 판정이 아니다. `policyFinal=false`, `editable=false`, `voucherClaimEligible`(지원 대상자·완료 USED 후기·미청구일 때 true, [ICARE-39](voucher-claims.md#8-구현-결과--icare-39)), `voucherPolicyConnected=true`를 반환한다. 후기는 비공개 본인 조회만 제공하며 공개 게시·평점 집계·화면·메뉴·발송·수정 API는 추가하지 않는다. 수정 API 미제공은 최종 수정 금지 정책 합의가 아니다.
+- 정상 제출은 `completed=true`와 completedAt을 기록한다. 이는 v0 입력 제출 완료이며 매칭 이용완료나 청구 자격 판정이 아니다. `policyFinal=false`, `editable=false`, `voucherClaimEligible`(지원 대상자·완료 USED 후기·미청구일 때 true, [ICARE-39](voucher-claims.md#8-구현-결과--icare-39)), `voucherPolicyConnected=true`를 반환한다. 후기는 비공개 본인 조회만 제공하며 공개 게시·평점 집계·발송·수정 API는 추가하지 않는다. 이용자 화면 `/user/satisfaction-reviews`와 메뉴 '만족도·후기'는 구현되어 있으며 브라우저 검수는 미검증이다. 수정 API 미제공은 최종 수정 금지 정책 합의가 아니다.
 - SatisfactionReview는 matchRequestId PK/FK로 최대 1행이다. 요청 행 잠금 후 상태·종료·중복을 검사하며 동일/다른 내용 재등록 모두 409 SATISFACTION_REVIEW_ALREADY_EXISTS다. 미등록 조회는 404 SATISFACTION_REVIEW_NOT_FOUND, 저장소 장애는 503 SATISFACTION_REVIEW_STORAGE_UNAVAILABLE다. 최초 후기·시각을 덮어쓰지 않는다.
 - ActivityReport와 독립된 사실로 저장한다. 상충 보고의 진실값·노쇼·이용완료·청구 적격을 판정하거나 Match 상태·점유·MatchEvent·실적을 변경하지 않는다. H2 TDD 범위는 권한/동의/CSRF·종료·후보 검증·중복/동시성·암호화 저장/바꿔치기/키 누락이다. 운영 DB 잠금·격리·키 운영, 후기 게시/수정·중재·바우처 정책은 미검증 또는 미합의다.
 
