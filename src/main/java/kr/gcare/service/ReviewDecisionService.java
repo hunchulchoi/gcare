@@ -9,6 +9,7 @@ import kr.gcare.persistence.profile.CaregiverProfileRevision;
 import kr.gcare.persistence.credential.CredentialDoc;
 import kr.gcare.persistence.notification.NotificationEvent;
 import kr.gcare.persistence.notification.NotificationEventRepository;
+import kr.gcare.persistence.worknote.WorkNoteSubjectType;
 import kr.gcare.security.*;
 import org.springframework.core.env.Environment;
 import org.springframework.security.core.Authentication;
@@ -23,9 +24,10 @@ public class ReviewDecisionService {
     private final SensitiveFieldCipher cipher;
     private final Environment environment;
     private final NotificationEventRepository notifications;
-    public ReviewDecisionService(ReviewDecisionRepository repository,ReviewCategoryRepository categories,AccessPolicy access,SensitiveFieldCipher cipher,Environment environment,NotificationEventRepository notifications) {
+    private final WorkNoteService notes;
+    public ReviewDecisionService(ReviewDecisionRepository repository,ReviewCategoryRepository categories,AccessPolicy access,SensitiveFieldCipher cipher,Environment environment,NotificationEventRepository notifications,WorkNoteService notes) {
         this.repository=repository;this.categories=categories;this.access=access;this.cipher=cipher;this.environment=environment;
-        this.notifications=notifications;
+        this.notifications=notifications;this.notes=notes;
     }
     public static final class Saved {
         public final Map<String,Object> value;public final boolean created;
@@ -49,6 +51,7 @@ public class ReviewDecisionService {
         if(i.validFrom!=null) {
             LocalDate from=date(i.validFrom),to=date(i.validTo);if(to.isBefore(from))throw failure(400,"INVALID_REVIEW_DECISION_VALIDITY");
         }
+        if(!notes.validDraft(i.note))throw failure(400,"INVALID_REVIEW_DECISION_NOTE");
     }
     private LocalDate date(String value) {
         try {if(!value.matches("(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}"))throw new DateTimeParseException("Invalid date",value,0);return LocalDate.parse(value);}
@@ -92,7 +95,8 @@ public class ReviewDecisionService {
         CaregiverProfileRevision submitted=submission(source,true);
         ReviewDecision replay=repository.find(id);
         if(replay!=null) {
-            if(!source.equals(replay.getSubmission().getSubmissionId())||!actor.equals(replay.getReviewerMemberId())||!matches(replay,i))throw failure(409,"REVIEW_DECISION_KEY_CONFLICT");
+            if(!source.equals(replay.getSubmission().getSubmissionId())||!actor.equals(replay.getReviewerMemberId())||!matches(replay,i)
+                    ||!notes.matchesLinked(WorkNoteSubjectType.REVIEW_DECISION,id,id,i.note))throw failure(409,"REVIEW_DECISION_KEY_CONFLICT");
             return new Saved(view(replay),false);
         }
         String policy=policyVersion(),mode=validityMode();
@@ -118,7 +122,9 @@ public class ReviewDecisionService {
         long number=previous==null?1:Math.addExact(previous.getDecisionNo(),1);
         byte[] reason=cipher.encrypt(i.reason,id,submitted.getMemberId(),"reviewDecisionReason");
         ReviewDecision decision=new ReviewDecision(id,submitted,criteria,target,previous,item,number,i.result,reason,policy,actor,i.validFrom,i.validTo);
-        repository.insert(decision);notifications.insert(new NotificationEvent(decision));return new Saved(view(decision),true);
+        repository.insert(decision);notifications.insert(new NotificationEvent(decision));
+        notes.appendLinked(actor,"ADMIN",WorkNoteSubjectType.REVIEW_DECISION,id,ProfileSubmissionNoteSubjects.caseKey(source),"REVIEW_"+i.result,id,i.note);
+        return new Saved(view(decision),true);
     }
     private boolean matches(ReviewDecision d,ReviewDecisionInput i) {
         return d.getPublication().getCode().equals(i.categoryCode)&&d.getPublication().getPublicationId().equals(i.categoryPublicationId)

@@ -16,6 +16,7 @@ import { registerInspectionHistory } from './inspection-history.js';
 import { registerReviewCategories } from './review-categories.js';
 import { registerNotificationTemplateEditor } from './notification-templates.js';
 import { registerReviewDecisionEditor } from './review-decisions.js';
+import { registerWorkNotes } from './work-notes.js';
 
 window.addEventListener('pageshow', event => {
   // pagehide clears sensitive fields and disposes controllers; restore through fresh server authorization.
@@ -54,5 +55,6 @@ document.addEventListener('DOMContentLoaded', () => {
     ['[data-review-categories]',registerReviewCategories],
     ['[data-review-decision-editor]',registerReviewDecisionEditor],
     ['[data-notification-template-editor]',registerNotificationTemplateEditor],
+    ['[data-work-notes]',registerWorkNotes],
   ]);
 });

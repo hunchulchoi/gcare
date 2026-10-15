@@ -1115,3 +1115,7 @@ ICARE-30 기존 BLOCKED 시간 정정/조건부 보관 폼·관리자 정정 이
 ICARE-14의 [공개 범위 작성본 REST](review-categories.md#프로필-공개-범위-작성본-api--icare-14)를 구현했다. 현재 `gcare_profile_visibility_rule`은 고정 current 키·JPA revision·필드 이름 목록·정책 버전·수정 시각이며, `gcare_profile_visibility_event`는 UUID·원본 FK·source_revision unique·당시 필드/정책·변경 관리자/시각을 보존한다. 필드 목록은 11개 기술 사전 내 환경 허용 부분집합이고 제한 CSV/String 매핑을 사용한다. 빈 목록은 [] 표식이며 운영 JSON 전용 타입/DDL을 추가하지 않았다. 원본/불변 이력의 원자 저장·동시 수정·재전송·감사 실패 롤백을 검사했다. 최초 설계의 effectiveAt/실제 발행 ruleVersion은 아직 구현하지 않은 공개 적용 계약이다.
 
 이 작성본은 CaregiverProfilePublic/검색/상세/배지의 적용 사본이 아니며 두 effectiveFor 플래그는 false다. 관리자 UI·승인된 공개 항목/필수 심사/만료/기존 승인 영향·불변 공개 적용 버전/FK·회원 디렉터리/연락처·운영 DB/마이그레이션/잠금 검수는 남아 있다. Java 192건/JS 86건/WAR 및 합성 브라우저 세션 REST 검수를 기록했고 운영 DB/.env·외부 발송·배포는 사용하지 않았다.
+
+## WorkNote 업무 단계별 메모 — ICARE-58 체크포인트 1
+
+`gcare_work_note`: note_id(UUID), subject_type(PROFILE_SUBMISSION·REVIEW_DECISION 연결, MATCH_REQUEST·VOUCHER_CLAIM·ADMIN_CORRECTION 예약), subject_id, case_key(한 타임라인 묶음, 예: `PROFILE_SUBMISSION:{submissionId}`), stage, linked_event_id(전이 ID), author_member_id, author_role, visibility(PUBLIC/INTERNAL), body_enc(SensitiveFieldCipher), request_key(작성자별 유니크), created_at. 모든 컬럼 수정 불가·추가 전용. 인덱스 `(case_key, created_at)`, `(subject_type, subject_id, created_at)`. 첨부는 이후 별도 엔티티가 note_id를 참조한다. 현재 영구 보관하며 보존 정책은 추후 결정한다. 상세: [업무 기록](work-notes.md).

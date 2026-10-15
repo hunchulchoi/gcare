@@ -225,3 +225,12 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 조건: `activityReport`·`review`(`REGISTERED`|`MISSING`), `careEndFrom`·`careEndTo`(epoch ms, `[from,to)`), `q`(memberId/caregiverId 앞부분 일치, 이름 검색 아님), `sort`(`careEndAt|careStartAt`,`asc|desc`, 기본 `careEndAt,desc`), `page`, `size`(1~100). 잘못된 값은 400 `INVALID_ADMIN_ACTIVITY_REVIEW_SEARCH`, `name`/`displayName` 파라미터는 400 `INVALID_ADMIN_ACTIVITY_REVIEW_FILTER`다.
 - 응답: `{items,total,page,size,nameSearchAvailable:false}`. 각 item에 매칭 식별자·일정, 실적 등록 여부·활동 구분·사유 코드, 후기 등록 여부·이용 구분·사유 코드·점수·완료 여부, 통합 상태(`reportingStatus`)를 담는다. 후기 본문·암호문·주소·아이 정보는 반환하지 않는다.
 - 독려 발송, 쿨다운, 이름 표시는 미구현이다. 상세는 [관리자 실적·후기 조회 초안](admin-activity-reviews.md#0-구현-현황-icare-34-체크포인트-1-읽기-전용-조회)을 본다.
+
+## 업무 단계별 메모 — ICARE-58
+
+- `GET /api/work-notes?subjectType=&subjectId=&page=0&size=20` (size 1~100): `{items,total,page,size}`. 오래된 순. 항목: `noteId, subjectType, subjectId, stage, linkedEventId, authorRole, authorMemberId(관리자에게만), mine, visibility, body, createdAt(epoch ms)`.
+- `GET /api/work-notes/{noteId}`: 단건. 열람 불가 시 404.
+- `POST /api/work-notes` + `Idempotency-Key: <UUID>` 헤더 + JSON `{subjectType, subjectId, stage?("NOTE"만), visibility, body}` → 201 + Location, 같은 키·같은 내용 재전송 200, 다른 내용 409 `WORK_NOTE_KEY_CONFLICT`.
+- 수정·삭제 메서드 없음(405). no-store, CSRF, `produces=application/json`(406).
+- 오류 코드: 400 `INVALID_WORK_NOTE_SUBJECT|INVALID_WORK_NOTE_BODY|INVALID_WORK_NOTE_VISIBILITY|INVALID_WORK_NOTE_INPUT|INVALID_WORK_NOTE_REQUEST_KEY|INVALID_WORK_NOTE_IDENTIFIER|INVALID_WORK_NOTE_PAGE|INVALID_WORK_NOTE_REQUEST`, 403 `REQUIRED_CONSENT_MISSING`, 404 `WORK_NOTE_SUBJECT_NOT_FOUND|WORK_NOTE_NOT_FOUND`, 409 `WORK_NOTE_KEY_CONFLICT|WORK_NOTE_WRITE_CONFLICT|WORK_NOTE_STAGE_CLOSED`, 503 `SENSITIVE_DATA_UNAVAILABLE|WORK_NOTE_STORAGE_UNAVAILABLE`.
+- 상태 전이 요청(심사 결정 PUT, 프로필 제출 POST)은 선택 `note: {body, visibility}`를 받아 같은 트랜잭션에 저장한다. 상세: [업무 기록](work-notes.md).
