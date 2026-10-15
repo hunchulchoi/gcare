@@ -50,10 +50,10 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
         http.requestCache().requestCache(requestCache);
     }
 
-    // ICARE-53: script/style 'unsafe-inline' covers current inline page modules and htmx indicator styles,
-    // 'unsafe-eval' covers the standard Alpine.js build. See docs/access-control.md for the trade-off.
+    // ICARE-53/55: script-src has no 'unsafe-inline' (page scripts are external modules under /assets);
+    // style 'unsafe-inline' covers htmx indicator styles, 'unsafe-eval' covers the standard Alpine.js build. See docs/access-control.md for the trade-off.
     static final String CONTENT_SECURITY_POLICY = "default-src 'self'; "
-        + "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
+        + "script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net; "
         + "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
         + "font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self'; "
         + "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
