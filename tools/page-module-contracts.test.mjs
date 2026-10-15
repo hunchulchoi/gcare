@@ -37,3 +37,12 @@ test('writing modules keep their request and confirmation contract', () => {
   assert.match(source('activity-reports'), /reasonCodesFinal/);
   for (const name of ['admin-member-directory', 'admin-match-requests']) assert.match(source(name), /nameSearchAvailable/, name);
 });
+
+test('report and review list actions switch to view/edit labels once registered', () => {
+  const report = source('activity-reports');
+  const review = source('satisfaction-reviews');
+  assert.match(report, /reportRegistered===true\?'실적 보기\/수정':'실적 열기'/);
+  assert.match(review, /reviewRegistered===true\?'후기 보기\/수정':'후기 열기'/);
+  assert.match(report, /row\.reportRegistered=true;render\(\)/);
+  assert.match(review, /row\.reviewRegistered=true;render\(\)/);
+});
