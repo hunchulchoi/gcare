@@ -14,9 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Administrator view of submitted voucher claims (ICARE-40): list with summary, detail with account snapshot and proof links, and the
- * CSV rows of the same filter. Read only; claim status changes and payouts are not part of this service.
+ * CSV rows of the same filter. Read only; claim decisions and payouts are in {@link AdminVoucherClaimProcessingService}.
  *
- * <p>개발 가정 (no agreed policy yet): the only status is SUBMITTED; the category filter uses the claimant category stored on the claim header;
+ * <p>개발 가정 (no agreed policy yet): every claim status is listed; the summary counts all matching claims but leaves CANCELLED claims out of the item count and amount sum (they are reported under {@code byStatus}); the category filter uses the claimant category stored on the claim header;
  * {@code q} matches the start of the claim id; the export has one row per claim item and at most {@value #DEFAULT_EXPORT_MAX_ROWS} rows
  * (property {@code gcare.voucher-claim.export-max-rows}), more is refused with 413 instead of truncating; the export holds masked account
  * values only (the full account number for payout belongs to ICARE-41); the review text and activity report are not joined.
@@ -27,7 +27,7 @@ public class AdminVoucherClaimService {
     public static final String INVALID_SEARCH="INVALID_ADMIN_VOUCHER_CLAIM_SEARCH";
     public static final ZoneId ZONE=ZoneId.of("Asia/Seoul");
     private static final String UUID_PATTERN="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-    private static final List<String> STATUSES=Collections.singletonList(VoucherClaim.SUBMITTED);
+    private static final List<String> STATUSES=Arrays.asList(VoucherClaim.SUBMITTED,VoucherClaim.CANCELLED,VoucherClaim.APPROVED,VoucherClaim.REJECTED,VoucherClaim.PAID);
     private static final Map<String,String> SORTS=new HashMap<>();
     static{SORTS.put("submittedAt","submittedAt");SORTS.put("totalAmount","totalAmount");SORTS.put("itemCount","itemCount");}
     public static final List<String> EXPORT_HEADERS=Collections.unmodifiableList(Arrays.asList("claimId","submittedAt","memberId","claimStatus","categoryCode",
@@ -51,10 +51,18 @@ public class AdminVoucherClaimService {
             item.put("categoryCode",claim.getCategoryCode());item.put("itemCount",claim.getItemCount());item.put("totalAmount",claim.getTotalAmount());
             items.add(item);
         }
-        long[] sum=repository.summary(filter);
-        Map<String,Object> summary=new LinkedHashMap<>();summary.put("claimCount",sum[0]);summary.put("itemCount",sum[1]);summary.put("amountSum",sum[2]);
+        Map<String,long[]> byStatus=repository.summaryByStatus(filter);
+        long claims=0,itemCount=0,amount=0;
+        Map<String,Object> statuses=new LinkedHashMap<>();
+        for(String name:STATUSES) {
+            long[] row=byStatus.containsKey(name)?byStatus.get(name):new long[3];
+            Map<String,Object> entry=new LinkedHashMap<>();entry.put("claimCount",row[0]);entry.put("itemCount",row[1]);entry.put("amountSum",row[2]);statuses.put(name,entry);
+            claims+=row[0];
+            if(!VoucherClaim.CANCELLED.equals(name)){itemCount+=row[1];amount+=row[2];}
+        }
+        Map<String,Object> summary=new LinkedHashMap<>();summary.put("claimCount",claims);summary.put("itemCount",itemCount);summary.put("amountSum",amount);summary.put("byStatus",statuses);
         Map<String,Object> result=new LinkedHashMap<>();
-        result.put("items",items);result.put("total",sum[0]);result.put("page",page);result.put("size",size);result.put("summary",summary);
+        result.put("items",items);result.put("total",claims);result.put("page",page);result.put("size",size);result.put("summary",summary);
         return result;
     }
 
@@ -76,6 +84,8 @@ public class AdminVoucherClaimService {
             items.add(row);
         }
         result.put("items",items);
+        result.put("decidedAt",claim.getDecidedAt()==null?null:claim.getDecidedAt().getTime());
+        result.put("rejectReason",claim.getRejectReason()==null?null:cipher.decrypt(claim.getRejectReason(),claim.getClaimId(),claim.getMemberId(),AdminVoucherClaimProcessingService.REJECT_FIELD));
         VoucherAccountVersion version=repository.version(claim.getAccountVersionId());
         Map<String,Object> account=new LinkedHashMap<>();
         if(version!=null) {

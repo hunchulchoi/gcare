@@ -34,6 +34,13 @@ public class ActionNotifier {
         return preview?preview(event.getEventId(),kind,recipientRole):null;
     }
 
+    /** Inserts the claimant's voucher claim event (key {@code <kind>:<claimId>}) and returns its demo preview (null unless demo). */
+    public Map<String,Object> voucherClaim(String kind,String claimId,String recipient) {
+        NotificationEvent event=NotificationEvent.voucherClaim(kind,kind+":"+claimId,recipient,claimId);
+        events.insert(event);
+        return preview(event.getEventId(),kind,"USER");
+    }
+
     /** Demo preview of an already inserted event, or null when the sender is not the demo build. */
     public Map<String,Object> preview(String eventId,String kind,String recipientRole) {
         if(!demo())return null;

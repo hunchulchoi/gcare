@@ -16,6 +16,8 @@ public class NotificationEvent {
     /** Set for matching events only: the request and the match transition event that caused this notification. */
     @Column(name="match_request_id",length=36,updatable=false) private String matchRequestId;
     @Column(name="match_event_id",length=36,updatable=false) private String matchEventId;
+    /** Set for voucher claim events only (ICARE-40/41): the claim whose approval, rejection or payment is notified. */
+    @Column(name="voucher_claim_id",length=36,updatable=false) private String voucherClaimId;
     @Column(name="recipient_member_id",nullable=false,length=255,updatable=false) private String recipientMemberId;
     @Temporal(TemporalType.TIMESTAMP) @Column(name="created_at",nullable=false,updatable=false) private Date createdAt;
     protected NotificationEvent() { }
@@ -26,6 +28,10 @@ public class NotificationEvent {
     public NotificationEvent(String kind,String businessSendKey,String recipientMemberId,String matchRequestId,String matchEventId) {
         eventId=UUID.randomUUID().toString();eventKind=kind;this.businessSendKey=businessSendKey;this.recipientMemberId=recipientMemberId;
         this.matchRequestId=matchRequestId;this.matchEventId=matchEventId;createdAt=new Date();
+    }
+    /** Voucher claim event. The key is {@code VOUCHER_CLAIM_<APPROVED|REJECTED|PAID>:<claimId>}, so one decision never notifies twice. */
+    public static NotificationEvent voucherClaim(String kind,String businessSendKey,String recipientMemberId,String claimId) {
+        NotificationEvent event=new NotificationEvent(kind,businessSendKey,recipientMemberId,null,null);event.voucherClaimId=claimId;return event;
     }
     public NotificationEvent(ReviewDecision decision) {
         eventId=UUID.randomUUID().toString();eventKind="REVIEW_ITEM_DECIDED";businessSendKey=eventKind+":"+decision.getDecisionId();

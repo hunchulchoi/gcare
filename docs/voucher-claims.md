@@ -263,3 +263,16 @@
 **재청구와 스키마 변경**: 명세의 `match_request_id` 전역 UNIQUE를 `(claim_id, match_request_id)` UNIQUE로 바꾸어 취소된 청구와 명세를 이력으로 보존한다. 활성 청구의 중복 차단은 새 테이블 `gcare_voucher_claim_usage_lock`(PK `match_request_id`, `claim_id` FK, `locked_at`)이 맡는다. 제출 트랜잭션에서 청구와 함께 잠금 행을 넣고 취소 때 삭제한다. 표준 JPA 매핑이라 DB 제품에 의존하지 않는다. 청구 헤더에는 `cancelled_at` 열이 추가됐다. 운영 DB는 이 변경을 승인된 마이그레이션으로 반영해야 한다(ICARE-54, 미반영). 같은 이용내역을 동시에 제출하면 행 잠금 뒤 잠금 테이블 확인과 PK로 한 건만 성공한다. 취소와 신규 제출이 경쟁하면 신규 제출은 취소가 커밋된 뒤에만 성공하고 아니면 409다.
 
 같은 `Idempotency-Key`를 취소된 청구에 다시 보내면 취소된 청구를 그대로 돌려주므로 재청구에는 새 키가 필요하다. 미검증: 운영 DB에서의 잠금·동시성(테스트는 H2), 마이그레이션 스크립트.
+
+### 8.7 관리자 승인·반려 (ICARE-40)
+
+[정책 협의 목록 §2](policy-consultation.md)의 임시 결정을 구현했다. 합의 완료가 아니며 협의 결과에 따라 정책 인터페이스와 이 절을 고친다.
+
+- **전이**: `VoucherClaimStatusPolicy`의 `SUBMITTED→APPROVED/REJECTED`(ADMIN)만 쓴다. 청구 행을 `PESSIMISTIC_WRITE`로 잠그고 현재 상태를 다시 읽으므로 승인과 반려, 청구자 취소가 동시에 와도 하나만 반영되고 나머지는 409 `VOUCHER_CLAIM_STATE_CONFLICT`다. 이미 목표 상태인 청구에 다시 보내면 200과 `changed=false`로 답하고 감사·알림·메모를 만들지 않는다.
+- **반려 사유**: 필수, 공백 제외 1~500자. 청구의 `reject_reason_enc`에 `SensitiveFieldCipher`로 암호화해 저장한다(청구 id와 청구자 id에 결합). 청구자 본인 상세와 관리자 상세만 복호화해 보여 주고 목록·감사·알림에는 넣지 않는다. `decided_at`에 승인·반려 시각을 남긴다.
+- **이용내역 잠금**: 승인·반려·지급은 잠금을 유지한다(취소만 해제). 반려된 이용내역의 재청구는 정책 협의 대상이다.
+- **감사**: 전이마다 `AdminAuditLog`(`entity_type=VOUCHER_CLAIM`, `entity_id=claimId`, `action=APPROVE|REJECT`, 처리자, 시각, `before_status`, `after_status`)를 같은 트랜잭션에 쓴다. 사유·금액 등 값은 넣지 않는다. 청구별 처리 순번(`before_revision`/`after_revision`)과 유니크 키가 같은 단계의 중복 기록을 막는다.
+- **알림**: `VOUCHER_CLAIM_APPROVED`, `VOUCHER_CLAIM_REJECTED` 이벤트를 청구자에게 만든다. 업무 키는 `VOUCHER_CLAIM_APPROVED:{claimId}` / `VOUCHER_CLAIM_REJECTED:{claimId}`(유니크). 데모 발송기일 때 응답의 `notificationPreviews`에 내용을 싣는다. 이벤트 열 `voucher_claim_id`는 신규 nullable 열이다(운영 마이그레이션 필요, ICARE-54).
+- **업무 메모**: 본문 `note`(`{body,visibility}`)를 보내면 단계 `VOUCHER_CLAIM_APPROVED`/`VOUCHER_CLAIM_REJECTED`로 청구에 연결한다(작성자 ADMIN).
+- **일괄 승인**: `POST /api/admin/voucher-claims/approvals`, 최대 100건·중복 불가. 한 트랜잭션에서 id 순서로 잠그고 건별 결과(`APPROVED`, `ALREADY_APPROVED`, `CONFLICT`, `NOT_FOUND`)를 돌려준다. 처리 가능한 건은 반영하고 나머지는 결과에 표시한다(전부 되돌리지 않음).
+- 계약은 [rest-api — 관리자 바우처 청구 처리](rest-api.md). 미검증: 운영 DB에서의 행 잠금 동작(테스트는 H2), 브라우저 화면.

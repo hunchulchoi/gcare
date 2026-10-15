@@ -326,9 +326,21 @@ ADMIN 전용(그 외 역할 403, 비로그인 401)이며 모든 응답은 `Cache
 
 | 요청 | 설명 |
 | --- | --- |
-| `GET /api/admin/voucher-claims?status=&submittedFrom=&submittedTo=&memberId=&categoryCode=&q=&sort=submittedAt,desc&page=0&size=20` | 필터는 모두 선택. `submittedFrom`/`submittedTo`는 epoch ms(`[from,to)`), `memberId`는 정확히 일치, `q`는 청구 번호 앞부분. `sort`는 `submittedAt`, `totalAmount`, `itemCount` 중 하나와 `asc` 또는 `desc`, `size` 1~100. 응답 `items[{claimId,memberId,status,submittedAt,categoryCode,itemCount,totalAmount}]`·`total`·`page`·`size`·`summary{claimCount,itemCount,amountSum}`(페이지가 아니라 필터 전체 기준). 잘못된 조건은 400 `INVALID_ADMIN_VOUCHER_CLAIM_SEARCH`. |
-| `GET /api/admin/voucher-claims/{claimId}` | 헤더 스냅샷, `items[{matchRequestId,caregiverId,careStartAt,careEndAt,categoryCode,amountRuleId,amountVersion,lineAmount}]`, `account{versionNo,bankCode,maskedAccountNumber,maskedHolderName,consentDocVersion,createdAt,proofs[{proofId,proofNo,scanStatus,mediaType,byteSize,downloadable,downloadUrl}]}`, `workNotes{subjectType:"VOUCHER_CLAIM",subjectId}`. `downloadUrl`은 기존 관리자 계좌사본 경로이며 CLEAN만 `downloadable`이다. 계좌번호 전체는 주지 않는다. 형식 오류 400 `INVALID_ADMIN_VOUCHER_CLAIM_ID`, 없으면 404 `VOUCHER_CLAIM_NOT_FOUND`. |
+| `GET /api/admin/voucher-claims?status=&submittedFrom=&submittedTo=&memberId=&categoryCode=&q=&sort=submittedAt,desc&page=0&size=20` | 필터는 모두 선택. `submittedFrom`/`submittedTo`는 epoch ms(`[from,to)`), `memberId`는 정확히 일치, `q`는 청구 번호 앞부분. `sort`는 `submittedAt`, `totalAmount`, `itemCount` 중 하나와 `asc` 또는 `desc`, `size` 1~100. 응답 `items[{claimId,memberId,status,submittedAt,categoryCode,itemCount,totalAmount}]`·`total`·`page`·`size`·`summary{claimCount,itemCount,amountSum,byStatus{상태:{claimCount,itemCount,amountSum}}}`(페이지가 아니라 필터 전체 기준, `itemCount`·`amountSum`은 `CANCELLED` 청구를 제외하고 취소분은 `byStatus`에서 확인). `status`는 `SUBMITTED·CANCELLED·APPROVED·REJECTED·PAID`. 잘못된 조건은 400 `INVALID_ADMIN_VOUCHER_CLAIM_SEARCH`. |
+| `GET /api/admin/voucher-claims/{claimId}` | 헤더 스냅샷, `items[{matchRequestId,caregiverId,careStartAt,careEndAt,categoryCode,amountRuleId,amountVersion,lineAmount}]`, `account{versionNo,bankCode,maskedAccountNumber,maskedHolderName,consentDocVersion,createdAt,proofs[{proofId,proofNo,scanStatus,mediaType,byteSize,downloadable,downloadUrl}]}`, `decidedAt`, `rejectReason`(복호화, 반려일 때만), `workNotes{subjectType:"VOUCHER_CLAIM",subjectId}`. `downloadUrl`은 기존 관리자 계좌사본 경로이며 CLEAN만 `downloadable`이다. 계좌번호 전체는 주지 않는다. 형식 오류 400 `INVALID_ADMIN_VOUCHER_CLAIM_ID`, 없으면 404 `VOUCHER_CLAIM_NOT_FOUND`. |
 | `GET /api/admin/voucher-claims/export.csv` + 목록과 같은 필터(페이지·정렬 제외) | UTF-8 BOM CSV, 명세 단위 1행, 수식 방지 처리, 마스킹 계좌값만. 파일명 `voucher-claims-YYYYMMDD.csv`. 조건 오류 400, 10,000행 초과 413 `VOUCHER_CLAIM_EXPORT_TOO_LARGE`. |
+
+#### 관리자 바우처 청구 처리 (ICARE-40, 임시 결정)
+
+ADMIN 전용, CSRF 필요, 응답 `Cache-Control: no-store`. 규칙은 [바우처 청구 §8.7](voucher-claims.md#87-관리자-승인반려-icare-40)이다.
+
+| 요청 | 설명 |
+| --- | --- |
+| `POST /api/admin/voucher-claims/{claimId}/approve` | 본문 선택 `{"note":{"body","visibility"}}`. `SUBMITTED→APPROVED`. 200 `{claimId,status,changed,decidedAt,notificationPreviews[]}`. 이미 `APPROVED`면 200 `changed=false`(새 기록·알림 없음). 그 외 상태 409 `VOUCHER_CLAIM_STATE_CONFLICT`. |
+| `POST /api/admin/voucher-claims/{claimId}/reject` | 본문 `{"reason":"1~500자 필수","note"?}`. `SUBMITTED→REJECTED`. 사유 없음·초과 400 `INVALID_VOUCHER_CLAIM_REJECTION`. 응답·멱등·충돌 규칙은 승인과 같다. |
+| `POST /api/admin/voucher-claims/approvals` | 본문 `{"claimIds":[1~100개, 중복 불가]}`. 200 `{approved,results[{claimId,result,status?}],notificationPreviews[]}`. `result`는 `APPROVED`, `ALREADY_APPROVED`, `CONFLICT`, `NOT_FOUND`. 목록 오류 400 `INVALID_VOUCHER_CLAIM_BULK`. |
+
+공통 오류: 형식 오류 400 `INVALID_ADMIN_VOUCHER_CLAIM_ID`, 없는 청구 404 `VOUCHER_CLAIM_NOT_FOUND`, 메모 오류 400 `INVALID_VOUCHER_CLAIM_NOTE`, 동시 쓰기 충돌 409 `VOUCHER_CLAIM_WRITE_CONFLICT`. 사용자 `GET /api/user/voucher-claims/{claimId}`는 `decidedAt`, `rejectReason`(본인 청구, 복호화)을 추가로 돌려준다.
 
 화면: `/admin/voucher-claims`(ADMIN, 관리자 메뉴 "바우처 청구 현황"). 저장소 오류는 503 `VOUCHER_CLAIM_STORAGE_UNAVAILABLE`, 암호 복호화 실패는 503 `SENSITIVE_DATA_UNAVAILABLE`이다.
 

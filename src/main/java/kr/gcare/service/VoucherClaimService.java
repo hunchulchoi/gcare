@@ -36,12 +36,12 @@ public class VoucherClaimService {
     private final VoucherClaimRepository repository;private final VoucherEligibleUserService eligible;private final VoucherEligibleUserRepository eligibleUsers;
     private final VoucherAccountService accounts;private final VoucherAccountProofs proofs;private final ConsentService consents;private final AccessPolicy access;
     private final WorkNoteService notes;
-    private final VoucherAmountPolicy amounts;private final VoucherClaimStatusPolicy states;
+    private final VoucherAmountPolicy amounts;private final VoucherClaimStatusPolicy states;private final SensitiveFieldCipher cipher;
 
     public VoucherClaimService(VoucherClaimRepository repository,VoucherEligibleUserService eligible,VoucherEligibleUserRepository eligibleUsers,
-            VoucherAccountService accounts,VoucherAccountProofs proofs,ConsentService consents,AccessPolicy access,WorkNoteService notes,VoucherAmountPolicy amounts,VoucherClaimStatusPolicy states) {
+            VoucherAccountService accounts,VoucherAccountProofs proofs,ConsentService consents,AccessPolicy access,WorkNoteService notes,VoucherAmountPolicy amounts,VoucherClaimStatusPolicy states,SensitiveFieldCipher cipher) {
         this.repository=repository;this.eligible=eligible;this.eligibleUsers=eligibleUsers;this.accounts=accounts;this.proofs=proofs;
-        this.consents=consents;this.access=access;this.notes=notes;this.amounts=amounts;this.states=states;
+        this.consents=consents;this.access=access;this.notes=notes;this.amounts=amounts;this.states=states;this.cipher=cipher;
     }
 
     public static String caseKey(String claimId){return "VOUCHER_CLAIM:"+claimId;}
@@ -249,6 +249,8 @@ public class VoucherClaimService {
             items.add(line);
         }
         value.put("items",items);
+        value.put("decidedAt",claim.getDecidedAt()==null?null:claim.getDecidedAt().getTime());
+        value.put("rejectReason",claim.getRejectReason()==null?null:cipher.decrypt(claim.getRejectReason(),claim.getClaimId(),claim.getMemberId(),AdminVoucherClaimProcessingService.REJECT_FIELD));
         return value;
     }
 }

@@ -71,6 +71,9 @@ public class NotificationDispatchHistoryService {
         else if("REVIEW_EXPIRY_NOTICE".equals(kind)){label="프로필 심사 승인 만료 안내";role="CAREGIVER";link="/caregiver/profile";}
         else if("ACTIVITY_REPORT_REMINDER".equals(kind)){label="돌봄 실적 입력 안내";role="CAREGIVER";link="/caregiver/match-requests";}
         else if("SATISFACTION_REVIEW_REMINDER".equals(kind)){label="만족도·후기 작성 안내";role="USER";link="/user/match-requests";}
+        else if("VOUCHER_CLAIM_APPROVED".equals(kind)){label="바우처 청구 승인";role="USER";link="/user/voucher-claims";}
+        else if("VOUCHER_CLAIM_REJECTED".equals(kind)){label="바우처 청구 반려";role="USER";link="/user/voucher-claims";}
+        else if("VOUCHER_CLAIM_PAID".equals(kind)){label="바우처 지급 완료";role="USER";link="/user/voucher-claims";}
         else if("MATCH_REQUESTED".equals(kind)){label="돌봄 신청 도착";role="CAREGIVER";}
         else if("MATCH_APPROVED".equals(kind)){label="돌보미 수락";role="USER";}
         else if("MATCH_DECLINED".equals(kind)){label="돌보미 거절";role="USER";}

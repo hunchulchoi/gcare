@@ -183,4 +183,14 @@
 
 익일 실적·후기 안내(ICARE-33)는 이벤트 `ACTIVITY_REPORT_REMINDER`(수신자 돌보미)와 `SATISFACTION_REVIEW_REMINDER`(수신자 이용자)를 매칭 단위로 만든다. 익일 처리 `POST /api/admin/next-day-notices/process`의 업무 키는 `{종류}:{matchRequestId}:NEXT_DAY`, 관리자 수동 독려 `POST /api/admin/next-day-notices/reminders`(ICARE-34 화면)의 업무 키는 `{종류}:{matchRequestId}:MANUAL:{yyyyMMdd}`(Asia/Seoul 날짜)이다. 키는 유니크이므로 재실행·반복 제출은 새 이벤트를 만들지 않고 `ALREADY_NOTIFIED`로 집계한다. 응답 미리보기는 종류별 1건이다. 자동 호출을 위한 스케줄러는 없으며 운영 cron이 하루 한 번 호출하는 방식은 운영 정책 결정 사항이다.
 
+바우처 청구 처리(ICARE-40/41)는 청구자에게 가는 이벤트를 같은 트랜잭션에서 만든다. 상태 전이마다 한 번이며 업무 키가 유니크이므로 재전송은 새 이벤트를 만들지 않는다. 지급 정정은 알림을 만들지 않는다(정책 협의 목록 §2).
+
+| 처리 | 이벤트 종류 | 수신자 | `businessSendKey` | 응답 미리보기 |
+| --- | --- | --- | --- | --- |
+| 청구 승인 | `VOUCHER_CLAIM_APPROVED` | 청구자 | `VOUCHER_CLAIM_APPROVED:{claimId}` | 이용자용 |
+| 청구 반려 | `VOUCHER_CLAIM_REJECTED` | 청구자 | `VOUCHER_CLAIM_REJECTED:{claimId}` | 이용자용 |
+| 지급 기록(최초) | `VOUCHER_CLAIM_PAID` | 청구자 | `VOUCHER_CLAIM_PAID:{claimId}` | 이용자용 |
+
+일괄 승인의 응답 미리보기는 1건이다. 이 이벤트의 `NotificationEvent.voucher_claim_id`에 청구 id가 들어간다(신규 nullable 열, 운영 마이그레이션 필요).
+
 취소·자동취소·확정 후 취소 알림은 아직 만들지 않는다(정책 미합의, 2절 후보 표 참조). `NotificationEvent`의 `review_decision_id`는 심사 이벤트에만 값이 있고(null 허용, 유니크는 업무 키가 담당), 매칭 이벤트는 `match_request_id`, `match_event_id`를 가진다. 이벤트 목록 API는 심사 결정을 외부 조인하여 매칭 이벤트도 함께 조회한다(`businessEventId`는 결정 id 또는 매칭 이벤트 id). 운영 스키마는 DB 확정 후 승인된 마이그레이션으로 만든다.

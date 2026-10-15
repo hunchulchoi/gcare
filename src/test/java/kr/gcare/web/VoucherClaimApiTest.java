@@ -392,4 +392,15 @@ public class VoucherClaimApiTest {
         code(claim(user,key(),"{\"matchRequestIds\":[\""+id+"\"],\"note\":{\"body\":\"x\",\"visibility\":\"NOPE\"}}",400),"INVALID_VOUCHER_CLAIM_NOTE");
         assertEquals(0,count("gcare_voucher_claim"));
     }
+    @Test public void claimantSeesOwnRejectReasonAndDecisionTimeAfterAdminRejects() throws Exception {
+        String a=usage("claim-user");account(user,true);String claimId=tree(claim(user,key(),body(a),201)).get("claimId").asText();
+        JsonNode before=tree(mvc.perform(get(API+"/"+claimId).with(authentication(user))).andExpect(status().isOk()).andReturn());
+        assertTrue(before.get("rejectReason").isNull());assertTrue(before.get("decidedAt").isNull());
+        mvc.perform(post("/api/admin/voucher-claims/"+claimId+"/reject").with(authentication(admin)).with(csrf()).contentType("application/json").content("{\"reason\":\"계좌사본 확인 불가\"}")).andExpect(status().isOk());
+        JsonNode after=tree(mvc.perform(get(API+"/"+claimId).with(authentication(user))).andExpect(status().isOk()).andReturn());
+        assertEquals("REJECTED",after.get("status").asText());assertEquals("계좌사본 확인 불가",after.get("rejectReason").asText());assertTrue(after.get("decidedAt").asLong()>0);
+        mvc.perform(get(API+"/"+claimId).with(authentication(other))).andExpect(status().isNotFound());
+        JsonNode list=tree(mvc.perform(get(API).with(authentication(user))).andExpect(status().isOk()).andReturn());
+        assertEquals("REJECTED",list.get("items").get(0).get("status").asText());assertFalse(list.get("items").get(0).has("rejectReason"));
+    }
 }
