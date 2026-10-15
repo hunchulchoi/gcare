@@ -1,0 +1,61 @@
+# devfor.link 데모 배포용 (Portainer Git 스택) — gcare-demo.devfor.link
+# 로컬 실행은 tools/stage-run 을 사용한다.
+#
+# Portainer Environment variables — 필수(값은 Portainer에만 둔다):
+#   POSTGRES_HOST / POSTGRES_PORT / POSTGRES_DB / POSTGRES_USER / POSTGRES_PASSWORD  (스테이지 PostgreSQL)
+#   GCARE_CRYPTO_KEY_ID / GCARE_CRYPTO_KEY  (스테이지 데이터 암호화 키. 바꾸면 기존 암호화 데이터를 읽지 못한다)
+#
+# 배포: 태그를 Forgejo에 푸시하면 Forgejo 웹훅이 Portainer 스택 웹훅을 호출해 다시 빌드·배포한다.
+# Tomcat은 ClamAV 컨테이너의 네트워크를 공유해 127.0.0.1:3310 으로 검사기에 접속하므로(LOOPBACK_TCP 규칙)
+# Traefik 라우팅 라벨과 네트워크는 네트워크 소유자인 clamav 서비스에 둔다.
+
+services:
+  clamav:
+    image: clamav/clamav-debian:1.4
+    restart: unless-stopped
+    networks:
+      - traefik
+      - postgres
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: traefik_default
+      traefik.http.routers.gcare-demo.rule: Host(`gcare-demo.devfor.link`)
+      traefik.http.routers.gcare-demo.entrypoints: web,websecure
+      traefik.http.routers.gcare-demo.tls: "true"
+      traefik.http.routers.gcare-demo.service: gcare-demo
+      traefik.http.routers.gcare-demo.middlewares: crowdsec-bouncer@file,global-ratelimit@file
+      traefik.http.routers.gcare-demo-login.rule: Host(`gcare-demo.devfor.link`) && Path(`/login`) && Method(`POST`)
+      traefik.http.routers.gcare-demo-login.entrypoints: web,websecure
+      traefik.http.routers.gcare-demo-login.tls: "true"
+      traefik.http.routers.gcare-demo-login.priority: "100"
+      traefik.http.routers.gcare-demo-login.service: gcare-demo
+      traefik.http.routers.gcare-demo-login.middlewares: crowdsec-bouncer@file,global-ratelimit@file,gcare-demo-login-limit
+      traefik.http.middlewares.gcare-demo-login-limit.ratelimit.average: "10"
+      traefik.http.middlewares.gcare-demo-login-limit.ratelimit.period: 1m
+      traefik.http.middlewares.gcare-demo-login-limit.ratelimit.burst: "5"
+      traefik.http.services.gcare-demo.loadbalancer.server.port: "8080"
+
+  gcare:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    network_mode: "service:clamav"
+    depends_on:
+      - clamav
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:?POSTGRES_HOST required}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB required}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required}
+      GCARE_CRYPTO_KEY_ID: ${GCARE_CRYPTO_KEY_ID:?GCARE_CRYPTO_KEY_ID required}
+      GCARE_CRYPTO_KEY: ${GCARE_CRYPTO_KEY:?GCARE_CRYPTO_KEY required}
+
+networks:
+  traefik:
+    name: traefik_default
+    external: true
+  postgres:
+    name: postgres_default
+    external: true

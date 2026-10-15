@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+.claude
+.orca
+.cursor
+target
+node_modules
+tools
+docs
+db
+*.log

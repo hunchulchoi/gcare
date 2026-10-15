@@ -143,3 +143,11 @@ KRDS 기준은 [공식 개발자 가이드](https://www.krds.go.kr/html/site/out
 ## 배포 보안 설정 — ICARE-53
 
 TLS는 프록시/컨테이너에서 종료한다. 프록시는 `X-Forwarded-Proto`를 전달하고 Tomcat은 이를 신뢰하도록(`RemoteIpValve`) 설정해야 HSTS가 나간다. 세션 쿠키는 기본 Secure·HttpOnly이며 로컬 HTTP 개발에서만 `-Dgcare.session.cookie-secure=false`를 쓴다. 세션 비활동 만료는 30분(개발 가정)이다. SameSite는 Tomcat `CookieProcessor` 설정으로 별도 적용한다. CSP·SRI와 절충은 [docs/access-control.md](docs/access-control.md#icare-53-전송세션cspsri-헤더)를 따른다.
+
+## 데모 배포 (gcare-demo.devfor.link)
+
+- `compose.deploy.yaml`과 `deploy/Dockerfile`로 Portainer Git 스택을 만든다. 이미지는 Maven(JDK 8)으로 빌드한 WAR를 Tomcat 9(JDK 8)에 `ROOT`로 올린다.
+- DB 접속 정보와 데이터 암호화 키는 Portainer 스택 환경변수로만 넣는다(`compose.deploy.yaml` 머리말 참고). 저장소와 이미지에는 비밀값이 없다.
+- TLS는 Cloudflare 터널과 Traefik에서 끝난다. Tomcat은 `RemoteIpValve`로 `X-Forwarded-Proto`를 받아 HSTS·Secure 쿠키를 적용한다.
+- 태그를 Forgejo에 푸시하면 Forgejo 웹훅이 Portainer 스택 웹훅을 호출해 다시 빌드·배포한다.
+- 로컬 확인: `docker build -f deploy/Dockerfile -t gcare-demo:local .` 후 `tools/stage-run` 구성으로 실행한다.
