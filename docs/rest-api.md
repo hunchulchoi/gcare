@@ -251,3 +251,10 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 응답 `{caregiverId, publishedAt(epoch ms), fields}`. `fields`는 발행 시점의 공개 규칙에 허용된 필드만이며 검색 요약과 상세가 같은 값을 쓴다. 연락처·이름·주소·증빙은 포함하지 않는다.
 - 현재 승인(모든 최신 항목 결정이 APPROVE이고 유효)이 아니거나 공개 규칙이 없어 발행본이 없으면 404 `PUBLIC_PROFILE_NOT_FOUND`다. ADMIN은 최신 발행본을 승인 여부와 무관하게 볼 수 있고 `active`, `versionNo`, `submissionId`, `ruleRevision`, `rulePolicyVersion`이 추가된다.
 - 오류: 400 `INVALID_CAREGIVER_IDENTIFIER`, 403 `ACCESS_DENIED|REQUIRED_CONSENT_MISSING`, 404, 503 `PUBLIC_PROFILE_STORAGE_UNAVAILABLE`. 쓰기 메서드는 없다. 발행은 심사 결정 저장과 공개 규칙 저장이 내부에서 수행한다. 상세 가정은 [공개 범위 적용](review-categories.md#공개-범위-적용과-승인-공개본--icare-14).
+
+### 매칭 전이의 업무 기록 메모와 데모 알림 미리보기 (ICARE-58 체크포인트 2 · ICARE-42)
+
+- `POST /api/match-requests`: 선택 필드 `note: {body, visibility}`. `POST /api/match-requests/{id}/cancel`, `/confirm`, `POST /api/caregiver/match-requests/{id}/approve`, `/decline`, `/confirm`: 본문은 선택이며 `{ "note": {body, visibility} }`를 받을 수 있다. 본문 없는 호출은 그대로 동작한다. `visibility`는 `PUBLIC` 또는 `INTERNAL`, `body`는 1~2,000자. 잘못된 메모는 400 `INVALID_MATCH_NOTE`, 확정 재전송 시 다른 메모는 409 `MATCH_NOTE_CONFLICT`.
+- 위 전이 응답과 관리자 심사 결정 생성 응답(`PUT /api/admin/profile-submissions/{submissionId}/decisions/{id}`)에 `notificationPreviews: []`가 포함된다. 데모 발송기일 때 해당 행동이 만든 알림의 표시용 내용(`demo, template, title, body, values, message`)이 들어가며 수신자 식별값·연락처는 없다.
+- `GET /api/work-notes`와 `POST /api/work-notes`는 `subjectType=MATCH_REQUEST`, `subjectId={matchRequestId}`를 지원한다(당사자 이용자·돌보미와 관리자, 그 외 404).
+- 화면: `GET /user/match-requests/{id}/work-notes`, `GET /caregiver/match-requests/{id}/work-notes`(당사자가 아니면 404).

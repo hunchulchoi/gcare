@@ -15,6 +15,8 @@ public class MatchEvent {
     @Lob @Column(name="evidence_snapshot",updatable=false) private String evidenceSnapshot;
     @Temporal(TemporalType.TIMESTAMP) @Column(name="occurred_at",nullable=false,updatable=false) private Date occurredAt;
     protected MatchEvent() { }
+    public String getEventId(){return eventId;}
+    public MatchRequest getRequest(){return request;}
     public MatchEvent(MatchRequest request,String owner) {
         this(request,owner,null,"REQUESTED",request.getCreatedAt());
     }

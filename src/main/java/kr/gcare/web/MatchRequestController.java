@@ -27,15 +27,15 @@ public class MatchRequestController {
         return new ResponseEntity<>(service.create(auth,input),HttpStatus.CREATED);
     }
     @PostMapping("/api/match-requests/{matchRequestId}/cancel") public Map<String,Object> cancel(Authentication auth,
-            @PathVariable("matchRequestId") String id){return service.cancel(auth,id);}
+            @PathVariable("matchRequestId") String id,@RequestBody(required=false) MatchTransitionInput input){return service.cancel(auth,id,note(input));}
     @PostMapping("/api/caregiver/match-requests/{matchRequestId}/approve") public Map<String,Object> approve(Authentication auth,
-            @PathVariable("matchRequestId") String id){return service.approve(auth,id);}
+            @PathVariable("matchRequestId") String id,@RequestBody(required=false) MatchTransitionInput input){return service.approve(auth,id,note(input));}
     @PostMapping("/api/caregiver/match-requests/{matchRequestId}/decline") public Map<String,Object> decline(Authentication auth,
-            @PathVariable("matchRequestId") String id){return service.decline(auth,id);}
+            @PathVariable("matchRequestId") String id,@RequestBody(required=false) MatchTransitionInput input){return service.decline(auth,id,note(input));}
     @PostMapping("/api/match-requests/{matchRequestId}/confirm") public Map<String,Object> confirmUser(Authentication auth,
-            @PathVariable("matchRequestId") String id){return service.confirmUser(auth,id);}
+            @PathVariable("matchRequestId") String id,@RequestBody(required=false) MatchTransitionInput input){return service.confirmUser(auth,id,note(input));}
     @PostMapping("/api/caregiver/match-requests/{matchRequestId}/confirm") public Map<String,Object> confirmCaregiver(Authentication auth,
-            @PathVariable("matchRequestId") String id){return service.confirmCaregiver(auth,id);}
+            @PathVariable("matchRequestId") String id,@RequestBody(required=false) MatchTransitionInput input){return service.confirmCaregiver(auth,id,note(input));}
     @PostMapping("/api/caregiver/match-requests/{matchRequestId}/sensitive-access") public Map<String,Object> sensitiveAccess(Authentication auth,
             @PathVariable("matchRequestId") String id){return service.sensitiveAccess(auth,id);}
     @GetMapping("/api/match-requests") public Map<String,Object> list(Authentication auth,@RequestParam(value="page",defaultValue="0")int page,
@@ -53,6 +53,7 @@ public class MatchRequestController {
             throw new MatchRequestFailure(403,"ACCESS_DENIED");
         return service.caregiverList(auth,page,size,status,from,to,q,sort);
     }
+    private static WorkNoteDraft note(MatchTransitionInput input){return input==null?null:input.note;}
     @ExceptionHandler(MatchRequestFailure.class) public ResponseEntity<Map<String,String>> failure(MatchRequestFailure failure){return error(failure.getStatus(),failure.getCode());}
     @ExceptionHandler(ConsentFailure.class) public ResponseEntity<Map<String,String>> consent(ConsentFailure failure){return error(failure.getStatus(),failure.getCode());}
     @ExceptionHandler(DataIntegrityViolationException.class) public ResponseEntity<Map<String,String>> conflict(Exception ignored){return error(409,"MATCH_WRITE_CONFLICT");}

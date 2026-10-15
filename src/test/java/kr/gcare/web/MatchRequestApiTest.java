@@ -54,7 +54,7 @@ public class MatchRequestApiTest {
     }
     @After public void cleanup() {
         if(jdbc==null)return;
-        for(String table:Arrays.asList("gcare_match_confirmed_schedule","gcare_match_event","gcare_match_request_child","gcare_match_request","gcare_demand_child_snapshot","gcare_care_demand_snapshot","gcare_demand_child","gcare_care_demand","gcare_child"))
+        for(String table:Arrays.asList("gcare_work_note","gcare_notification_attempt","gcare_notification_dispatch","gcare_notification_event","gcare_match_confirmed_schedule","gcare_match_event","gcare_match_request_child","gcare_match_request","gcare_demand_child_snapshot","gcare_care_demand_snapshot","gcare_demand_child","gcare_care_demand","gcare_child"))
             if(!jdbc.queryForList("select table_name from information_schema.tables where table_name=?",table.toUpperCase(Locale.ROOT)).isEmpty())jdbc.update("delete from "+table);
         if(context!=null)((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().remove("match-test-policy");
         if(caregivers!=null){caregivers.cleanup();caregivers=null;}
@@ -601,7 +601,9 @@ public class MatchRequestApiTest {
     }
     @Test public void confirmingSameSideTwiceDoesNotAddEvidenceOrTouchTimestamp()throws Exception {
         String id=create(snapshot(child()),"caregiver-a");JsonNode first=json.readTree(confirmMatch(user,id,false,200).getResponse().getContentAsString());
-        JsonNode again=json.readTree(confirmMatch(user,id,false,200).getResponse().getContentAsString());assertEquals(first,again);
+        JsonNode again=json.readTree(confirmMatch(user,id,false,200).getResponse().getContentAsString());
+        assertEquals(1,first.get("notificationPreviews").size());assertEquals(0,again.get("notificationPreviews").size());
+        ((com.fasterxml.jackson.databind.node.ObjectNode)first).remove("notificationPreviews");((com.fasterxml.jackson.databind.node.ObjectNode)again).remove("notificationPreviews");assertEquals(first,again);
         assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id=? and evidence_snapshot is not null and evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%'",Integer.class,id).intValue());
         assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());
     }
@@ -740,5 +742,141 @@ public class MatchRequestApiTest {
             for(Future<Integer> call:calls)statuses.add(call.get(20,TimeUnit.SECONDS));Collections.sort(statuses);assertEquals(Arrays.asList(201,409),statuses);
             assertEquals(3,jdbc.queryForObject("select count(*) from gcare_match_request where status='REQUESTED'",Integer.class).intValue());
         }finally{start.countDown();executor.shutdownNow();}
+    }
+
+    // ---- ICARE-58 checkpoint 2 (work notes on transitions) and ICARE-42 (demo notification previews) ----
+    private com.fasterxml.jackson.databind.node.ObjectNode noteBody(String visibility,String text) {
+        com.fasterxml.jackson.databind.node.ObjectNode n=json.createObjectNode();n.put("visibility",visibility);n.put("body",text);return n;
+    }
+    private MvcResult postJson(Authentication actor,String path,Object content,int expected) throws Exception {
+        return mvc.perform(post(path).with(authentication(actor)).with(csrf()).contentType("application/json").content(json.writeValueAsString(content)))
+            .andExpect(status().is(expected)).andReturn();
+    }
+    private com.fasterxml.jackson.databind.node.ObjectNode withNote(com.fasterxml.jackson.databind.node.ObjectNode note) {
+        com.fasterxml.jackson.databind.node.ObjectNode n=json.createObjectNode();if(note!=null)n.set("note",note);return n;
+    }
+    private JsonNode view(MvcResult r) throws Exception {return json.readTree(r.getResponse().getContentAsString());}
+    /** The single match event of the request matching the SQL condition (fails when none or several match). */
+    private String eventId(String requestId,String condition) {
+        return jdbc.queryForObject("select event_id from gcare_match_event where match_request_id=? and "+condition,String.class,requestId);
+    }
+    private static final String CONFIRM_EVIDENCE="evidence_snapshot is not null and evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%'";
+    private JsonNode timeline(Authentication actor,String requestId,int expected) throws Exception {
+        return view(mvc.perform(get("/api/work-notes").with(authentication(actor)).param("subjectType","MATCH_REQUEST").param("subjectId",requestId))
+            .andExpect(status().is(expected)).andReturn());
+    }
+    private void cleanupNotes() {
+        jdbc.update("delete from gcare_work_note");jdbc.update("delete from gcare_notification_attempt");
+        jdbc.update("delete from gcare_notification_dispatch");jdbc.update("delete from gcare_notification_event");
+    }
+    private com.fasterxml.jackson.databind.node.ObjectNode standalone(String id,String visibility,String text) {
+        com.fasterxml.jackson.databind.node.ObjectNode n=noteBody(visibility,text);n.put("subjectType","MATCH_REQUEST");n.put("subjectId",id);return n;
+    }
+    private String stage(String requestId,String stage) {
+        return jdbc.queryForObject("select linked_event_id from gcare_work_note where subject_id=? and stage=?",String.class,requestId,stage);
+    }
+    @Test public void transitionsLinkOptionalNotesToTheirMatchEventAndStayBackwardCompatible() throws Exception {
+        cleanupNotes();Authentication cg=caregiver("note-caregiver");Authentication other=caregiver("note-other");
+        caregivers.approve("note-caregiver");
+        Map<String,Object> create=new LinkedHashMap<>();create.put("demandSnapshotId",snapshot(child()));create.put("caregiverId","note-caregiver");create.put("note",noteBody("PUBLIC","신청합니다"));
+        String id=view(postJson(user,"/api/match-requests",create,201)).get("matchRequestId").asText();
+        assertEquals(eventId(id,"from_status is null"),stage(id,"MATCH_REQUESTED"));
+        postJson(cg,"/api/caregiver/match-requests/"+id+"/approve",withNote(noteBody("INTERNAL","내부 승인 메모")),200);
+        assertEquals(eventId(id,"to_status='APPROVED'"),stage(id,"MATCH_APPROVED"));
+        postJson(user,"/api/match-requests/"+id+"/confirm",withNote(noteBody("PUBLIC","이용자 확정")),200);
+        assertEquals(eventId(id,"actor_role='USER' and "+CONFIRM_EVIDENCE),stage(id,"MATCH_CONFIRMED_USER"));
+        postJson(cg,"/api/caregiver/match-requests/"+id+"/confirm",withNote(noteBody("PUBLIC","돌보미 확정")),200);
+        assertEquals(eventId(id,"actor_role='CAREGIVER' and "+CONFIRM_EVIDENCE),stage(id,"MATCH_CONFIRMED_CAREGIVER"));
+        assertEquals(4,jdbc.queryForObject("select count(*) from gcare_work_note where subject_id=?",Integer.class,id).intValue());
+        // Parties see PUBLIC notes and only their own INTERNAL notes; strangers cannot tell the request exists.
+        assertEquals(3,timeline(user,id,200).get("total").asInt());
+        assertEquals(4,timeline(cg,id,200).get("total").asInt());
+        Authentication strangerUser=member("note-stranger-user","Synthetic",MemberRole.USER);consents.changeOwn(strangerUser,"terms",1,ConsentState.AGREED,-1L);
+        timeline(other,id,404);timeline(strangerUser,id,404);
+        mvc.perform(post("/api/work-notes").with(authentication(user)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString()).contentType("application/json")
+            .content(json.writeValueAsString(standalone(id,"PUBLIC","이용자 추가 메모")))).andExpect(status().isCreated());
+        mvc.perform(post("/api/work-notes").with(authentication(other)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString()).contentType("application/json")
+            .content(json.writeValueAsString(standalone(id,"PUBLIC","x")))).andExpect(status().isNotFound());
+    }
+    @Test public void cancelAndDeclineAcceptNotesAndInvalidNotesAreRejectedWithoutWriting() throws Exception {
+        cleanupNotes();Authentication cg=caregiver("note-caregiver-b");
+        String id=create(snapshot(child()),"note-caregiver-b");
+        postJson(user,"/api/match-requests/"+id+"/cancel",withNote(noteBody("PUBLIC"," ")),400);
+        postJson(user,"/api/match-requests/"+id+"/cancel",withNote(noteBody("SECRET","x")),400);
+        assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));
+        postJson(user,"/api/match-requests/"+id+"/cancel",withNote(noteBody("PUBLIC","사정이 생겼습니다")),200);
+        assertEquals(eventId(id,"to_status='CANCELLED'"),stage(id,"MATCH_CANCELLED"));
+        String second=create(snapshot(child()),"note-caregiver-b");
+        postJson(cg,"/api/caregiver/match-requests/"+second+"/decline",withNote(noteBody("PUBLIC","일정이 맞지 않습니다")),200);
+        assertEquals(eventId(second,"to_status='CANCELLED'"),stage(second,"MATCH_DECLINED"));
+    }
+    @Test public void confirmReplayWithADifferentNoteConflictsAndTheSameOrNoNoteIsIdempotent() throws Exception {
+        cleanupNotes();String id=create(snapshot(child()),"note-caregiver-c");
+        postJson(user,"/api/match-requests/"+id+"/confirm",withNote(noteBody("PUBLIC","확정합니다")),200);
+        postJson(user,"/api/match-requests/"+id+"/confirm",withNote(noteBody("PUBLIC","확정합니다")),200);
+        postJson(user,"/api/match-requests/"+id+"/confirm",withNote(noteBody("PUBLIC","다른 내용")),409);
+        confirmMatch(user,id,false,200);
+        assertEquals(1,jdbc.queryForObject("select count(*) from gcare_work_note where subject_id=?",Integer.class,id).intValue());
+    }
+    @Test public void failedNotePersistenceRollsBackTheTransitionAndItsNotificationEvents() throws Exception {
+        caregivers.approve("note-caregiver-d");cleanupNotes();Authentication cg=caregiver("note-caregiver-d");String snapshot=snapshot(child());
+        jdbc.execute("alter table gcare_work_note add constraint synthetic_fail_note check (stage='NOTE')");
+        try {
+            Map<String,Object> create=new LinkedHashMap<>();create.put("demandSnapshotId",snapshot);create.put("caregiverId","note-caregiver-d");create.put("note",noteBody("PUBLIC","실패해야 합니다"));
+            postJson(user,"/api/match-requests",create,409);
+            assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_request",Integer.class).intValue());
+            assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class).intValue());
+            assertEquals(0,jdbc.queryForObject("select count(*) from gcare_notification_event",Integer.class).intValue());
+            jdbc.execute("alter table gcare_work_note drop constraint synthetic_fail_note");
+            String id=create(snapshot(child()),"note-caregiver-d");int events=jdbc.queryForObject("select count(*) from gcare_notification_event",Integer.class);
+            jdbc.execute("alter table gcare_work_note add constraint synthetic_fail_note check (stage='NOTE')");
+            postJson(cg,"/api/caregiver/match-requests/"+id+"/approve",withNote(noteBody("PUBLIC","실패")),409);
+            assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));
+            assertEquals(events,jdbc.queryForObject("select count(*) from gcare_notification_event",Integer.class).intValue());
+        } finally {
+            try{jdbc.execute("alter table gcare_work_note drop constraint synthetic_fail_note");}catch(RuntimeException ignored){ }
+        }
+    }
+    @Test public void noPreviewsAreReturnedWhenTheSenderIsNotTheDemoBuildButEventsAreStillRecorded() throws Exception {
+        cleanupNotes();
+        ((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().addFirst(new MapPropertySource("sender-off",Collections.<String,Object>singletonMap("gcare.notification.sender","disabled")));
+        try {
+            JsonNode created=view(request(user,snapshot(child()),"note-caregiver-f",201));
+            assertEquals(0,created.get("notificationPreviews").size());
+            assertEquals(1,jdbc.queryForObject("select count(*) from gcare_notification_event where event_kind='MATCH_REQUESTED'",Integer.class).intValue());
+        } finally {((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().remove("sender-off");}
+    }
+    @Test public void workNotePagesOpenOnlyForTheTwoPartiesAndEmbedTheTimeline() throws Exception {
+        Authentication cg=caregiver("note-caregiver-g");String id=create(snapshot(child()),"note-caregiver-g");
+        mvc.perform(get("/user/match-requests/"+id+"/work-notes").with(authentication(user))).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control","no-store")).andExpect(content().string(org.hamcrest.Matchers.containsString("data-work-notes")))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("data-subject-type=\"MATCH_REQUEST\""))).andExpect(content().string(org.hamcrest.Matchers.containsString("data-subject-id=\""+id+"\"")));
+        mvc.perform(get("/caregiver/match-requests/"+id+"/work-notes").with(authentication(cg))).andExpect(status().isOk())
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("data-subject-type=\"MATCH_REQUEST\"")));
+        mvc.perform(get("/caregiver/match-requests/"+id+"/work-notes").with(authentication(caregiver("note-caregiver-h")))).andExpect(status().isNotFound());
+        mvc.perform(get("/user/match-requests/"+id+"/work-notes").with(authentication(member("another-owner","Synthetic",MemberRole.USER)))).andExpect(status().isNotFound());
+        mvc.perform(get("/user/match-requests/not-a-uuid/work-notes").with(authentication(user))).andExpect(status().isNotFound());
+        mvc.perform(get("/user/match-requests").with(authentication(user))).andExpect(status().isOk());
+    }
+    private String recipient(String key) {
+        return jdbc.queryForObject("select recipient_member_id from gcare_notification_event where business_send_key=?",String.class,key);
+    }
+    @Test public void transitionsCreateOutboxEventsForTheCounterpartAndReturnSafeDemoPreviews() throws Exception {
+        cleanupNotes();Authentication cg=caregiver("note-caregiver-e");
+        JsonNode created=view(request(user,snapshot(child()),"note-caregiver-e",201));String id=created.get("matchRequestId").asText();
+        assertEquals(1,created.get("notificationPreviews").size());JsonNode preview=created.get("notificationPreviews").get(0);
+        assertTrue(preview.get("demo").asBoolean());assertTrue(preview.get("message").asText().contains("데모 버전입니다"));assertTrue(preview.get("title").asText().startsWith("[데모]"));
+        String text=preview.toString();for(String secret:Arrays.asList("recipientMemberId","memberId","dispatchId","note-caregiver-e","match-owner","phone","contact","address"))assertFalse(secret,text.contains(secret));
+        assertEquals("note-caregiver-e",recipient("MATCH_REQUESTED:"+eventId(id,"from_status is null")));
+        assertEquals(1,view(decide(cg,id,"approve",200)).get("notificationPreviews").size());
+        assertEquals("match-owner",recipient("MATCH_APPROVED:"+eventId(id,"to_status='APPROVED'")));
+        assertEquals(1,view(confirmMatch(user,id,false,200)).get("notificationPreviews").size());
+        assertEquals("note-caregiver-e",recipient("MATCH_CONFIRMED:"+eventId(id,"actor_role='USER' and "+CONFIRM_EVIDENCE)));
+        assertEquals(0,view(confirmMatch(user,id,false,200)).get("notificationPreviews").size());
+        confirmMatch(cg,id,true,200);String finalEvent=eventId(id,"actor_role='CAREGIVER' and "+CONFIRM_EVIDENCE);
+        assertEquals(2,jdbc.queryForObject("select count(*) from gcare_notification_event where business_send_key like ?",Integer.class,"MATCH_CONFIRMED:"+finalEvent+"%").intValue());
+        String second=create(snapshotAt(5000L,6000L,child()),"note-caregiver-e");decide(cg,second,"decline",200);
+        assertEquals("match-owner",recipient("MATCH_DECLINED:"+eventId(second,"to_status='CANCELLED'")));
+        assertEquals(jdbc.queryForObject("select count(*) from gcare_notification_event",Integer.class),jdbc.queryForObject("select count(distinct business_send_key) from gcare_notification_event",Integer.class));
     }
 }

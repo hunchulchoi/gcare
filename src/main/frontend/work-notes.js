@@ -5,7 +5,9 @@ const own=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const VISIBILITY={PUBLIC:'당사자·관리자 공개',INTERNAL:'관리자 전용(내부)'};
 const ROLES={ADMIN:'관리자',CAREGIVER:'돌보미',USER:'이용자'};
-const STAGES={NOTE:'메모',PROFILE_SUBMITTED:'사전정보 제출',REVIEW_APPROVE:'심사 항목 승인',REVIEW_SUPPLEMENT:'심사 보완 요청',REVIEW_REJECT:'심사 반려'};
+const STAGES={NOTE:'메모',PROFILE_SUBMITTED:'사전정보 제출',REVIEW_APPROVE:'심사 항목 승인',REVIEW_SUPPLEMENT:'심사 보완 요청',REVIEW_REJECT:'심사 반려',
+  MATCH_REQUESTED:'돌봄 신청',MATCH_CANCELLED:'신청 취소',MATCH_APPROVED:'돌보미 승인',MATCH_DECLINED:'돌보미 거절',MATCH_CONFIRMED_USER:'이용자 확정',MATCH_CONFIRMED_CAREGIVER:'돌보미 확정'};
+export const WORK_NOTE_VISIBILITY=VISIBILITY;
 
 export function workNoteInputError(input) {
   if(!input||!own(VISIBILITY,input.visibility))return '공개 범위를 선택해 주세요.';

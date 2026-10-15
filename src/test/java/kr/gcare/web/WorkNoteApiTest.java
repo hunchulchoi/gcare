@@ -158,7 +158,7 @@ public class WorkNoteApiTest {
         mvc.perform(post(caregiver,UUID.randomUUID().toString(),valid).content("{\"subjectType\":\"PROFILE_SUBMISSION\",\"subjectId\":\""+submission+"\",\"visibility\":\"PUBLIC\",\"body\":\"\\ud800\"}"))
             .andExpect(status().isBadRequest());
         write(caregiver,UUID.randomUUID().toString(),note("PROFILE_SUBMISSION",submission,"SECRET","x"),400);
-        write(caregiver,UUID.randomUUID().toString(),note("MATCH_REQUEST",submission,"PUBLIC","x"),400);
+        write(caregiver,UUID.randomUUID().toString(),note("VOUCHER_CLAIM",submission,"PUBLIC","x"),400);
         write(caregiver,UUID.randomUUID().toString(),note("PROFILE_SUBMISSION","bad","PUBLIC","x"),400);
         ObjectNode forged=valid.deepCopy();forged.put("authorMemberId","note-admin");write(caregiver,UUID.randomUUID().toString(),forged,400);
         ObjectNode staged=valid.deepCopy();staged.put("stage","REVIEW_APPROVE");write(caregiver,UUID.randomUUID().toString(),staged,400);
