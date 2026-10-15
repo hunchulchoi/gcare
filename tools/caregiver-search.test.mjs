@@ -67,3 +67,13 @@ test('list errors map to retry guidance',async()=>{
   assert.match(errorMessage(403,'ACCESS_DENIED'),/권한|동의/);
   assert.match(errorMessage(500,undefined),/다시 조회/);
 });
+
+test('satisfaction summary text shows the average with count or a shortage notice',async()=>{
+  const {satisfactionText}=await load();
+  assert.equal(satisfactionText({average:4.3,count:12,insufficient:false}),'평균 4.3 (12건)');
+  assert.equal(satisfactionText({average:4,count:3,insufficient:false}),'평균 4.0 (3건)');
+  assert.equal(satisfactionText({average:null,count:2,insufficient:true}),'후기 부족 (2건)');
+  assert.equal(satisfactionText({average:null,count:0,insufficient:true}),'후기 부족 (0건)');
+  assert.equal(satisfactionText(undefined),'-');
+  assert.equal(satisfactionText({average:'<b>',count:1,insufficient:false}),'-');
+});

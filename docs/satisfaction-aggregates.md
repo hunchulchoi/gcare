@@ -121,3 +121,18 @@
 2. ICARE-35 후속: 분모·소수점·마스킹·노출제한·재계산 합의 후 읽기 전용 집계 계약.
 3. ICARE-20/19: 공개 카드·검색 정렬에 집계 필드 연결(합의 후).
 4. 문서만으로 집계 API·검색·관심 화면 완료 처리하지 않는다.
+
+---
+
+## 7. 구현 결과 — 평균 만족도 (ICARE-35)
+
+공단 합의 전 임의 결정이다([정책 협의 §8](policy-consultation.md)). 위 3절의 후보 중 아래를 적용했다.
+
+- 집계 대상: `completed = true`이고 `usageFlag = USED`이며 `score`가 있는 후기. 미이용·미완료·점수 없는 행은 제외한다. 블라인드·신고 제외는 해당 기능이 없어 적용하지 않는다.
+- 표시 정책: `SatisfactionAggregatePolicy` 인터페이스, 기본 `DefaultSatisfactionAggregatePolicy`. 평균은 소수 첫째 자리 반올림(HALF_UP)이고 후기 3건 이상일 때만 평균을 낸다. 3건 미만이면 `average=null`, `insufficient=true`와 건수만 반환한다.
+- 응답 필드 `satisfaction{average|null, count, insufficient}`: 공개 프로필(`GET /api/caregivers/{id}/public-profile`), 검색 항목(`GET /api/caregivers`), 관심 목록의 `AVAILABLE` 항목에 포함한다. 후기 본문·개별 점수는 노출하지 않는다.
+- 검색 정렬 `rating,desc|asc`: 평균 순, 평균이 없는 돌보미는 마지막, 동률은 돌보미 식별자 오름차순이다.
+- 일괄 집계: `SatisfactionAggregateService`가 대상 돌보미 식별자 묶음(500건 단위)을 한 번의 GROUP BY 질의로 집계한다. 돌보미별 조회는 없다. 검색은 `rating` 정렬일 때 필터 후 전체 대상에, 그 외에는 현재 페이지 항목에만 집계한다.
+- 후기 수정(ICARE-32)은 즉시 집계에 반영된다. 별도 캐시나 집계 테이블이 없다(마이그레이션 없음).
+- 화면: 검색 표 "평균 만족도" 열(정렬 가능)과 상세 패널, 관심 목록 열에 "평균 4.3 (12건)" 또는 "후기 부족 (2건)"을 표시한다.
+- 미검증: 브라우저 검수, 운영 DB의 집계 질의 실행 계획, 후기 대량 데이터 성능.

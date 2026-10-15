@@ -67,7 +67,7 @@ public class CaregiverSearchApiTest {
         if(context!=null)((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().remove("search-policy");
     }
     private void clean() {
-        for(String table:Arrays.asList("gcare_calendar_slot_snapshot","gcare_calendar_slot","gcare_match_confirmed_schedule","gcare_match_event","gcare_match_request_child","gcare_match_request","gcare_demand_child_snapshot","gcare_care_demand_snapshot","gcare_demand_child","gcare_care_demand","gcare_child"))
+        for(String table:Arrays.asList("gcare_favorite_caregiver","gcare_satisfaction_review","gcare_calendar_slot_snapshot","gcare_calendar_slot","gcare_match_confirmed_schedule","gcare_match_event","gcare_match_request_child","gcare_match_request","gcare_demand_child_snapshot","gcare_care_demand_snapshot","gcare_demand_child","gcare_care_demand","gcare_child"))
             if(!jdbc.queryForList("select table_name from information_schema.tables where table_name=?",table.toUpperCase(Locale.ROOT)).isEmpty())jdbc.update("delete from "+table);
     }
     private void rule(String... fields) {
@@ -107,6 +107,60 @@ public class CaregiverSearchApiTest {
             .content("{\"demandSnapshotId\":\""+snapshot+"\",\"caregiverId\":\""+caregiver+"\"}")).andReturn(),"matchRequestId");
     }
 
+    private void review(String caregiver,String usage,Integer score,boolean completed) {
+        String demand=UUID.randomUUID().toString(),snapshot=UUID.randomUUID().toString(),id=UUID.randomUUID().toString();
+        jdbc.update("insert into gcare_care_demand (demand_id,member_id,create_request_key,write_status,revision,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            demand,"search-user",UUID.randomUUID().toString(),"COMPLETE",0,new Timestamp(0),new Timestamp(0));
+        jdbc.update("insert into gcare_care_demand_snapshot (demand_snapshot_id,demand_id,member_id,snapshot_no,source_revision,condition_payload,captured_at,address_detail_enc) values(?,?,?,?,?,?,?,?)",
+            snapshot,demand,"search-user",1,0,"synthetic unread payload",new Timestamp(0),new byte[]{1,2,3});
+        jdbc.update("insert into gcare_match_request (match_request_id,member_id,demand_id,demand_snapshot_id,caregiver_id,status,care_start_at,care_end_at,user_confirmed,caregiver_confirmed,user_confirmed_at,caregiver_confirmed_at,confirmed_at,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            id,"search-user",demand,snapshot,caregiver,"CONFIRMED",1000,2000,true,true,new Timestamp(0),new Timestamp(0),new Timestamp(0),new Timestamp(0),new Timestamp(0));
+        jdbc.update("insert into gcare_satisfaction_review (match_request_id,reviewer_member_id,caregiver_id,usage_flag,unused_reason_code,score,review_text_enc,completed,reviewed_at,completed_at,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?,?)",
+            id,"search-user",caregiver,usage,"USED".equals(usage)?null:"MUTUAL_CANCEL",score,new byte[]{9,9,9},completed,new Timestamp(0),new Timestamp(0),new Timestamp(0),new Timestamp(0));
+    }
+    private void ratings() {
+        caregiver("cs-r4","R1","INFANT","1","x");caregiver("cs-r2","R1","INFANT","1","x");caregiver("cs-r0","R1","INFANT","1","x");caregiver("cs-r5","R1","INFANT","1","x");
+        for(int score:new int[]{5,4,4,4})review("cs-r4","USED",score,true);
+        review("cs-r4","USED",1,false);review("cs-r4","UNUSED",null,true);
+        review("cs-r2","USED",5,true);review("cs-r2","USED",5,true);
+        for(int score:new int[]{5,5,4})review("cs-r5","USED",score,true);
+    }
+    private JsonNode item(JsonNode result,String id){for(JsonNode item:result.get("items"))if(id.equals(item.get("caregiverId").asText()))return item;fail("missing "+id);return null;}
+
+    @Test public void searchItemsShowRoundedAverageOnlyFromThreeCompletedUsedReviews() throws Exception {
+        ratings();JsonNode result=search(user,"",200);
+        JsonNode four=item(result,"cs-r4").get("satisfaction");
+        assertEquals(4.3,four.get("average").asDouble(),0.0001);assertEquals(4,four.get("count").asInt());assertFalse(four.get("insufficient").asBoolean());
+        JsonNode five=item(result,"cs-r5").get("satisfaction");
+        assertEquals(4.7,five.get("average").asDouble(),0.0001);assertEquals(3,five.get("count").asInt());assertFalse(five.get("insufficient").asBoolean());
+        JsonNode two=item(result,"cs-r2").get("satisfaction");
+        assertTrue(two.get("average").isNull());assertEquals(2,two.get("count").asInt());assertTrue(two.get("insufficient").asBoolean());
+        JsonNode none=item(result,"cs-r0").get("satisfaction");
+        assertTrue(none.get("average").isNull());assertEquals(0,none.get("count").asInt());assertTrue(none.get("insufficient").asBoolean());
+        assertFalse(result.toString().contains("reviewText"));
+    }
+    @Test public void ratingSortPutsCaregiversWithoutAverageLastInBothDirections() throws Exception {
+        ratings();
+        JsonNode desc=search(user,"sort=rating,desc",200);
+        assertEquals(Arrays.asList("cs-r5","cs-r4","cs-r0","cs-r2"),ids(desc));
+        assertEquals("rating",desc.get("sortBasis").get("field").asText());assertTrue(desc.get("sortableFields").toString().contains("rating"));
+        assertEquals(Arrays.asList("cs-r4","cs-r5","cs-r0","cs-r2"),ids(search(user,"sort=rating,asc",200)));
+        JsonNode paged=search(user,"sort=rating,desc&page=1&size=2",200);assertEquals(Arrays.asList("cs-r0","cs-r2"),ids(paged));
+        assertTrue(item(paged,"cs-r2").get("satisfaction").get("insufficient").asBoolean());
+    }
+    @Test public void publicProfileAndFavoritesShowTheSameSummary() throws Exception {
+        ratings();
+        MvcResult profile=mvc.perform(get("/api/caregivers/cs-r4/public-profile").with(authentication(user))).andExpect(status().isOk()).andReturn();
+        JsonNode view=json.readTree(profile.getResponse().getContentAsString());
+        assertEquals(4.3,view.get("satisfaction").get("average").asDouble(),0.0001);assertEquals(4,view.get("satisfaction").get("count").asInt());assertFalse(view.get("satisfaction").get("insufficient").asBoolean());
+        JsonNode lacking=json.readTree(mvc.perform(get("/api/caregivers/cs-r2/public-profile").with(authentication(user))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertTrue(lacking.get("satisfaction").get("average").isNull());assertEquals(2,lacking.get("satisfaction").get("count").asInt());assertTrue(lacking.get("satisfaction").get("insufficient").asBoolean());
+        assertFalse(profile.getResponse().getContentAsString().contains("reviewText"));
+        for(String id:new String[]{"cs-r4","cs-r2"})mvc.perform(put("/api/user/favorite-caregivers/"+id).with(authentication(user)).with(csrf())).andExpect(status().isOk());
+        JsonNode favorites=json.readTree(mvc.perform(get("/api/user/favorite-caregivers").with(authentication(user))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(4,item(favorites,"cs-r4").get("satisfaction").get("count").asInt());assertEquals(4.3,item(favorites,"cs-r4").get("satisfaction").get("average").asDouble(),0.0001);
+        assertTrue(item(favorites,"cs-r2").get("satisfaction").get("insufficient").asBoolean());
+    }
     @Test public void onlyCurrentlyApprovedCaregiversWithPublicProfileAreListedWithPublicFieldsOnly() throws Exception {
         caregiver("cs-a","R1","INFANT","12000","hello");caregiver("cs-b","R1","INFANT","9000","hi");
         caregivers.resubmit("cs-pending");

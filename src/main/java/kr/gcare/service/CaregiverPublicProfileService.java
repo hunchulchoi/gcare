@@ -23,10 +23,11 @@ public class CaregiverPublicProfileService {
     private final SensitiveFieldCipher cipher;
     private final AccessPolicy access;
     private final ConsentService consents;
+    private final SatisfactionAggregateService satisfaction;
     private final ObjectMapper json=new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     public CaregiverPublicProfileService(CaregiverProfilePublicRepository repository,ProfileVisibilityRepository rules,CaregiverApprovalService approval,
-            SensitiveFieldCipher cipher,AccessPolicy access,ConsentService consents) {
-        this.repository=repository;this.rules=rules;this.approval=approval;this.cipher=cipher;this.access=access;this.consents=consents;
+            SensitiveFieldCipher cipher,AccessPolicy access,ConsentService consents,SatisfactionAggregateService satisfaction) {
+        this.repository=repository;this.rules=rules;this.approval=approval;this.cipher=cipher;this.access=access;this.consents=consents;this.satisfaction=satisfaction;
     }
     /** Publishes the caregiver's currently approved submission under the current visibility rule unless that exact publication is already the latest. */
     @Transactional public void publishIfApproved(String caregiver) {
@@ -56,6 +57,7 @@ public class CaregiverPublicProfileService {
         if(row==null)throw new CaregiverPublicProfileFailure(404,"PUBLIC_PROFILE_NOT_FOUND");
         Map<String,Object> result=new LinkedHashMap<>();result.put("caregiverId",caregiver);result.put("publishedAt",row.getPublishedAt().getTime());
         result.put("fields",read(cipher.decrypt(row.getFields(),row.getPublicId(),caregiver,"publicProfileFields")));
+        result.put("satisfaction",satisfaction.summary(caregiver).toView());
         if(admin) {
             result.put("active",approved!=null&&approved.equals(row.getSubmissionId())&&repository.latestForSubmission(approved).getPublicId().equals(row.getPublicId()));
             result.put("versionNo",row.getVersionNo());result.put("submissionId",row.getSubmissionId());

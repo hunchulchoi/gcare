@@ -22,6 +22,13 @@ export function fieldText(key, value) {
 export function approvalText(approval) {
   return approval?.validUntil ? `${approval.validUntil}까지 유효` : '승인됨 (종료일 없음)';
 }
+/** Public satisfaction summary: average with review count, or a shortage notice. Never shows review text. */
+export function satisfactionText(summary) {
+  if (!summary || !Number.isSafeInteger(summary.count) || summary.count < 0) return '-';
+  if (summary.insufficient === true && summary.average == null) return `후기 부족 (${summary.count}건)`;
+  if (summary.insufficient === false && typeof summary.average === 'number') return `평균 ${summary.average.toFixed(1)} (${summary.count}건)`;
+  return '-';
+}
 export function availabilityText(value) {
   if (value === 'DECLARED') return '기간 전체 가능 일정 등록';
   if (value === 'NOT_DECLARED') return '가능 일정 미등록 (충돌 없음)';
@@ -73,6 +80,7 @@ const columns = [
   { id: 'careTypes', header: '돌봄 유형', enableSorting: false, accessorFn: row => fieldText('careTypes', row.fields.careTypes) },
   { id: 'qualifications', header: '자격', enableSorting: false, accessorFn: row => fieldText('qualifications', row.fields.qualifications) },
   { id: 'hourlyRate', header: '희망 시급', accessorFn: row => fieldText('desiredHourlyRate', row.fields.desiredHourlyRate) },
+  { id: 'rating', header: '평균 만족도', accessorFn: row => satisfactionText(row.satisfaction) },
   { id: 'approval', header: '승인 유효기간', enableSorting: false, accessorFn: row => approvalText(row.approval) },
   { id: 'availability', header: '일정 가능', accessorFn: row => availabilityText(row.availability) },
   { id: 'publishedAt', header: '프로필 발행', accessorFn: row => formatTime(row.publishedAt) },
@@ -339,6 +347,11 @@ export function registerCaregiverSearch(doc, dialog) {
         description.textContent = key ? fieldText(key, value) : '공개 범위로 허용된 항목이 없습니다.';
         detailList.append(term, description);
       }
+      const ratingTerm = doc.createElement('dt');
+      const ratingValue = doc.createElement('dd');
+      ratingTerm.textContent = '평균 만족도';
+      ratingValue.textContent = satisfactionText(profile.satisfaction);
+      detailList.append(ratingTerm, ratingValue);
       const request = doc.createElement('button');
       request.type = 'button';
       request.className = 'krds-btn medium primary';

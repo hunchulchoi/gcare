@@ -13,14 +13,28 @@ public class ActivityReportService {
     // Development candidates from ICARE-31; these codes do not decide fault, penalties or voucher eligibility.
     private static final Set<String> CANDIDATE_REASONS=Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "USER_NO_SHOW","USER_REFUSAL","USER_PRE_CANCEL","CAREGIVER_EMERGENCY","CAREGIVER_ABSENT","WEATHER_DISASTER","HEALTH_EPIDEMIC")));
-    private final ActivityReportRepository repository;private final AccessPolicy access;private final ConsentService consents;
-    public ActivityReportService(ActivityReportRepository repository,AccessPolicy access,ConsentService consents){this.repository=repository;this.access=access;this.consents=consents;}
+    private final ActivityReportRepository repository;private final AccessPolicy access;private final ConsentService consents;private final ReportEditPolicy policy;
+    public ActivityReportService(ActivityReportRepository repository,AccessPolicy access,ConsentService consents,ReportEditPolicy policy){this.repository=repository;this.access=access;this.consents=consents;this.policy=policy;}
     @Transactional public Map<String,Object> create(Authentication auth,String id,ActivityReportInput input) {
         String actor=actor(auth);identifier(id);consents.requireRequiredConsents(auth);
         MatchRequest request=source(id,actor,true);Date now=new Date();eligible(request,now);
         if(repository.find(id)!=null)throw new ActivityReportFailure(409,"ACTIVITY_REPORT_ALREADY_EXISTS");
         validate(input);ActivityReport report=new ActivityReport(request,actor,input.activityFlag,input.inactiveReasonCode,now);
         repository.insert(report);return view(report);
+    }
+    /** Owner edit within the policy window; the replaced values are kept as an append-only revision. Conflicts: 409 stale revision, closed window, claimed usage. */
+    @Transactional public Map<String,Object> update(Authentication auth,String id,ActivityReportInput input) {
+        String actor=actor(auth);identifier(id);consents.requireRequiredConsents(auth);
+        MatchRequest request=source(id,actor,true);Date now=new Date();eligible(request,now);
+        ActivityReport report=repository.find(id);
+        if(report==null||!actor.equals(report.getReporterMemberId()))throw new ActivityReportFailure(404,"ACTIVITY_REPORT_NOT_FOUND");
+        validate(input);if(input.expectedRevision==null)throw new ActivityReportFailure(400,"INVALID_ACTIVITY_REPORT_INPUT");
+        if(repository.claimed(id))throw new ActivityReportFailure(409,"REPORT_EDIT_LOCKED");
+        if(now.after(policy.editableUntil(report.getCreatedAt())))throw new ActivityReportFailure(409,"REPORT_EDIT_CLOSED");
+        long revision=repository.revisionCount(id)+1;
+        if(input.expectedRevision!=revision)throw new ActivityReportFailure(409,"REPORT_REVISION_STALE");
+        repository.insertRevision(new ActivityReportRevision(UUID.randomUUID().toString(),report,(int)revision,actor,now));
+        report.change(input.activityFlag,input.inactiveReasonCode,now);repository.flush();return view(report);
     }
     public Map<String,Object> get(Authentication auth,String id) {
         String actor=actor(auth);identifier(id);consents.requireRequiredConsents(auth);
@@ -55,6 +69,8 @@ public class ActivityReportService {
     private Map<String,Object> view(ActivityReport report) {
         Map<String,Object> view=new LinkedHashMap<>();view.put("matchRequestId",report.getMatchRequestId());view.put("reporterMemberId",report.getReporterMemberId());
         view.put("activityFlag",report.getActivityFlag());view.put("inactiveReasonCode",report.getInactiveReasonCode());view.put("reportedAt",report.getReportedAt());
-        view.put("createdAt",report.getCreatedAt());view.put("updatedAt",report.getUpdatedAt());view.put("editable",false);view.put("reasonCodesFinal",false);return view;
+        view.put("createdAt",report.getCreatedAt());view.put("updatedAt",report.getUpdatedAt());view.put("reasonCodesFinal",false);
+        Date until=policy.editableUntil(report.getCreatedAt());view.put("editableUntil",until);
+        view.put("editable",!repository.claimed(report.getMatchRequestId())&&!new Date().after(until));view.put("revision",repository.revisionCount(report.getMatchRequestId())+1);return view;
     }
 }

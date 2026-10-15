@@ -239,7 +239,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 후보 코드는 귀책·페널티 판정이 아니다. 실제 활동시간·activitySummary·checklistJson과 reporterMemberId·제출 시각 등 추가 필드는 이번 v0에서 받지 않는다(400 INVALID_ACTIVITY_REPORT_INPUT). 일지의 민감정보 저장·노출 및 세부 필드 정책은 후속이다.
 - 성공 POST는 201과 Location(동일 GET 경로), GET은 200이다. 응답은 matchRequestId·reporterMemberId·activityFlag·inactiveReasonCode·reportedAt·createdAt·updatedAt·`editable:false`·`reasonCodesFinal:false`만 포함한다. 시각은 서버 생성 epoch milliseconds이며 최초 제출 시각을 보존한다. 주소·아이 상세·원천 payload/암호문은 반환·복호화하지 않는다. 모든 응답은 no-store다.
 - ActivityReport는 matchRequestId PK/FK로 최대 1행이다. 매칭 요청 행 잠금 후 상태·종료·중복을 재검사하고 등록한다. 동일/다른 내용 재등록 모두 409 ACTIVITY_REPORT_ALREADY_EXISTS이며 최초 행을 덮어쓰지 않는다. 미등록 실적 조회는 404 ACTIVITY_REPORT_NOT_FOUND, 저장소 장애는 503 ACTIVITY_REPORT_STORAGE_UNAVAILABLE다.
-- 수정·삭제·돌보미 목록 API·발송은 추가하지 않는다. 돌보미 화면 `/caregiver/activity-reports`와 메뉴 '활동 실적'은 구현되어 있으며 브라우저 검수는 미검증이다. editable:false는 수정 API 미제공을 표시하며 영구적인 수정 금지 정책 합의를 의미하지 않는다. MatchRequest 상태·확정 일정·MatchEvent·민감접근 권한과 이용자 후기·바우처 적격을 변경하지 않는다.
+- 삭제·돌보미 목록 API·발송은 추가하지 않는다. 돌보미 화면 `/caregiver/activity-reports`와 메뉴 '활동 실적'은 구현되어 있으며 브라우저 검수는 미검증이다. `PUT`으로 등록 후 7일 이내 본인 수정을 제공한다(`expectedRevision` 필수, 409 `REPORT_REVISION_STALE`·`REPORT_EDIT_CLOSED`·`REPORT_EDIT_LOCKED`, 응답 `editable`·`editableUntil`·`revision`, 수정 전 값은 이력 보존). 임의 결정이며 상세는 [실적 문서 §6](activity-reports.md#6-구현-결과--본인-수정-icare-31-후속). MatchRequest 상태·확정 일정·MatchEvent·민감접근 권한과 이용자 후기·바우처 적격을 변경하지 않는다.
 - H2 TDD는 활동/미활동 후보, 본인·역할·동의·CSRF·확정/종료 경계, 민감 제외, 중복 PK 및 동시 POST 한 행을 검사한다. 운영 DB의 PK/FK·잠금·격리, 최종 사유 코드·수정 기한·결과 불일치 중재는 미검증 또는 미합의다.
 
 ## 이용·만족도·후기 — ICARE-32 B (구현 v0)
@@ -252,7 +252,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - reviewText는 v0에서 선택이며 null/빈 문자열을 허용한다. 최대 2000자·유효 UTF-8, 줄바꿈/탭 외 제어문자 금지(400 INVALID_REVIEW_TEXT)다. 추가 필드·잘못된 JSON은 400 INVALID_SATISFACTION_REVIEW_INPUT이다. reviewerMemberId·caregiverId·completed·시각·바우처 적격을 클라이언트가 지정할 수 없다.
 - 후기 본문은 기존 SensitiveFieldCipher AES-GCM으로 암호화한다. AAD는 매칭 ID·작성자 ID·satisfactionReviewText 필드에 묶는다. 본인 권한·동의·매칭 게이트 후에만 복호화하며 원천 주소·아이 상세·암호문은 반환하지 않는다. 키 누락·암호문 인증 실패는 503 SATISFACTION_REVIEW_PROTECTION_UNAVAILABLE로 차단하며 본문을 로그/오류에 기록하지 않는다.
 - 성공 POST는 201과 Location(동일 GET 경로), GET은 200, 응답은 no-store다. 응답 필드는 matchRequestId·reviewerMemberId·caregiverId·usageFlag·unusedReasonCode·score·reviewText·completed·reviewedAt·completedAt·createdAt·updatedAt·editable·policyFinal·voucherClaimEligible·voucherPolicyConnected다. 시각은 서버 생성 epoch milliseconds다.
-- 정상 제출은 `completed=true`와 completedAt을 기록한다. 이는 v0 입력 제출 완료이며 매칭 이용완료나 청구 자격 판정이 아니다. `policyFinal=false`, `editable=false`, `voucherClaimEligible`(지원 대상자·완료 USED 후기·미청구일 때 true, [ICARE-39](voucher-claims.md#8-구현-결과--icare-39)), `voucherPolicyConnected=true`를 반환한다. 후기는 비공개 본인 조회만 제공하며 공개 게시·평점 집계·발송·수정 API는 추가하지 않는다. 이용자 화면 `/user/satisfaction-reviews`와 메뉴 '만족도·후기'는 구현되어 있으며 브라우저 검수는 미검증이다. 수정 API 미제공은 최종 수정 금지 정책 합의가 아니다.
+- 정상 제출은 `completed=true`와 completedAt을 기록한다. 이는 v0 입력 제출 완료이며 매칭 이용완료나 청구 자격 판정이 아니다. `policyFinal=false`, `editable`·`editableUntil`·`revision`(7일 이내이고 청구 잠금이 없으면 수정 가능), `voucherClaimEligible`(지원 대상자·완료 USED 후기·미청구일 때 true, [ICARE-39](voucher-claims.md#8-구현-결과--icare-39)), `voucherPolicyConnected=true`를 반환한다. 후기는 비공개 본인 조회만 제공하며 공개 게시·발송 API는 추가하지 않는다. `PUT`으로 등록 후 7일 이내 본인 수정을 제공한다(실적과 같은 `expectedRevision`·오류 코드, 후기 본문은 이력에도 암호문으로 보존, [후기 문서 §6](satisfaction-reviews.md#6-구현-결과--본인-수정-icare-32-후속)). 이용자 화면 `/user/satisfaction-reviews`와 메뉴 '만족도·후기'는 구현되어 있으며 브라우저 검수는 미검증이다. 수정 기한과 청구 후 수정 금지는 합의 전 임의 결정이다.
 - SatisfactionReview는 matchRequestId PK/FK로 최대 1행이다. 요청 행 잠금 후 상태·종료·중복을 검사하며 동일/다른 내용 재등록 모두 409 SATISFACTION_REVIEW_ALREADY_EXISTS다. 미등록 조회는 404 SATISFACTION_REVIEW_NOT_FOUND, 저장소 장애는 503 SATISFACTION_REVIEW_STORAGE_UNAVAILABLE다. 최초 후기·시각을 덮어쓰지 않는다.
 - ActivityReport와 독립된 사실로 저장한다. 상충 보고의 진실값·노쇼·이용완료·청구 적격을 판정하거나 Match 상태·점유·MatchEvent·실적을 변경하지 않는다. H2 TDD 범위는 권한/동의/CSRF·종료·후보 검증·중복/동시성·암호화 저장/바꿔치기/키 누락이다. 운영 DB 잠금·격리·키 운영, 후기 게시/수정·중재·바우처 정책은 미검증 또는 미합의다.
 
@@ -260,8 +260,8 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 `GET /api/admin/activity-reviews`는 persistence 프로필의 ADMIN 전용 읽기 API다. 미인증 401, 비ADMIN/위조 principal 403, 저장소 장애 503 `ACTIVITY_REVIEW_STORAGE_UNAVAILABLE`, 모든 응답 `Cache-Control: no-store`다. 조회 대상은 `CONFIRMED`이며 `careEndAt`이 서버 현재 시각 이전인 매칭이다.
 
-- 조건: `activityReport`·`review`(`REGISTERED`|`MISSING`), `careEndFrom`·`careEndTo`(epoch ms, `[from,to)`), `q`(memberId/caregiverId 앞부분 일치, 이름 검색 아님), `sort`(`careEndAt|careStartAt`,`asc|desc`, 기본 `careEndAt,desc`), `page`, `size`(1~100). 잘못된 값은 400 `INVALID_ADMIN_ACTIVITY_REVIEW_SEARCH`, `name`/`displayName` 파라미터는 400 `INVALID_ADMIN_ACTIVITY_REVIEW_FILTER`다.
-- 응답: `{items,total,page,size,nameSearchAvailable:false}`. 각 item에 매칭 식별자·일정, 실적 등록 여부·활동 구분·사유 코드, 후기 등록 여부·이용 구분·사유 코드·점수·완료 여부, 통합 상태(`reportingStatus`)를 담는다. 후기 본문·암호문·주소·아이 정보는 반환하지 않는다.
+- 조건: `activityReport`·`review`(`REGISTERED`|`MISSING`), `careEndFrom`·`careEndTo`(epoch ms, `[from,to)`), `q`(memberId/caregiverId 앞부분 일치, 이름 검색 아님), `mismatch`(`true`면 진술 불일치만, 표시 전용), `sort`(`careEndAt|careStartAt`,`asc|desc`, 기본 `careEndAt,desc`), `page`, `size`(1~100). 잘못된 값은 400 `INVALID_ADMIN_ACTIVITY_REVIEW_SEARCH`, `name`/`displayName` 파라미터는 400 `INVALID_ADMIN_ACTIVITY_REVIEW_FILTER`다.
+- 응답: `{items,total,page,size,nameSearchAvailable:false}`. 각 item에 매칭 식별자·일정, 실적 등록 여부·활동 구분·사유 코드, 후기 등록 여부·이용 구분·사유 코드·점수·완료 여부, 통합 상태(`reportingStatus`)와 진술 불일치 표시(`mismatch`)를 담는다. 후기 본문·암호문·주소·아이 정보는 반환하지 않는다.
 - 독려 발송, 쿨다운, 이름 표시는 미구현이다. 상세는 [관리자 실적·후기 조회 초안](admin-activity-reviews.md#0-구현-현황-icare-34-체크포인트-1-읽기-전용-조회)을 본다.
 
 ## 업무 단계별 메모 — ICARE-58
@@ -280,7 +280,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 ## 승인 돌보미 공개 프로필 — ICARE-14
 
-- `GET /api/caregivers/{caregiverId}/public-profile`: USER 또는 ADMIN만 허용한다(CAREGIVER 403, 미인증 401). USER는 필수 동의를 확인한다. no-store.
+- `GET /api/caregivers/{caregiverId}/public-profile`: USER 또는 ADMIN만 허용한다(CAREGIVER 403, 미인증 401). USER는 필수 동의를 확인한다. no-store. 응답에 `satisfaction{average|null, count, insufficient}`(평균 만족도 요약, 후기 본문 없음)를 포함한다. [집계 문서 §7](satisfaction-aggregates.md#7-구현-결과--평균-만족도-icare-35)
 - 응답 `{caregiverId, publishedAt(epoch ms), fields}`. `fields`는 발행 시점의 공개 규칙에 허용된 필드만이며 검색 요약과 상세가 같은 값을 쓴다. 연락처·이름·주소·증빙은 포함하지 않는다.
 - 현재 승인(모든 최신 항목 결정이 APPROVE이고 유효)이 아니거나 공개 규칙이 없어 발행본이 없으면 404 `PUBLIC_PROFILE_NOT_FOUND`다. ADMIN은 최신 발행본을 승인 여부와 무관하게 볼 수 있고 `active`, `versionNo`, `submissionId`, `ruleRevision`, `rulePolicyVersion`이 추가된다.
 - 오류: 400 `INVALID_CAREGIVER_IDENTIFIER`, 403 `ACCESS_DENIED|REQUIRED_CONSENT_MISSING`, 404, 503 `PUBLIC_PROFILE_STORAGE_UNAVAILABLE`. 쓰기 메서드는 없다. 발행은 심사 결정 저장과 공개 규칙 저장이 내부에서 수행한다. 상세 가정은 [공개 범위 적용](review-categories.md#공개-범위-적용과-승인-공개본--icare-14).
@@ -288,8 +288,8 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 ## 승인 돌보미 검색 — ICARE-19
 
 - `GET /api/caregivers`: USER만 허용(CAREGIVER·ADMIN 403, 미인증 401), 필수 동의 확인, no-store, 읽기 전용. 본인 식별자는 결과에서 제외한다.
-- 조건(모두 query parameter, 모두 선택): `regionCode`, `careType`, `qualification`, `ageBand`(각 64자, 공개 프로필 값과 정확 일치), `maxHourlyRate`(0 이상 숫자), `q`(100자, 식별자·자기소개·자격·경력 부분 일치), `careStartAt`·`careEndAt`(epoch ms, 함께 지정, end가 start보다 뒤), `declaredAvailable`(true/false, 기간 필요), `demandSnapshotId`(본인 소유 수요 사본, 기간 미지정 시 사본 일정을 기간으로 사용), `sort`(`publishedAt|hourlyRate|availability` + `,asc|desc`, 기본 `publishedAt,desc`), `page`(0~1000000), `size`(1~100, 기본 20).
-- 응답 `{items, total, page, size, sortBasis, filterableFields, sortableFields, period?, demandSlots?}`. `items[]`는 `{caregiverId, publishedAt, fields, approval:{validUntil}, availability(NOT_REQUESTED|DECLARED|NOT_DECLARED), alreadyRequested?}`이며 `fields`는 공개 프로필 API와 같은 공개 필드뿐이다. `validUntil`은 현재 승인 결정의 가장 이른 종료일(yyyy-MM-dd)이거나 null이다. `demandSlots`는 `{demandSnapshotId, max:3, activeCount, remainingSlots, alreadyConfirmed}`로 매칭 요청 생성과 같은 계산이다.
+- 조건(모두 query parameter, 모두 선택): `regionCode`, `careType`, `qualification`, `ageBand`(각 64자, 공개 프로필 값과 정확 일치), `maxHourlyRate`(0 이상 숫자), `q`(100자, 식별자·자기소개·자격·경력 부분 일치), `careStartAt`·`careEndAt`(epoch ms, 함께 지정, end가 start보다 뒤), `declaredAvailable`(true/false, 기간 필요), `demandSnapshotId`(본인 소유 수요 사본, 기간 미지정 시 사본 일정을 기간으로 사용), `sort`(`publishedAt|hourlyRate|availability|rating` + `,asc|desc`, 기본 `publishedAt,desc`), `page`(0~1000000), `size`(1~100, 기본 20).
+- 응답 `{items, total, page, size, sortBasis, filterableFields, sortableFields, period?, demandSlots?}`. `items[]`는 `{caregiverId, publishedAt, fields, approval:{validUntil}, availability(NOT_REQUESTED|DECLARED|NOT_DECLARED), satisfaction{average|null,count,insufficient}, alreadyRequested?}`이며 `fields`는 공개 프로필 API와 같은 공개 필드뿐이다. `validUntil`은 현재 승인 결정의 가장 이른 종료일(yyyy-MM-dd)이거나 null이다. `demandSlots`는 `{demandSnapshotId, max:3, activeCount, remainingSlots, alreadyConfirmed}`로 매칭 요청 생성과 같은 계산이다.
 - 오류: 400 `INVALID_CAREGIVER_FILTER|INVALID_CAREGIVER_SORT|INVALID_CAREGIVER_PAGE|INVALID_CAREGIVER_PERIOD`, 403 `ACCESS_DENIED|REQUIRED_CONSENT_MISSING`, 404 `DEMAND_SNAPSHOT_NOT_FOUND`, 503 `CAREGIVER_SEARCH_POOL_LIMIT|MATCH_SNAPSHOT_UNAVAILABLE|PUBLIC_PROFILE_STORAGE_UNAVAILABLE|CAREGIVER_SEARCH_UNAVAILABLE`.
 - 정렬·필터 규칙, 풀 상한과 개발 가정은 [돌보미 검색](caregiver-search-readiness.md#6-구현-결과--승인-돌보미-검색-icare-19)에 기록한다.
 
@@ -367,7 +367,7 @@ USER 전용이며 필수 동의가 필요하다(역할 URL 규칙 `/api/user/**`
 | `DELETE /api/user/favorite-caregivers/{caregiverId}` | 멱등 해제. 승인이 끝난 돌보미도 해제 가능 | 204 |
 | `GET /api/user/favorite-caregivers` | 목록. `q`(식별자 부분 일치), `status`(`AVAILABLE`/`UNAVAILABLE`), `sort`(`createdAt`/`caregiverId` + `,asc|desc`, 기본 `createdAt,desc`), `page`, `size`(1~100) | `{items,total,page,size,limit,savedCount}`; 항목 `{caregiverId, createdAt, status, fields?, approval?}`. `UNAVAILABLE` 항목에는 `fields`·`approval`이 없다 |
 
-- `GET /api/caregivers`의 각 항목에 `favorite`(본인 기준 boolean)가 추가되고 `favoriteOnly=true` 조건으로 관심 돌보미만 조회한다(그 외 값은 400 `INVALID_CAREGIVER_FILTER`).
+- `GET /api/caregivers`의 각 항목에 `favorite`(본인 기준 boolean)가 추가되고 `favoriteOnly=true` 조건으로 관심 돌보미만 조회한다(그 외 값은 400 `INVALID_CAREGIVER_FILTER`). `sort=rating`은 평균 만족도 순이며 평균이 없는 돌보미(후기 3건 미만)는 방향과 관계없이 마지막이다. 관심 돌보미 목록의 `AVAILABLE` 항목에도 `satisfaction`이 포함된다.
 - 스키마: `gcare_favorite_caregiver`(`uk_favorite_member_caregiver (member_id, caregiver_id)`), 마이그레이션 `V2__favorite_caregiver.sql`.
 
 ## 운영 통계 — ICARE-44/45

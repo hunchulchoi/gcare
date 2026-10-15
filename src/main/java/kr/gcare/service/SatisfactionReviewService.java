@@ -19,10 +19,10 @@ public class SatisfactionReviewService {
     private static final String TEXT_FIELD="satisfactionReviewText";
     private final SatisfactionReviewRepository repository;private final AccessPolicy access;
     private final ConsentService consents;private final SensitiveFieldCipher cipher;
-    private final VoucherEligibleUserService voucherUsers;private final VoucherClaimRepository claims;
+    private final VoucherEligibleUserService voucherUsers;private final VoucherClaimRepository claims;private final ReportEditPolicy policy;
     public SatisfactionReviewService(SatisfactionReviewRepository repository,AccessPolicy access,ConsentService consents,SensitiveFieldCipher cipher,
-            VoucherEligibleUserService voucherUsers,VoucherClaimRepository claims){
-        this.repository=repository;this.access=access;this.consents=consents;this.cipher=cipher;this.voucherUsers=voucherUsers;this.claims=claims;
+            VoucherEligibleUserService voucherUsers,VoucherClaimRepository claims,ReportEditPolicy policy){
+        this.repository=repository;this.access=access;this.consents=consents;this.cipher=cipher;this.voucherUsers=voucherUsers;this.claims=claims;this.policy=policy;
     }
     @Transactional public Map<String,Object> create(Authentication auth,String id,SatisfactionReviewInput input) {
         String actor=actor(auth);identifier(id);consents.requireRequiredConsents(auth);
@@ -31,6 +31,20 @@ public class SatisfactionReviewService {
         validate(input);byte[] text=cipher.encrypt(input.reviewText,id,actor,TEXT_FIELD);
         SatisfactionReview review=new SatisfactionReview(request,actor,input.usageFlag,input.unusedReasonCode,input.score,text,now);
         repository.insert(review);return view(review);
+    }
+    /** Owner edit within the policy window; the replaced values (text still encrypted) are kept as an append-only revision. Conflicts: 409 stale revision, closed window, claimed usage. */
+    @Transactional public Map<String,Object> update(Authentication auth,String id,SatisfactionReviewInput input) {
+        String actor=actor(auth);identifier(id);consents.requireRequiredConsents(auth);
+        MatchRequest request=source(id,actor,true);Date now=new Date();eligible(request,now);
+        SatisfactionReview review=repository.find(id);
+        if(review==null||!actor.equals(review.getReviewerMemberId()))throw new SatisfactionReviewFailure(404,"SATISFACTION_REVIEW_NOT_FOUND");
+        validate(input);if(input.expectedRevision==null)throw new SatisfactionReviewFailure(400,"INVALID_SATISFACTION_REVIEW_INPUT");
+        if(repository.claimed(id))throw new SatisfactionReviewFailure(409,"REPORT_EDIT_LOCKED");
+        if(now.after(policy.editableUntil(review.getCreatedAt())))throw new SatisfactionReviewFailure(409,"REPORT_EDIT_CLOSED");
+        long revision=repository.revisionCount(id)+1;
+        if(input.expectedRevision!=revision)throw new SatisfactionReviewFailure(409,"REPORT_REVISION_STALE");
+        repository.insertRevision(new SatisfactionReviewRevision(UUID.randomUUID().toString(),review,(int)revision,actor,now));
+        review.change(input.usageFlag,input.unusedReasonCode,input.score,cipher.encrypt(input.reviewText,id,actor,TEXT_FIELD),now);repository.flush();return view(review);
     }
     public Map<String,Object> get(Authentication auth,String id) {
         String actor=actor(auth);identifier(id);consents.requireRequiredConsents(auth);
@@ -80,7 +94,9 @@ public class SatisfactionReviewService {
         view.put("caregiverId",review.getCaregiverId());view.put("usageFlag",review.getUsageFlag());view.put("unusedReasonCode",review.getUnusedReasonCode());view.put("score",review.getScore());
         view.put("reviewText",cipher.decrypt(review.getReviewText(),review.getMatchRequestId(),review.getReviewerMemberId(),TEXT_FIELD));
         view.put("completed",review.isCompleted());view.put("reviewedAt",review.getReviewedAt());view.put("completedAt",review.getCompletedAt());
-        view.put("createdAt",review.getCreatedAt());view.put("updatedAt",review.getUpdatedAt());view.put("editable",false);view.put("policyFinal",false);
+        view.put("createdAt",review.getCreatedAt());view.put("updatedAt",review.getUpdatedAt());view.put("policyFinal",false);
+        Date until=policy.editableUntil(review.getCreatedAt());view.put("editableUntil",until);
+        view.put("editable",!repository.claimed(review.getMatchRequestId())&&!new Date().after(until));view.put("revision",repository.revisionCount(review.getMatchRequestId())+1);
         view.put("voucherClaimEligible",claimable(review));view.put("voucherPolicyConnected",true);return view;
     }
 }

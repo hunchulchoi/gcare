@@ -66,3 +66,12 @@ test('module sends reminders with CSRF through a SweetAlert2 confirmation and sh
   assert.match(template,/data-remind-url=@\{\/api\/admin\/next-day-notices\/reminders\}/);
   assert.doesNotMatch(source,/\balert\(|\bconfirm\(|hx-confirm/);
 });
+
+test('mismatch filter is sent only when selected',async()=>{
+  const {reviewListParams}=await load();
+  const base={q:'',activityReport:'',review:'',careEndFrom:'',careEndTo:'',sorting:[{id:'careEndAt',desc:true}],pageIndex:0,pageSize:20};
+  assert.equal(reviewListParams({...base,mismatch:'true'}).get('mismatch'),'true');
+  assert.equal(reviewListParams({...base,mismatch:''}).has('mismatch'),false);
+  assert.equal(reviewListParams(base).has('mismatch'),false);
+  assert.match(template,/name="mismatch"/);
+});
