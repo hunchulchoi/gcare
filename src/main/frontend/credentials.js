@@ -92,6 +92,10 @@ export function registerCredentials(doc, dialog) {
           const link=doc.createElement('a');link.className='krds-btn small tertiary';link.textContent='전체 검사 이력';
           link.href=root.dataset.historyBase+'/versions/'+encodeURIComponent(row.original.credentialId)+'/inspections';
           link.setAttribute('aria-label',`${row.original.filename} · 전체 검사 이력`);td.append(link);
+        } else if(cell.column.id==='filename'){
+          const src=credentialThumbnailUrl(root.dataset.apiUrl,row.original);
+          if(src){const img=doc.createElement('img');img.src=src;img.alt=`${row.original.filename} 섬네일`;img.loading='lazy';img.width=64;img.className='credential-thumbnail';img.addEventListener('error',()=>img.remove());td.append(img,doc.createElement('br'));}
+          td.append(String(value));
         } else if(cell.column.id==='scanStatus')td.textContent=({QUARANTINED:'검사 미완료',REJECTED:'차단',CLEAN:'검사 완료'})[value]||'확인 필요';
         else if(cell.column.id==='createdAt')td.textContent=new Date(value).toLocaleString('ko-KR');
         else td.textContent = value == null ? '-' : String(value);
@@ -307,4 +311,10 @@ export function registerCredentials(doc, dialog) {
   window.addEventListener('pagehide', cleanup);
   doc.addEventListener('htmx:beforeCleanupElement', beforeCleanup);
   return cleanup;
+}
+
+/** Thumbnail URL for a CLEAN, unarchived PNG/JPEG row; apiUrl already carries the context path. Null for everything else (PDF, quarantined, rejected). */
+export function credentialThumbnailUrl(apiUrl,row){
+  if(!apiUrl||!row||row.archived||row.scanStatus!=='CLEAN'||!['image/png','image/jpeg'].includes(row.mediaType)||typeof row.credentialId!=='string')return null;
+  return `${apiUrl}/versions/${encodeURIComponent(row.credentialId)}/content?variant=thumbnail`;
 }

@@ -252,3 +252,45 @@ Tomcat 9.0.123·JDK 8의 실제 Part 파서·Spring MVC/Security/JPA에서 정�
 - 첫 GREEN 시도에서 오류 응답이 `HttpMediaTypeNotAcceptableException`으로 처리되지 않았다. `produces` 첫 형식이 PDF여서 오류 JSON 변환기를 찾지 못한 원인이며 JSON을 첫 형식으로 바꿨다.
 - GREEN: `CredentialApiTest` 26건 통과. 회귀: JDK8 `./mvnw -B verify` 350건 중 기존 `WebBoundaryTest.adminSitemapIncludesImplementedAdminRoutesAndPendingFunctions` 1건 외 통과. 그 1건을 제외한 실행에서 349건 통과·WAR 빌드 성공. `npm run -s test:ui` 102건 통과.
 - 남은 작업: 본인 증빙 화면·관리자 심사 화면의 다운로드 버튼, 관리자 열람 감사 기록, 실제 Tomcat 응답 헤더/대용량 파일 메모리 검수.
+
+## 이미지 표시용 리사이즈본·섬네일 — ICARE-59
+
+공통 서비스 `ImageDerivativeService`(순수 계산, 저장·권한 없음)가 이미 검증된 PNG/JPEG 바이트에서 표시용(DISPLAY)과 섬네일(THUMBNAIL)을 만든다. 업무 메모 첨부(ICARE-58)는 같은 서비스와 `gcare_image_derivative` 테이블(`owner_kind`로 구분)을 재사용한다.
+
+### 규칙
+
+- 원본은 암호화된 채 그대로 두며 크기·SHA-256 재확인 규칙도 같다. 파생본은 별도 행에 같은 `SensitiveFieldCipher`(AES-GCM)로 암호화해 저장한다. 연결 문맥(AAD) 필드는 변형별로 다르다.
+- 긴 변 기준 축소만 하고 확대하지 않는다. 이미 작으면 크기를 유지하고 재인코딩만 한다(메타데이터 제거). 축소는 반복 절반 축소 후 bicubic 단계로 품질 저하를 줄인다.
+- 출력 형식: 투명도가 있는 PNG는 PNG, 그 외는 JPEG(품질 기본 0.85). 재인코딩은 메타데이터를 복사하지 않아 EXIF·GPS가 제거된다.
+- JPEG EXIF 방향(1~8)은 JDK 코드만으로 APP1에서 읽어 픽셀에 적용한다. 방향 값이 없거나 형식이 깨졌으면 회전하지 않는다. PNG의 방향 정보는 처리하지 않는다.
+- 디코딩 폭탄 방지: 파생 생성 직전에도 픽셀 수 상한(최대 16,777,216, 업로드 때 검증한 값과 같은 하드 상한)을 크기 확인 후 디코딩한다.
+- 설정(선택, 기본값 있음): `gcare.image.display-max-edge`(64~8192, 기본 2048), `gcare.image.thumbnail-max-edge`(16~1024, 기본 320), `gcare.image.jpeg-quality`(0.5~1.0, 기본 0.85). 범위 밖 값은 `IMAGE_DERIVATIVE_POLICY_INVALID`로 생성을 막는다(원본은 그대로 내려받을 수 있다).
+
+### 생성 시점과 멱등성
+
+- `CredentialInspectionWorkflow`가 `AV_PASSED`(CLEAN 전환)가 커밋된 직후 `CredentialImageDerivatives.ensure`를 호출한다. 별도 트랜잭션(REQUIRES_NEW)이며 실패해도 바이러스 검사 결과를 되돌리지 않는다. 생성 시점이 놓친 경우(예: 프로세스 중단)나 CMYK 등으로 실패한 경우를 위해 변형 요청 시 한 번 더 시도한다.
+- `(owner_kind, owner_ref, variant)` 고유 제약이 동시 요청의 중복 행을 막는다. 경쟁에서 진 요청은 저장 결과를 다시 확인해 성공으로 취급한다. 두 변형이 모두 있으면 DB 쓰기를 하지 않는다. `CredentialApiTest`가 6개 스레드 동시 생성에서 변형당 1행을 검증한다.
+- 악성(REJECTED)·미검사(QUARANTINED)·보관 파일은 파생본을 만들지 않는다.
+
+### 조회 API
+
+`GET /api/caregiver/credentials/versions/{credentialId}/content?variant=thumbnail|display`, `GET /api/admin/profile-submissions/{submissionId}/credentials/{credentialId}/content?variant=thumbnail|display`. `variant`를 생략하면 원본이다.
+
+- 권한 검사·423 상태(QUARANTINED·REJECTED·ARCHIVED)·404·403은 원본과 같다. `variant` 값 오류는 400 `INVALID_CREDENTIAL_VARIANT`.
+- PDF는 파생본이 없어 404 `CREDENTIAL_DERIVATIVE_NOT_APPLICABLE`. 디코딩 실패(CMYK JPEG, 지원하지 않는 색 구조, 깨진 파일)·설정 오류는 404 `CREDENTIAL_DERIVATIVE_UNAVAILABLE`이며 원본은 계속 내려받을 수 있다(실패하면 요청마다 다시 디코딩을 시도한다).
+- 파생본 복호화 후 크기·SHA-256 불일치는 503 `CREDENTIAL_INTEGRITY_FAILURE`. 응답은 `Cache-Control: no-store`, 파일명은 `thumbnail.jpg`처럼 원본 파일명을 쓰지 않는다.
+
+### 화면
+
+본인 증빙 표의 파일명 칸에 CLEAN·미보관 PNG/JPEG 행의 섬네일(`<img>`, 대체 텍스트 `파일명 섬네일`, `loading="lazy"`, 요청 경로는 data-api-url의 컨텍스트 경로 사용)을 표시한다. 로드 실패 시 이미지를 제거한다. 관리자 제출 심사 화면은 증빙 파일 목록 UI가 아직 없어 적용하지 않았다(남은 작업).
+
+### 개발 가정(합의 필요)
+
+- 표시 2048px·섬네일 320px·JPEG 0.85, 불투명 PNG→JPEG 변환, 투명 PNG 유지는 개발 기본값이다. 증빙 열람에 파생본을 써도 되는지(원본 열람 요건과의 관계)와 관리자 열람 감사 기록은 미정이다.
+- 파생본 보존·파기는 원본과 같은 정책을 따른다고 가정했으나 파기 연동 코드는 없다(원본 삭제 기능 자체가 보관 처리뿐이다).
+
+### 한계·미검증
+
+- EXIF 방향은 JPEG만 처리한다. ICC 프로필 변환은 하지 않으며 JDK 변환에 맡긴다. CMYK/YCCK JPEG, 16비트·특수 구조 이미지는 `CREDENTIAL_DERIVATIVE_UNAVAILABLE`로 닫힌다.
+- 대용량(최대 16MP) 이미지의 메모리 사용·생성 시간, 실제 Tomcat·운영 DB(BLOB 매핑)·브라우저 표시는 검증하지 않았다. 헤드리스 서버에서 java.awt를 쓰므로 운영 JVM에 `-Djava.awt.headless=true`가 필요한지 확인해야 한다.
+- 남은 작업: 업무 메모 첨부(ICARE-58) 연결, 관리자 심사 화면 섬네일, 원본 보관 만료 시 파생본 파기.

@@ -40,6 +40,8 @@ public class CredentialRepository {
   List<CredentialDoc> rows=entityManager.createQuery("select d from CredentialDoc d where d.working.memberId=:owner and d.credentialId=:id",CredentialDoc.class)
    .setParameter("owner",owner).setParameter("id",id).getResultList();return rows.isEmpty()?null:rows.get(0);
  }
+ /** Internal lookup without ownership check; callers must already have authorized access to the file. */
+ public CredentialDoc byId(String id){return entityManager.find(CredentialDoc.class,id);}
  public CredentialDoc request(String owner,String key) {
   List<CredentialDoc> rows=entityManager.createQuery("select d from CredentialDoc d where d.working.memberId=:owner and d.requestKey=:key",CredentialDoc.class)
    .setParameter("owner",owner).setParameter("key",key).getResultList();return rows.isEmpty()?null:rows.get(0);

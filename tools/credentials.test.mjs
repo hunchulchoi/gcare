@@ -26,3 +26,10 @@ test('image policy caption and inspection failure identify pixel budget and keep
  assert.match(inspectionLabel('FILE_VALIDATION_FAILED'),/파일.*검증/);
  assert.match(inspectionLabel('FILE_VALIDATION_FAILED'),/격리/);
 });
+test('thumbnail URL only for CLEAN unarchived images and keeps the context path',async()=>{
+ const {credentialThumbnailUrl}=await import('../src/main/frontend/credentials.js');
+ const row={credentialId:'a-b',mediaType:'image/png',scanStatus:'CLEAN',archived:false};
+ assert.equal(credentialThumbnailUrl('/app/api/caregiver/credentials',row),'/app/api/caregiver/credentials/versions/a-b/content?variant=thumbnail');
+ for(const change of [{mediaType:'application/pdf'},{scanStatus:'QUARANTINED'},{scanStatus:'REJECTED'},{archived:true}])assert.equal(credentialThumbnailUrl('/x',{...row,...change}),null);
+ assert.equal(credentialThumbnailUrl('',row),null);
+});

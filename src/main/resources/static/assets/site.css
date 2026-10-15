@@ -80,3 +80,4 @@
 .stat-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(11rem,1fr)); gap:var(--krds-gap-3,12px); list-style:none; padding:0; width:100%; }
 .stat-cards li { display:flex; flex-direction:column; gap:var(--krds-gap-2,4px); padding:var(--krds-padding-5,12px); border:1px solid var(--krds-light-color-border-gray-light); }
 .stat-cards strong { font-size:var(--krds-pc-font-size-heading-small,1.25rem); }
+.credential-thumbnail { display:block; max-width:100%; height:auto; margin-bottom:var(--krds-gap-1,4px); border:1px solid var(--krds-color-light-gray-30,#d9d9d9); border-radius:4px; }
