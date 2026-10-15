@@ -4,29 +4,34 @@
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
   <h1 th:text="${directoryTitle}">관리자 현황</h1>
-  <p th:if="${caregiverDirectory}">프로필 작성본이 있는 돌보미를 조회합니다. 승인·활동 인력 명부가 아닙니다.</p>
-  <p th:unless="${caregiverDirectory}">돌봄 수요 작성자를 조회합니다. 아이정보만 등록한 회원은 포함되지 않습니다. 보관된 수요만 있는 작성자도 포함합니다.</p>
-  <p>이름 검색은 지원하지 않습니다. 회원 디렉터리 연결 전이며, 식별자로만 검색합니다. 상세정보 조회·정정·발송 기능은 제공하지 않습니다.</p>
+  <p th:if="${caregiverDirectory}">가입한 돌보미와 프로필 작성자를 조회합니다. 승인·활동 인력 명부가 아닙니다.</p>
+  <p th:unless="${caregiverDirectory}">가입한 이용자와 돌봄 수요 작성자를 조회합니다. 보관된 수요만 있는 작성자도 포함하며, 아이정보만 등록하고 가입 정보가 없는 회원은 포함되지 않습니다.</p>
+  <p>이름은 임시 로컬 계정 기준이며 플랫폼 SSO 회원 원천 연결 전입니다. 계정이 없는 작성자는 이름 없이 표시합니다. 조회 전용이며 정정·발송 기능은 제공하지 않습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
   <section th:if="${unavailableMessage == null}" data-admin-directory class="admin-consents"
     th:attr="data-api-url=@{${directoryApiPath}},data-login-url=@{/login},data-source=${directorySource}">
     <h2>작성자 목록</h2>
     <form data-directory-filters class="table-filters">
-      <div class="table-filter"><label for="directory-query">회원 식별자 검색</label><input id="directory-query" name="q" type="search" maxlength="64" class="krds-input" autocomplete="off" aria-describedby="directory-search-help"></div>
+      <div class="table-filter"><label for="directory-query">이름 또는 회원 식별자 검색</label><input id="directory-query" name="q" type="search" maxlength="64" class="krds-input" autocomplete="off" aria-describedby="directory-search-help"></div>
       <div class="table-filter"><label for="directory-sort">정렬</label><select id="directory-sort" name="sort" class="krds-form-select"><option value="memberId,asc">식별자 오름차순</option><option value="memberId,desc">식별자 내림차순</option><option value="updatedAt,desc">변경 시각 최신순</option><option value="updatedAt,asc">변경 시각 과거순</option></select></div>
       <div class="table-filter"><label for="directory-size">페이지당 표시</label><select id="directory-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <button type="submit" data-directory-retry class="krds-btn medium secondary">다시 조회</button>
     </form>
-    <p id="directory-search-help">식별자 일부를 입력하면 자동 조회합니다. 이름 검색이 아닙니다. 변경 시각 동률은 식별자 오름차순입니다.</p>
+    <p id="directory-search-help">이름 일부 또는 식별자 앞부분을 입력하면 자동 조회합니다. 변경 시각 동률은 식별자 오름차순입니다.</p>
     <p th:if="${caregiverDirectory}">제출본 수는 심사 승인 건수가 아닙니다. 제출본이 없는 작성자도 표시합니다.</p>
     <p th:unless="${caregiverDirectory}">전체 건수는 보관된 항목을 포함합니다. 미보관 건수는 활동·이용 실적이 아닙니다. 변경 시각은 수요의 최신 변경 시각이며 자녀 변경은 포함하지 않습니다.</p>
     <p data-directory-status role="status" aria-live="polite" tabindex="-1">현황을 불러오는 중입니다.</p>
     <div class="data-table-scroll" tabindex="0" role="region" th:attr="aria-label=${directoryTitle + ' 표. 표가 넓으면 좌우로 이동할 수 있습니다.'}">
       <table data-directory-table class="data-table" aria-busy="true"><caption th:text="${directoryTitle + ' 작성자 목록'}"></caption>
-        <thead><tr th:if="${caregiverDirectory}"><th scope="col" data-sort="memberId" aria-sort="ascending">회원 식별자</th><th scope="col">프로필 식별자</th><th scope="col">작성본 버전</th><th scope="col" data-sort="updatedAt" aria-sort="none">작성본 변경 시각</th><th scope="col">제출본 수</th><th scope="col">최신 제출 시각</th></tr>
-          <tr th:unless="${caregiverDirectory}"><th scope="col" data-sort="memberId" aria-sort="ascending">회원 식별자</th><th scope="col">전체 수요 수</th><th scope="col">미보관 수요 수</th><th scope="col">전체 자녀 수</th><th scope="col">미보관 자녀 수</th><th scope="col" data-sort="updatedAt" aria-sort="none">최근 수요 변경 시각</th></tr></thead><tbody></tbody>
+        <thead><tr th:if="${caregiverDirectory}"><th scope="col" data-sort="memberId" aria-sort="ascending">회원 식별자</th><th scope="col">이름</th><th scope="col">계정 상태</th><th scope="col">프로필 식별자</th><th scope="col">작성본 버전</th><th scope="col" data-sort="updatedAt" aria-sort="none">작성본 변경 시각</th><th scope="col">제출본 수</th><th scope="col">최신 제출 시각</th><th scope="col">상세</th></tr>
+          <tr th:unless="${caregiverDirectory}"><th scope="col" data-sort="memberId" aria-sort="ascending">회원 식별자</th><th scope="col">이름</th><th scope="col">계정 상태</th><th scope="col">전체 수요 수</th><th scope="col">미보관 수요 수</th><th scope="col">전체 자녀 수</th><th scope="col">미보관 자녀 수</th><th scope="col" data-sort="updatedAt" aria-sort="none">최근 수요 변경 시각</th><th scope="col">상세</th></tr></thead><tbody></tbody>
       </table>
     </div>
+    <section data-directory-detail hidden tabindex="-1" aria-labelledby="directory-detail-title" class="consent-notice">
+      <h2 id="directory-detail-title">회원 상세</h2><p data-directory-detail-status role="status" aria-live="polite"></p>
+      <dl data-directory-detail-list></dl><ul data-directory-detail-links></ul>
+      <button type="button" data-directory-detail-close class="krds-btn medium secondary">상세 닫기</button>
+    </section>
     <nav class="table-pagination" aria-label="작성자 목록 페이지"><button type="button" data-directory-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-directory-page>아직 조회하지 않았습니다.</span><button type="button" data-directory-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
     <noscript><p class="consent-notice">현황 조회에는 JavaScript가 필요합니다.</p></noscript>
   </section>

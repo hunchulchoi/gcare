@@ -84,6 +84,7 @@
 | `kr.gcare.security.MemberAuthenticationProvider` | Spring Security `AuthenticationProvider` 어댑터. `authenticated(MemberPrincipal)`이 principal 역할과 `ROLE_*` 권한을 함께 담은 세션 토큰을 만들고 자격증명을 보관하지 않는다. 인증 원천 빈이 없으면 `AuthenticationServiceException`으로 실패한다(fail closed). SSO 어댑터도 이 매핑을 재사용한다. |
 | `kr.gcare.service.LocalMemberAuthenticator` | `gcare_local_account` 기반 로컬 구현(`persistence` profile). BCrypt 비교를 먼저 수행한 뒤 비활성 여부를 확인하므로 비활성 여부가 틀린 비밀번호로는 드러나지 않는다. 없는 ID도 무작위 더미 해시와 비교해 응답 시간 차이를 줄인다. |
 | `kr.gcare.security.LocalPasswordHashTool` | 계정 등록용 BCrypt 해시 생성 도구. 콘솔에서 비밀번호를 에코 없이 두 번 입력받고 해시만 출력한다. |
+| `kr.gcare.security.MemberDirectory` / `kr.gcare.service.LocalMemberDirectory` | 관리자 화면용 읽기 전용 회원 조회(`find`, 배치 `findAll`, 역할별 이름 포함·식별자 앞부분 `search`). 표시 이름·역할·사용 여부만 제공하고 연락처는 다루지 않는다. 기본 구현은 `gcare_local_account` 기반이며, 플랫폼 SSO 회원 원천이 명세되면 SSO 어댑터가 별도 구현을 제공한다. 원천 엔드포인트는 추측하지 않는다. |
 
 ### 로컬 계정 등록 절차
 

@@ -25,6 +25,8 @@ public class AdminMemberDirectoryController {
     @GetMapping("/care-users") public Map<String,Object> careUsers(Authentication auth,@RequestParam(value="q",defaultValue="")String query,
         @RequestParam(value="sort",defaultValue="memberId,asc")String sort,@RequestParam(value="page",defaultValue="0")int page,
         @RequestParam(value="size",defaultValue="20")int size,HttpServletRequest request){return list(auth,false,query,sort,page,size,request);}
+    @GetMapping("/caregivers/{memberId:.+}") public Map<String,Object> caregiver(Authentication auth,@PathVariable("memberId")String memberId){return service.detail(auth,true,memberId);}
+    @GetMapping("/care-users/{memberId:.+}") public Map<String,Object> careUser(Authentication auth,@PathVariable("memberId")String memberId){return service.detail(auth,false,memberId);}
     private Map<String,Object> list(Authentication auth,boolean caregiver,String query,String sort,int page,int size,HttpServletRequest request){
         return service.list(auth,caregiver,query,sort,request.getParameterMap().containsKey("name")||request.getParameterMap().containsKey("displayName"),page,size);
     }
