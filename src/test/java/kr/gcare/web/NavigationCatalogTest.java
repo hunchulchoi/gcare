@@ -83,7 +83,9 @@ public class NavigationCatalogTest {
         assertThat(catalog.menusFor(MemberRole.ADMIN), hasItem("바우처 청구 현황"));
         assertThat(catalog.linksFor(MemberRole.USER).containsValue("/admin/voucher-claims"), is(false));
         assertThat(catalog.linksFor(MemberRole.CAREGIVER).containsValue("/admin/voucher-claims"), is(false));
-        assertThat(links.containsKey("운영 통계·엑셀"), is(false));
+        assertThat(links, hasEntry("운영 통계·엑셀", "/admin/statistics"));
+        assertThat(catalog.linksFor(MemberRole.USER).containsValue("/admin/statistics"), is(false));
+        assertThat(catalog.linksFor(MemberRole.CAREGIVER).containsValue("/admin/statistics"), is(false));
         assertThat(links, hasEntry("알림 발송 이력", "/admin/notification-dispatches"));
         assertThat(catalog.menusFor(MemberRole.ADMIN), hasItem("알림 발송 이력"));
         assertThat(catalog.linksFor(MemberRole.USER).containsValue("/admin/notification-dispatches"), is(false));
