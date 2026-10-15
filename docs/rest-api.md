@@ -188,3 +188,16 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 정렬: `sort=createdAt,desc` 기본. createdAt·updatedAt·careStartAt·careEndAt·status와 asc/desc만 허용하며 동률은 matchRequestId 내림차순이다. 잘못된 조회 값은 400 `INVALID_ADMIN_MATCH_SEARCH`다.
 - 응답: `{items,total,page,size,nameSearchAvailable:false}`. 각 item은 matchRequestId·demandSnapshotId·memberId·caregiverId·status·careStartAt·careEndAt·createdAt·demandId·updatedAt·cancelCause만 포함한다. 주소·아이 상세·암호문·연락처·감사 payload·민감접근 권한은 반환하지 않는다.
 - 이름 필터는 회원 이름 조회 원천이 없어 미구현이다. `name` 또는 `displayName` 파라미터가 있으면 빈 값도 400 `INVALID_ADMIN_MATCH_FILTER`로 거부하고, 목록의 `nameSearchAvailable=false`로 미지원 상태를 알린다. 이름 검색은 회원 디렉터리 선행 후 연결한다. memberId/caregiverId를 이름으로 대체하지 않는다. q 검색은 제공하지 않는다. 화면·메뉴와 정정 API는 이번 슬라이스에 추가하지 않는다. live fetch는 클라이언트가 필터·페이지·정렬 변경 시 동일 GET을 다시 호출하는 계약이며 polling/push를 추가하지 않는다.
+
+## 돌보미 활동실적 — ICARE-31 B (구현 v0)
+
+`POST /api/caregiver/match-requests/{matchRequestId}/activity-report`와 같은 경로의 GET을 persistence 프로필에서 제공한다. [활동실적 초안](activity-reports.md)의 개발 후보를 사용하며 공단 운영 정책 합의 완료가 아니다.
+
+- 두 메서드 모두 본인 CAREGIVER·최신 필수 동의를 검사한다. POST는 JSON·CSRF 필수이며 GET은 일반 조회 CSRF 예외를 유지한다. 익명 401, 비CAREGIVER/위조 principal/동의 미충족 403이다. ADMIN 조회·별도 관리자 실적 API는 이번 범위에 없다.
+- 타 돌보미/없는 매칭은 동일한 404 MATCH_REQUEST_NOT_FOUND, 잘못된 UUID는 400 INVALID_MATCH_IDENTIFIER다. 상태 CONFIRMED·양측 확정 증거·해당 매칭과 일치하는 MatchConfirmedSchedule 기록을 모두 요구한다(불충족 409 MATCH_NOT_CONFIRMED). 서버 now >= 불변 매칭 careEndAt이어야 한다(이전이면 400 CARE_SCHEDULE_NOT_ENDED). GET에도 같은 게이트를 적용한다.
+- POST 입력은 `activityFlag`와 `inactiveReasonCode`만 허용한다. activityFlag는 ACTIVE 또는 INACTIVE 필수다. ACTIVE의 사유는 null/생략만 허용한다. INACTIVE는 사유 필수(400 INACTIVE_REASON_REQUIRED)이며 후보 7개 USER_NO_SHOW·USER_REFUSAL·USER_PRE_CANCEL·CAREGIVER_EMERGENCY·CAREGIVER_ABSENT·WEATHER_DISASTER·HEALTH_EPIDEMIC 중 하나다(그 외 400 INVALID_INACTIVE_REASON).
+- 후보 코드는 귀책·페널티 판정이 아니다. 실제 활동시간·activitySummary·checklistJson과 reporterMemberId·제출 시각 등 추가 필드는 이번 v0에서 받지 않는다(400 INVALID_ACTIVITY_REPORT_INPUT). 일지의 민감정보 저장·노출 및 세부 필드 정책은 후속이다.
+- 성공 POST는 201과 Location(동일 GET 경로), GET은 200이다. 응답은 matchRequestId·reporterMemberId·activityFlag·inactiveReasonCode·reportedAt·createdAt·updatedAt·`editable:false`·`reasonCodesFinal:false`만 포함한다. 시각은 서버 생성 epoch milliseconds이며 최초 제출 시각을 보존한다. 주소·아이 상세·원천 payload/암호문은 반환·복호화하지 않는다. 모든 응답은 no-store다.
+- ActivityReport는 matchRequestId PK/FK로 최대 1행이다. 매칭 요청 행 잠금 후 상태·종료·중복을 재검사하고 등록한다. 동일/다른 내용 재등록 모두 409 ACTIVITY_REPORT_ALREADY_EXISTS이며 최초 행을 덮어쓰지 않는다. 미등록 실적 조회는 404 ACTIVITY_REPORT_NOT_FOUND, 저장소 장애는 503 ACTIVITY_REPORT_STORAGE_UNAVAILABLE다.
+- 수정·삭제·목록·화면·메뉴·발송은 추가하지 않는다. editable:false는 수정 API 미제공을 표시하며 영구적인 수정 금지 정책 합의를 의미하지 않는다. MatchRequest 상태·확정 일정·MatchEvent·민감접근 권한과 이용자 후기·바우처 적격을 변경하지 않는다.
+- H2 TDD는 활동/미활동 후보, 본인·역할·동의·CSRF·확정/종료 경계, 민감 제외, 중복 PK 및 동시 POST 한 행을 검사한다. 운영 DB의 PK/FK·잠금·격리, 최종 사유 코드·수정 기한·결과 불일치 중재는 미검증 또는 미합의다.
