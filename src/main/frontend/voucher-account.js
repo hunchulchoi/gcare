@@ -1,4 +1,5 @@
 import { downloadResponse, fileSelectedLabel } from './file-transfer.js';
+import { statusLabel, statusOptions } from './status-labels.js';
 
 const messages = {
   ACCESS_DENIED: '이용 권한을 확인해 주세요.',
@@ -28,6 +29,7 @@ const messages = {
   VOUCHER_PROOF_QUARANTINED: '검사가 끝난 뒤 내려받을 수 있습니다.',
   SENSITIVE_DATA_UNAVAILABLE: '계좌 정보를 안전하게 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.',
 };
+const bankText = code => (statusOptions('bank').some(option => option.value === code) ? `은행 ${statusLabel('bank', code)}` : `은행 코드 ${code}`);
 const statusLabels = { QUARANTINED: '검사 미완료(격리 중)', CLEAN: '검사 완료', REJECTED: '악성파일 탐지로 차단' };
 
 /** Own voucher payout account: masked view, versioned save, bank book copy upload and inspection. */
@@ -121,7 +123,7 @@ export function registerVoucherAccount(doc, dialog) {
       proofStatus.textContent = '입금계좌를 저장한 뒤 계좌사본을 올릴 수 있습니다.';
       releasePreview();
     } else {
-      summary.textContent = `현재 계좌(버전 ${account.versionNo}): 은행 코드 ${account.bankCode} · 계좌번호 ${account.maskedAccountNumber} · 예금주 ${account.maskedHolderName}`;
+      summary.textContent = `현재 계좌(버전 ${account.versionNo}): ${bankText(account.bankCode)} · 계좌번호 ${account.maskedAccountNumber} · 예금주 ${account.maskedHolderName}`;
       const proof = account.proof;
       proofStatus.textContent = !proof ? '계좌사본이 아직 없습니다. 파일을 선택해 올려 주세요.'
         : `계좌사본 상태: ${statusLabels[proof.scanStatus] || '확인 필요'}${account.proofReady ? ' (사용 가능)' : ' (검사가 끝나야 사용할 수 있습니다)'}`;

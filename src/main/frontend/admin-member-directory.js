@@ -1,4 +1,5 @@
 /** Admin member directory (caregivers / care users), read-only: TanStack core table with server search/filter/sort. */
+import { statusLabel } from './status-labels.js';
 export function registerAdminMemberDirectory(doc, swal) {
   if (!doc.querySelector('[data-admin-directory]')) return () => {};
   const view = doc.defaultView || window;
@@ -32,14 +33,14 @@ export function registerAdminMemberDirectory(doc, swal) {
   const panel=root.querySelector('[data-directory-detail]'),detailStatus=panel.querySelector('[data-directory-detail-status]'),detailList=panel.querySelector('[data-directory-detail-list]'),detailLinks=panel.querySelector('[data-directory-detail-links]');
   let detailRequest,detailOpener,detailSequence=0;
   const linkLabels={profileSubmissions:'프로필 제출·심사',reviewExpiries:'승인 만료',matchRequests:'매칭 요청',activityReviews:'실적·후기',notificationDispatches:'발송 이력',voucherEligibleUsers:'바우처 지원 대상자',voucherClaims:'바우처 청구'};
-  const byStatus=map=>Object.entries(map||{}).map(([key,value])=>key+' '+value).join(', ')||'없음';
+  const byStatus=map=>Object.entries(map||{}).map(([key,value])=>statusLabel('matchStatus',key)+' '+value).join(', ')||'없음';
   function summary(data){const rows=[['회원 식별자',data.memberId],['이름',data.displayName??'이름 없음'],['계정 상태',data.enabled===null?'계정 없음':data.enabled?'사용':'중지']];
     if(caregiver){rows.push(['프로필 작성본',data.profile.exists?'있음(버전 '+data.profile.revision+')':'없음'],['제출본',data.submissions.count+'건'],
       ['현재 승인 항목',data.review.currentApprovalCount+'건(만료 '+data.review.expiredCount+'건, 기한 없음 '+data.review.openEndedCount+'건)'],['가장 가까운 만료일',data.review.nextExpiry??'없음'],
       ['승인 공개본',data.publicProfile.published?'공개본 버전 '+data.publicProfile.latestVersion:'없음'],['실적 보고',data.activityReports.count+'건'],['받은 후기',data.satisfactionReviews.count+'건(완료 '+data.satisfactionReviews.completedCount+'건)']);}
     else{rows.push(['돌봄 수요',data.demands.count+'건(미보관 '+data.demands.activeCount+'건)'],['자녀',data.children.count+'명(미보관 '+data.children.activeCount+'명)'],
       ['작성한 후기',data.satisfactionReviews.count+'건(완료 '+data.satisfactionReviews.completedCount+'건)'],
-      ['바우처 지원 대상',data.voucher.registered?data.voucher.status+(data.voucher.eligibleToday?', 오늘 청구 가능 기간':', 오늘은 기간 밖'):'미등록']);}
+      ['바우처 지원 대상',data.voucher.registered?statusLabel('eligibility',data.voucher.status)+(data.voucher.eligibleToday?', 오늘 청구 가능 기간':', 오늘은 기간 밖'):'미등록']);}
     rows.push(['매칭 요청',data.matchRequests.total+'건('+byStatus(data.matchRequests.byStatus)+')']);return rows;}
   function closeDetail(){detailSequence++;detailRequest?.abort();panel.hidden=true;detailList.replaceChildren();detailLinks.replaceChildren();detailStatus.textContent='';const opener=detailOpener;detailOpener=null;if(active&&opener&&opener.isConnected)opener.focus();}
   async function showDetail(memberId,opener){const current=++detailSequence;detailRequest?.abort();detailRequest=new AbortController();detailOpener=opener;panel.hidden=false;detailList.replaceChildren();detailLinks.replaceChildren();detailStatus.textContent='상세를 불러오는 중입니다.';

@@ -1,6 +1,7 @@
 import { showDemoNotification } from './demo-notification.js';
 import { cellText } from './table-cell.js';
 import { krdsCheck } from './krds-check.js';
+import { codeLabel } from './code-labels.js';
 
 /** Admin activity-report and satisfaction-review registration view: TanStack core table with server search/filter/sort and a manual reminder action. */
 const statusLabels = {
@@ -16,13 +17,13 @@ export function reportingStatusLabel(value) {
 export function activityLabel(report) {
   if (!report?.registered) return '미등록';
   const name = activityNames[report.activityFlag] ?? String(report.activityFlag ?? '-');
-  return report.inactiveReasonCode ? `${name} (${report.inactiveReasonCode})` : name;
+  return report.inactiveReasonCode ? `${name} (${codeLabel('inactiveReason', report.inactiveReasonCode)})` : name;
 }
 export function reviewLabel(review) {
   if (!review?.registered) return '미등록';
   const name = usageNames[review.usageFlag] ?? String(review.usageFlag ?? '-');
   if (review.score != null) return `${name} (${review.score}점)`;
-  return review.unusedReasonCode ? `${name} (${review.unusedReasonCode})` : name;
+  return review.unusedReasonCode ? `${name} (${codeLabel('unusedReason', review.unusedReasonCode)})` : name;
 }
 export function formatTime(value) {
   if (value == null || value === '') return '-';

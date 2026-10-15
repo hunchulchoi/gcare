@@ -1,12 +1,15 @@
 /** Admin notification dispatch history: TanStack core table with server search/filter/sort, stats cards, attempt timeline and demo preview. */
 import { DEMO_NOTICE, showDemoNotification, fetchDemoPreview } from './demo-notification.js';
 import { cellText } from './table-cell.js';
+import { codeLabel } from './code-labels.js';
+import { statusLabel as workflowLabel, businessKeyText } from './status-labels.js';
 
 const statusLabels = {
   PENDING: '발송 대기', SENDING: '처리 중', SENT: '발송 성공', FAILED: '재시도 대기', GIVEN_UP: '발송 포기', DEMO_SENT: '데모 완료(미발송)',
 };
 const resultLabels = { SENT: '발송 성공', FAILED: '실패', NOT_SENT: '미발송', DEMO: '데모(미발송)' };
 const channelLabels = { ALIMTALK: '알림톡', SMS: '문자' };
+const kindLabel = value => codeLabel('notificationEvent', value);
 
 const label = (map, value) => (Object.prototype.hasOwnProperty.call(map, value) ? map[value] : String(value ?? '-'));
 export const statusLabel = value => label(statusLabels, value);
@@ -70,13 +73,13 @@ export function processSummary(result) {
 
 const columns = [
   { accessorKey: 'createdAt', header: '생성 시각', meta: { format: formatTime } },
-  { accessorKey: 'businessSendKey', header: '업무 발송 키', enableSorting: false },
-  { accessorKey: 'eventKind', header: '이벤트 종류', enableSorting: false },
+  { accessorKey: 'businessSendKey', header: '발송 내용', enableSorting: false, meta: { format: businessKeyText } },
+  { accessorKey: 'eventKind', header: '이벤트 종류', enableSorting: false, meta: { format: kindLabel } },
   { accessorKey: 'channel', header: '채널', meta: { format: channelLabel } },
   { accessorKey: 'recipientMemberId', header: '수신자 식별값', enableSorting: false },
   { accessorKey: 'status', header: '상태', meta: { format: statusLabel } },
   { accessorKey: 'attemptCount', header: '시도 횟수' },
-  { accessorKey: 'lastResultCode', header: '최근 결과 코드', enableSorting: false },
+  { accessorKey: 'lastResultCode', header: '최근 결과', enableSorting: false, meta: { format: value => workflowLabel('resultCode', value) } },
   { id: 'actions', header: '작업', enableSorting: false, accessorFn: row => row.dispatchId },
 ];
 
@@ -148,7 +151,7 @@ export function registerAdminNotificationDispatches(doc, dialog) {
       button.className = 'krds-btn small secondary';
       button.setAttribute(attribute, row.original.dispatchId);
       button.textContent = text;
-      button.setAttribute('aria-label', `${text}: ${row.original.businessSendKey}, ${channelLabel(row.original.channel)}`);
+      button.setAttribute('aria-label', `${text}: ${businessKeyText(row.original.businessSendKey)}, ${channelLabel(row.original.channel)}`);
       cell.append(button);
     }
     return cell;
@@ -293,7 +296,7 @@ export function registerAdminNotificationDispatches(doc, dialog) {
       if (!active || detailSequence !== current) return;
       const list = doc.createElement('ul');
       list.append(
-        line(`업무 발송 키: ${d.businessSendKey}`), line(`채널: ${channelLabel(d.channel)} / 상태: ${statusLabel(d.status)} / 시도 ${d.attemptCount}회`),
+        line(`발송 내용: ${businessKeyText(d.businessSendKey)}`), line(`채널: ${channelLabel(d.channel)} / 상태: ${statusLabel(d.status)} / 시도 ${d.attemptCount}회`),
         line(`수신자 식별값: ${d.recipientMemberId} (연락처와 메시지 본문은 저장하지 않습니다)`),
         line(`생성 ${formatTime(d.createdAt)} / 다음 시도 ${formatTime(d.nextAttemptAt)}`),
       );
@@ -302,7 +305,7 @@ export function registerAdminNotificationDispatches(doc, dialog) {
       const timeline = doc.createElement('ol');
       timeline.setAttribute('aria-label', '시도 타임라인');
       for (const a of d.attempts ?? []) {
-        const parts = [`${a.attemptNo}회차`, resultLabel(a.result), a.resultCode, formatTime(a.requestedAt)];
+        const parts = [`${a.attemptNo}회차`, resultLabel(a.result), workflowLabel('resultCode', a.resultCode), formatTime(a.requestedAt)];
         if (a.resultMessage) parts.push(a.resultMessage);
         if (a.vendorRef) parts.push(`업체 참조 ${a.vendorRef}`);
         if (a.parentAttemptId) parts.push('이전 시도의 재시도');
@@ -389,12 +392,12 @@ export function registerAdminNotificationDispatches(doc, dialog) {
     applyFilters();
   }
   function input(event) {
-    if (!['q', 'eventKind', 'recipientMemberId'].includes(event.target.name)) return;
+    if (!['q', 'recipientMemberId'].includes(event.target.name)) return;
     clearTimeout(debounce);
     debounce = setTimeout(applyFilters, 300);
   }
   function change(event) {
-    if (!['q', 'eventKind', 'recipientMemberId'].includes(event.target.name)) applyFilters();
+    if (!['q', 'recipientMemberId'].includes(event.target.name)) applyFilters();
   }
   function click(event) {
     const sort = event.target.closest('[data-sort]');

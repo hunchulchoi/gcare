@@ -34,7 +34,7 @@ test('labels and error messages are safe text',async()=>{
   const {reportingStatusLabel,errorMessage,activityLabel,reviewLabel}=await load();
   assert.equal(reportingStatusLabel('BOTH_PENDING'),'양측 미등록');assert.equal(reportingStatusLabel('<b>'),'<b>');
   assert.match(errorMessage(400),/조건/);assert.match(errorMessage(403),/관리자/);assert.match(errorMessage(503),/다시/);
-  assert.equal(activityLabel({registered:false}),'미등록');assert.match(activityLabel({registered:true,activityFlag:'INACTIVE',inactiveReasonCode:'USER_NO_SHOW'}),/미활동.*USER_NO_SHOW/);
+  assert.equal(activityLabel({registered:false}),'미등록');assert.match(activityLabel({registered:true,activityFlag:'INACTIVE',inactiveReasonCode:'USER_NO_SHOW'}),/미활동.*이용자 부재/);assert.doesNotMatch(reviewLabel({registered:true,usageFlag:'UNUSED',unusedReasonCode:'MUTUAL_CANCEL'}),/MUTUAL_CANCEL/);
   assert.equal(reviewLabel({registered:false}),'미등록');assert.match(reviewLabel({registered:true,usageFlag:'USED',score:5}),/이용.*5/);
 });
 
