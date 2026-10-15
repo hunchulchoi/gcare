@@ -58,14 +58,14 @@ export function registerProfileVisibility(doc,dialog){
     const next=await context();if(!active||blocked)return;
     const changed=next.policy.policyVersion!==policy.policyVersion||next.policy.saveAvailable!==policy.saveAvailable||!sameFields(next.policy.allowedFields,policy.allowedFields)||(next.current?.revision??-1)!==(current?.revision??-1)||(next.current&&current&&(!sameFields(next.current.visibleFields,current.visibleFields)||next.current.policyVersion!==current.policyVersion));
     if(changed){needsReload=true;feedback.textContent='작성본 또는 등록 기준이 변경되었습니다. 현재 정보를 다시 불러와 주세요.';return;}
-    if(!(await ask({title:'공개 범위 작성본을 저장하시겠습니까?',text:`${fieldText(chosen)}\n\n작성본 저장 후에도 현재 검색·상세 공개 정보는 변경되지 않습니다.`,showCancelButton:true,confirmButtonText:'작성본 저장'})).isConfirmed||!active||blocked)return;
+    if(!(await ask({title:'공개 범위를 저장하시겠습니까?',text:`${fieldText(chosen)}\n\n저장하면 현재 승인된 돌보미의 공개 프로필이 새 공개 범위로 다시 생성됩니다. 이전 공개본은 이력으로 남습니다.`,showCancelButton:true,confirmButtonText:'저장'})).isConfirmed||!active||blocked)return;
     const revision=current?.revision??-1;
     const saved=await request('/current',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({visibleFields:chosen,policyVersion:policy.policyVersion,expectedRevision:revision})});written=true;
     const invalid=visibilityRecordError(saved);if(invalid||![revision,revision+1].includes(saved.revision)||!sameFields(saved.visibleFields,chosen)||saved.policyVersion!==policy.policyVersion)throw Error(invalid||'저장 결과를 확인할 수 없습니다.');
     dirty=false;
     const fresh=await context();if(!active||blocked)return;
     if(!fresh.current||fresh.current.revision!==saved.revision||fresh.current.policyVersion!==saved.policyVersion||!sameFields(fresh.current.visibleFields,saved.visibleFields))throw Error('저장 후 작성본이 변경되었습니다.');
-    policy=fresh.policy;current=fresh.current;showContext();feedback.textContent='공개 범위 작성본을 저장했습니다. 현재 공개 정보는 변경되지 않았습니다.';loadHistory();
+    policy=fresh.policy;current=fresh.current;showContext();feedback.textContent='공개 범위를 저장했습니다. 승인된 돌보미의 공개 프로필을 새 공개 범위로 다시 생성했습니다.';loadHistory();
    }
   }catch(error){if(active&&!blocked&&error.name!=='AbortError'){needsReload=true;feedback.textContent=written?'저장은 완료했으나 현재 작성본을 확인하지 못했습니다. 현재 정보를 다시 불러와 주세요.':error.message||'처리 결과를 확인하지 못했습니다. 현재 정보를 다시 불러와 주세요.';}}
   finally{busy=false;if(active&&!blocked){controls();if(trigger?.isConnected&&!trigger.disabled)trigger.focus();else feedback.focus();}}
