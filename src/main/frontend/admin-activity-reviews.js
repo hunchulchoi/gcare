@@ -1,4 +1,6 @@
-/** Admin activity-report and satisfaction-review registration view: TanStack core table with server search/filter/sort. Read-only. */
+import { showDemoNotification } from './demo-notification.js';
+
+/** Admin activity-report and satisfaction-review registration view: TanStack core table with server search/filter/sort and a manual reminder action. */
 const statusLabels = {
   BOTH_PENDING: '양측 미등록', CAREGIVER_PENDING: '돌보미 실적 대기', USER_PENDING: '사용자 후기 대기',
   MATCH_COMPLETED: '정상 완료', MATCH_UNUSED: '미이용 종결', DISPUTED_ACTIVITY: '진술 불일치(활동/미이용)', DISPUTED_USAGE: '진술 불일치(미활동/이용)',
@@ -48,6 +50,27 @@ export function reviewListParams(state) {
   params.set('size', String(state.pageSize));
   return params;
 }
+/** A row can be reminded unless both the activity report and a completed review are already registered. */
+export function reminderEligible(row) {
+  const report = row?.activityReport?.registered === true;
+  const review = row?.satisfactionReview?.registered === true && row.satisfactionReview.completed === true;
+  return !(report && review);
+}
+const skipLabels = {
+  ALREADY_NOTIFIED: '오늘 이미 안내한', ALREADY_REGISTERED: '이미 등록되어 있는',
+  NOT_ENDED: '돌봄이 아직 끝나지 않은', NOT_FOUND_OR_NOT_CONFIRMED: '확정 상태가 아닌',
+};
+export function reminderSummary(data) {
+  const parts = Object.entries(data.skippedByReason || {}).filter(([key]) => Object.prototype.hasOwnProperty.call(skipLabels, key))
+    .map(([key, count]) => `${skipLabels[key]} ${count}건`);
+  return `독려 안내 ${data.created}건을 기록했습니다.${parts.length ? ` 건너뜀: ${parts.join(', ')}.` : ''}`;
+}
+export function reminderErrorMessage(status) {
+  if (status === 400) return '선택한 매칭을 확인해 주세요.';
+  if (status === 403) return '관리자 권한이 필요합니다.';
+  if (status === 409) return '같은 안내가 동시에 기록되었습니다. 목록을 다시 조회해 주세요.';
+  return '독려 안내를 기록하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+}
 export function errorMessage(status) {
   if (status === 400) return '검색어와 돌봄 종료 기간 조건을 확인해 주세요.';
   if (status === 403) return '관리자 권한이 필요합니다.';
@@ -65,10 +88,11 @@ const columns = [
   { accessorKey: 'reportingStatus', header: '통합 상태', enableSorting: false, cell: reportingStatusLabel },
 ];
 
-export function registerAdminActivityReviews(doc) {
+export function registerAdminActivityReviews(doc, swal) {
   const root = doc.querySelector('[data-admin-activity-reviews]');
   if (!root) return () => {};
   const view = doc.defaultView || window;
+  swal = swal || view.Swal;
   const status = root.querySelector('[data-table-status]');
   const retry = root.querySelector('[data-table-retry]');
   const core = view.TableCore;
@@ -86,6 +110,7 @@ export function registerAdminActivityReviews(doc) {
   const next = root.querySelector('[data-table-next]');
   const pageLabel = root.querySelector('[data-table-page]');
   const quick = Array.from(root.querySelectorAll('[data-quick-filter]'));
+  const remind = root.querySelector('[data-remind]');
   let filters = { q: '', activityReport: '', review: '', careEndFrom: '', careEndTo: '' };
   let loading = false;
   let failed = false;
@@ -93,6 +118,9 @@ export function registerAdminActivityReviews(doc) {
   let sequence = 0;
   let controller;
   let debounce;
+  let sending = false;
+  let writeController;
+  const selected = new Set();
 
   const table = core.createTable({
     columns, data: [], state: {}, rowCount: 0, getCoreRowModel: core.getCoreRowModel(),
@@ -127,6 +155,16 @@ export function registerAdminActivityReviews(doc) {
     const rows = table.getRowModel().rows;
     for (const row of rows) {
       const tr = doc.createElement('tr');
+      const pick = doc.createElement('td');
+      const box = doc.createElement('input');
+      box.type = 'checkbox';
+      box.className = 'krds-check-input';
+      box.dataset.remindSelect = String(row.original.matchRequestId);
+      box.checked = selected.has(box.dataset.remindSelect);
+      box.disabled = sending || !reminderEligible(row.original);
+      box.setAttribute('aria-label', `${row.original.matchRequestId} 독려 대상 선택`);
+      pick.append(box);
+      tr.append(pick);
       for (const cell of row.getVisibleCells()) {
         const td = doc.createElement('td');
         const value = cell.getValue();
@@ -138,20 +176,75 @@ export function registerAdminActivityReviews(doc) {
     if (!rows.length) {
       const tr = doc.createElement('tr');
       const td = doc.createElement('td');
-      td.colSpan = columns.length;
+      td.colSpan = columns.length + 1;
       td.textContent = loading ? '조회 중입니다.' : failed ? '목록을 불러오지 못했습니다. 다시 조회해 주세요.' : '조건에 맞는 돌봄 종료 확정 매칭이 없습니다.';
       tr.append(td);
       body.append(tr);
     }
     element.setAttribute('aria-busy', String(loading));
+    updateRemind();
     previous.disabled = loading || failed || !table.getCanPreviousPage();
     next.disabled = loading || failed || !table.getCanNextPage();
     pageLabel.textContent = loading ? '조회 중' : failed ? '조회 결과 확인 필요'
       : `${state.pagination.pageIndex + 1} / ${Math.max(1, table.getPageCount())} 페이지`;
   }
 
+  function updateRemind() {
+    remind.disabled = loading || failed || sending || selected.size === 0;
+  }
+  function csrfHeaders() {
+    const token = doc.querySelector('meta[name="csrf-token"]')?.content;
+    const name = doc.querySelector('meta[name="csrf-header"]')?.content;
+    if (!token || !name) throw new Error('보안 정보를 확인할 수 없습니다. 화면을 다시 불러와 주세요.');
+    return { Accept: 'application/json', 'Content-Type': 'application/json', [name]: token };
+  }
+  async function sendReminders() {
+    if (!active || sending || selected.size === 0) return;
+    const ids = Array.from(selected);
+    sending = true;
+    render();
+    try {
+      const choice = await swal.fire({
+        title: '독려 발송', icon: 'question', showCancelButton: true, confirmButtonText: '독려 기록', cancelButtonText: '취소', returnFocus: false,
+        text: `선택한 ${ids.length}건에서 실적 또는 후기가 없는 당사자에게 독려 안내를 기록합니다. 데모 버전에서는 실제로 발송되지 않으며, 같은 매칭·당사자에게는 하루 한 번만 기록합니다.`,
+      });
+      if (!active || choice?.isConfirmed !== true) return;
+      writeController = new AbortController();
+      const response = await fetch(root.dataset.remindUrl, {
+        method: 'POST', credentials: 'same-origin', headers: csrfHeaders(), body: JSON.stringify({ matchRequestIds: ids }), signal: writeController.signal,
+      });
+      if (!active) return;
+      if (response.status === 401) {
+        view.location.assign(root.dataset.loginUrl);
+        return;
+      }
+      if (!response.ok) throw new Error(reminderErrorMessage(response.status));
+      const data = await response.json();
+      if (!active) return;
+      if (!data || !Number.isSafeInteger(data.created) || !Array.isArray(data.notificationPreviews)) throw new Error('응답을 확인할 수 없습니다. 목록을 다시 조회해 주세요.');
+      selected.clear();
+      await load();
+      if (!active) return;
+      status.textContent = reminderSummary(data);
+      const previews = data.notificationPreviews.filter(preview => preview && typeof preview === 'object' && typeof preview.title === 'string').slice(0, 2);
+      for (const preview of previews) {
+        if (!active) break;
+        await showDemoNotification(preview, swal, doc);
+      }
+    } catch (error) {
+      if (active && error.name !== 'AbortError') status.textContent = error.message;
+    } finally {
+      sending = false;
+      if (active) {
+        render();
+        status.focus();
+      }
+    }
+  }
+
   function invalidate() {
     sequence += 1;
+    selected.clear();
     controller?.abort();
     loading = true;
     failed = false;
@@ -229,12 +322,20 @@ export function registerAdminActivityReviews(doc) {
   function change(event) {
     if (event.target.name !== 'q') applyFilters();
   }
+  function pick(event) {
+    const id = event.target?.dataset?.remindSelect;
+    if (!id) return;
+    if (event.target.checked) selected.add(id);
+    else selected.delete(id);
+    updateRemind();
+  }
   function click(event) {
     const sort = event.target.closest('[data-sort]');
     if (sort) table.getColumn(sort.dataset.sort).toggleSorting(undefined, false);
     if (event.target.closest('[data-table-prev]')) table.previousPage();
     if (event.target.closest('[data-table-next]')) table.nextPage();
     if (event.target.closest('[data-table-retry]')) applyFilters();
+    if (event.target.closest('[data-remind]')) sendReminders();
     const shortcut = event.target.closest('[data-quick-filter]');
     if (shortcut) {
       const select = form.elements[shortcut.dataset.quickFilter];
@@ -244,6 +345,10 @@ export function registerAdminActivityReviews(doc) {
   }
 
   const headerRow = doc.createElement('tr');
+  const selectHeader = doc.createElement('th');
+  selectHeader.scope = 'col';
+  selectHeader.textContent = '선택';
+  headerRow.append(selectHeader);
   for (const column of table.getAllLeafColumns()) {
     const th = doc.createElement('th');
     th.scope = 'col';
@@ -263,6 +368,7 @@ export function registerAdminActivityReviews(doc) {
   form.addEventListener('input', input);
   form.addEventListener('change', change);
   root.addEventListener('click', click);
+  body.addEventListener('change', pick);
   root.querySelector('[data-table-search]').disabled = false;
   retry.disabled = false;
   for (const button of quick) button.disabled = false;
@@ -273,7 +379,9 @@ export function registerAdminActivityReviews(doc) {
     active = false;
     sequence += 1;
     controller?.abort();
+    writeController?.abort();
     clearTimeout(debounce);
+    body.removeEventListener('change', pick);
     form.removeEventListener('submit', submit);
     form.removeEventListener('input', input);
     form.removeEventListener('change', change);

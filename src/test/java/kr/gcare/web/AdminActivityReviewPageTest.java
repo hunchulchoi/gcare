@@ -27,7 +27,7 @@ public class AdminActivityReviewPageTest {
     private MockMvc mvc;
     private final Authentication admin=member("ar-page-admin","Synthetic",MemberRole.ADMIN);
     @Before public void setup(){mvc=webAppContextSetup(context).apply(springSecurity()).build();}
-    @Test public void adminGetsReadOnlyKrdsTableWithQuickFiltersAndDisabledPromptNotice()throws Exception {
+    @Test public void adminGetsKrdsTableWithQuickFiltersAndReminderButton()throws Exception {
         mvc.perform(get("/admin/activity-reviews").with(authentication(admin)))
             .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(view().name("admin-activity-reviews"))
             .andExpect(content().string(containsString("data-admin-activity-reviews")))
@@ -36,8 +36,8 @@ public class AdminActivityReviewPageTest {
             .andExpect(content().string(containsString("name=\"activityReport\""))).andExpect(content().string(containsString("name=\"review\"")))
             .andExpect(content().string(containsString("name=\"q\""))).andExpect(content().string(containsString("name=\"careEndFrom\"")))
             .andExpect(content().string(containsString("data-quick-filter=\"activityReport\""))).andExpect(content().string(containsString("data-quick-filter=\"review\"")))
-            .andExpect(content().string(containsString("독려 발송"))).andExpect(content().string(containsString("ICARE-42")))
-            .andExpect(content().string(containsString("data-prompt-disabled")))
+            .andExpect(content().string(containsString("독려 발송"))).andExpect(content().string(containsString("data-remind")))
+            .andExpect(content().string(not(containsString("data-prompt-disabled"))))
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("bootstrap")))).andExpect(content().string(not(containsString("name=\"name\""))))
             .andExpect(content().string(not(containsString("method:'POST'"))));

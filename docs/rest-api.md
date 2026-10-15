@@ -63,6 +63,15 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - **안내 기록**: `POST /api/admin/review-expiries/notices` 본문 `{"targets":[{"memberId","validTo"}]}`(1~100건, ADMIN+CSRF). 응답 `{results:[{memberId,validTo,outcome}],created,skipped,notificationPreviews}`, `outcome`은 `CREATED|ALREADY_NOTIFIED|NOT_CURRENT`. 업무 키 `REVIEW_EXPIRY_NOTICE:{memberId}:{validTo}` 유니크로 중복 차단, 형식 오류 400 `INVALID_REVIEW_EXPIRY_NOTICE`, 동시 중복 409 `REVIEW_EXPIRY_NOTICE_CONFLICT`.
 - **잔여**: 이름/생년월 디렉터리 검색, 자동(예약) 만료 안내는 후속. 상세는 [관리자 심사 — 만료 조회](admin-review.md#승인-만료자-조회-icare-15-a)를 본다.
 
+## 익일 실적·후기 안내 — ICARE-33 (v0, 개발 가정)
+
+`persistence` 프로필, ADMIN+CSRF(미인증 401, 비ADMIN 403), 응답 `Cache-Control: no-store`.
+- **익일 처리**: `POST /api/admin/next-day-notices/process?date=yyyy-MM-dd`(생략 시 오늘, Asia/Seoul. 미래 날짜·형식 오류는 400 `INVALID_NEXT_DAY_DATE`). `date` 전날 달력일에 `careEndAt`이 속하는 `CONFIRMED` 매칭마다 실적 기록이 없으면 `ACTIVITY_REPORT_REMINDER`(돌보미), 후기가 완료(`completed=true`)가 아니면 `SATISFACTION_REVIEW_REMINDER`(이용자)를 만든다. 복수일 돌봄은 `careEndAt` 날짜 기준(개발 가정).
+- **수동 독려**: `POST /api/admin/next-day-notices/reminders` 본문 `{"matchRequestIds":["..."]}`(1~100건, 형식 오류 400 `INVALID_NEXT_DAY_REMINDER`). `CONFIRMED`이고 돌봄 종료 시각이 지난 매칭에만 적용한다.
+- **응답**: `{created, skipped, createdByKind, skippedByReason, notificationPreviews[, date]}`. `skippedByReason`은 `ALREADY_REGISTERED`, `ALREADY_NOTIFIED`, `NOT_CONFIRMED`(익일 처리 재검증), `NOT_FOUND_OR_NOT_CONFIRMED`·`NOT_ENDED`(수동). 미리보기는 만든 종류별 1건(데모 발송기일 때만).
+- **업무 키**: `{종류}:{matchRequestId}:NEXT_DAY`, `{종류}:{matchRequestId}:MANUAL:{yyyyMMdd}`. 유니크로 중복을 막고 동시 중복은 409 `NEXT_DAY_NOTICE_CONFLICT`(다시 실행하면 `ALREADY_NOTIFIED`).
+- **스케줄러 없음**: 하루 한 번 호출하는 운영 cron(또는 스케줄러)은 정책·운영 결정 사항이다. 상세는 [익일 안내](next-day-notices.md#5-구현-현황-icare-33-v0)를 본다.
+
 본인 제출의 항목 결과는 `/api/caregiver/profile/submissions/{submissionId}/review-results` GET과 `/policy`, `/{decisionId}` GET을 제공한다. CURRENT/HISTORY·본인/동의·명시적 메타데이터 공개 정책·내부 사유/심사자 제외와 남은 사유 안내는 [본인 결과 계약](admin-review.md#돌보미-본인-항목-결과-조회)을 따른다. 결과 목록 조회는 회원 승인이나 공개 자격 변경을 수행하지 않는다.
 
 업무 변경 이벤트는 `/api/admin/notification-events` GET/`/{eventId}` GET으로 관리자 메타데이터를 조회한다. 심사와 이벤트의 원자적 저장·중복/롤백·검색/정렬/페이지 및 미구현 Dispatch/Attempt/업체 발송 범위는 [발송 데이터 모델](data-model.md#notificationevent-구현된-업무-변경-이벤트)을 따른다. 이벤트 존재를 발송 성공으로 표현하지 않는다.
