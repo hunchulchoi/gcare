@@ -40,7 +40,8 @@
 ## 양측 확정 — ICARE-24 A
 
 [양측 확정 개발 가정 v0](matching-policy-draft.md#구현-가정-v0--양측-확정-icare-24-a-2026-10-14)를 적용한다. `POST /api/match-requests/{id}/confirm`(이용자) 및 `POST /api/caregiver/match-requests/{id}/confirm`(돌보미)은 양측 확정 증거(`userConfirmed`, `caregiverConfirmed`)를 수집하고, 양측 증거가 모두 모이면 `CONFIRMED` 전이와 함께 돌보미 일정 슬롯을 원자적으로 점유한다(동일 돌보미·일정 중복 확정 시 409 `MATCH_SCHEDULE_CONFLICT`, 같은 자녀·같은 일정에 이미 CONFIRMED 요청이 있으면 다른 돌보미라도 409 `MATCH_ALREADY_CONFIRMED`로 차단(ICARE-48, 자녀 잠금으로 직렬화, 다른 대기 요청은 자동 취소하지 않음), 상세 API 계약은 [REST 명세](rest-api.md#매칭-양측-확정--icare-24-구현됨)를 본다).
-- 민감정보 접근 게이트: 확정 매칭에 대해 `POST /api/caregiver/match-requests/{id}/sensitive-access`를 제공하며 확정 돌보미 본인에게만 true를 반환한다([ICARE-10 게이트 계약](rest-api.md#매칭-민감정보-접근-게이트--icare-10-구현됨)).
+- 민감정보 접근 게이트: 확정 매칭에 대해 `POST /api/caregiver/match-requests/{id}/sensitive-access`를 제공하며 확정 돌보미 본인에게만 true를 반환한다([ICARE-10 게이트 계약](rest-api.md#매칭-민감정보-접근-게이트--icare-10-구현됨)). 게이트는 감사 이벤트를 쓰지 않는다.
+- 민감정보 상세 조회(ICARE-52): `POST /api/caregiver/match-requests/{id}/sensitive-details/views`가 요청 사본의 상세주소·아이 민감정보를 확정 돌보미에게만 복호화해 반환하고 반환 시에만 열람 감사 이벤트를 남긴다([계약](rest-api.md#민감정보-상세-조회--icare-52-구현됨)). 돌보미 목록의 확정 행에는 "상세 정보 보기" 버튼이 있다. 동의 철회와 취소·완료 후 접근은 정책대기다.
 - 자동취소 기한 쟁점: 미확정 요청의 익일 안내 및 3영업일 자동취소 정책 쟁점은 [ICARE-26 미합의 쟁점](matching-policy-draft.md#미확정-자동취소-및-기한-처리-쟁점--icare-26-미합의공단-합의-전)을 따른다.
 
 ## 검증·잔여 범위

@@ -54,3 +54,7 @@ JDK 8에서 `SensitiveFieldCipherTest` 5건을 실행하여 Unicode 왕복·서�
 다음 작업은 아이 화면의 브라우저 검수·수요 연결·확정 후 열람과 운영 정책 적용이다. 완료 폼 정책과 민감정보 동의 항목 코드, 보존/파기·확정 후 공개 정책은 기관 확인이 필요하다. ICARE-3/18이나 민감정보 접근 통제 이슈를 완료 처리하지 않는다.
 
 참고: [Java 8 Cipher의 GCM·AAD·nonce 규칙](https://docs.oracle.com/javase/8/docs/api/javax/crypto/Cipher.html), [GCMParameterSpec](https://docs.oracle.com/javase/8/docs/api/javax/crypto/spec/GCMParameterSpec.html).
+
+## 확정 돌보미 열람 — ICARE-52
+
+최종 확정 돌보미는 `POST /api/caregiver/match-requests/{id}/sensitive-details/views`로 요청에 고정된 수요 사본의 상세주소와 자녀 사본의 알레르기·복약·장애/질환·유의사항을 복호화해 받는다. 복호화는 저장 시점의 AAD(수요 사본 ID 또는 원본 아이 ID, 소유자, 필드명)를 그대로 사용하며 응답은 `no-store`다. 복호화 값은 로그·감사 증거·오류 문장에 넣지 않고, 열람마다 값 없이 열람 시각만 `MatchEvent`에 남긴다. 저장 상태는 확정 후에도 암호문이다. 동의 철회 시 열람 차단, 취소·완료 후 접근, 보존/파기는 정책 확정 전이라 구현하지 않았다.

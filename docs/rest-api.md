@@ -174,7 +174,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - **접근·인가**: 이용자는 `/api/match-requests/**` USER URL ACL 및 본인 소유권을, 돌보미는 `/api/caregiver/**` CAREGIVER URL ACL 및 본인 `caregiverId`를 검사하며, 양측 모두 최신 필수 동의와 CSRF 토큰을 요구한다(미인증 401, 권한 부재/동의 미충족 403 `ACCESS_DENIED`, 타인/미존재 404 `MATCH_REQUEST_NOT_FOUND`, 잘못된 UUID 400).
 - **상태 및 전이**: `REQUESTED` 또는 `APPROVED` 상태에서 호출 가능하며(CANCELLED 등은 409 `MATCH_NOT_CONFIRMABLE`), 어느 쪽이 먼저 증거를 제출해도 된다. 첫 번째 호출은 현재 상태를 유지하며 `userConfirmed` 또는 `caregiverConfirmed` 증거와 시각을 기록한다. 두 번째 호출 시 양측 증거가 충족되어 `CONFIRMED`로 원자적 전이하고 `confirmedAt`을 기록한다. 이미 보존된 증거의 동일 당사자 재전송은 200 성공 및 기존 상태/시각을 유지한다.
 - **원자적 일정 점유 및 충돌 방지**: 두 번째 확정으로 `CONFIRMED` 전이 시 `MatchConfirmedSchedule`의 `(caregiverId, careStartAt, careEndAt)` unique 제약을 통해 정확히 같은 일정의 중복 점유를 원자적으로 차단한다. 이미 확정된 일정과 겹치면 409 `MATCH_SCHEDULE_CONFLICT`를 반환하고 실패한 전이의 모든 증거·상태를 롤백한다. 요청의 자녀 중 하나라도 같은 일정(시작·종료 정확 동등)에 이미 `CONFIRMED` 요청이 있으면 돌보미가 달라도 409 `MATCH_ALREADY_CONFIRMED`를 반환하고 같은 방식으로 롤백한다(ICARE-48).
-- **응답 및 비민감 원칙**: 성공은 200과 비민감 view 필드, 양측 증거 플래그(`userConfirmed`, `caregiverConfirmed`), 증거 시각(`userConfirmedAt`, `caregiverConfirmedAt`, `confirmedAt`), `sensitiveAccessAvailable`를 반환하며 `Cache-Control: no-store`다. `sensitiveAccessAvailable`는 오직 확정된 당해 돌보미 본인이 최종 확정을 완료한 경우에만 `true`로 설정되며(이용자 확정 응답은 항상 `false`), 암호문 복호화는 수행하지 않는다(ICARE-10). 상세주소·아이 민감정보·소유자 연락처는 복호화하거나 공개하지 않는다.
+- **응답 및 비민감 원칙**: 성공은 200과 비민감 view 필드, 양측 증거 플래그(`userConfirmed`, `caregiverConfirmed`), 증거 시각(`userConfirmedAt`, `caregiverConfirmedAt`, `confirmedAt`), `sensitiveAccessAvailable`, `sensitiveGrantedAt`(최종 확정 시각 `confirmedAt`, 접근 불가 시 null)를 반환하며 `Cache-Control: no-store`다. `sensitiveAccessAvailable`는 오직 확정된 당해 돌보미 본인이 최종 확정을 완료한 경우에만 `true`로 설정되며(이용자 확정 응답은 항상 `false`), 암호문 복호화는 수행하지 않는다(ICARE-10). 상세주소·아이 민감정보·소유자 연락처는 복호화하거나 공개하지 않는다.
 - 상세 계약과 검증은 [매칭 정책 초안 — 양측 확정](matching-policy-draft.md#구현-가정-v0--양측-확정-icare-24-a-2026-10-14) 및 [매칭 요청 계약](match-requests.md#양측-확정--icare-24-a)을 따른다.
 
 ## 매칭 민감정보 접근 게이트 — ICARE-10 (구현됨)
@@ -183,7 +183,16 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - **접근·인가**: `/api/caregiver/**` CAREGIVER URL ACL, 본인 CAREGIVER 역할, 필수 동의 및 CSRF를 검사한다(미인증 401, 권한 부재/동의 미충족 403 `ACCESS_DENIED`, 잘못된 UUID 400).
 - **게이트 규칙**: 요청 상태가 `CONFIRMED`이고 본인 `caregiverId`와 일치하며 양측 확정(`userConfirmed && caregiverConfirmed`)이 모두 보존된 경우에만 접근을 허용하고 `{"sensitiveAccessAvailable": true}`를 반환한다.
 - **존재 은닉 및 미확정 처리**: 대상 매칭이 존재하지 않거나, 다른 돌보미의 매칭이거나, `CONFIRMED`가 아닌 상태(REQUESTED/APPROVED 등)인 경우 존재 유무 노출을 방지하기 위해 404/403 대신 동일한 200 응답과 `{"sensitiveAccessAvailable": false}`를 반환한다.
-- **감사 및 복호화 비연결**: 접근 허용 시 `MatchEvent`에 `SENSITIVE_ACCESS_ALLOWED` 감사 이벤트를 기록한다. 본 슬라이스는 접근 권한 게이트 판정만을 다루며, 원천 사본 스냅샷의 암호화 키 연결 및 상세주소/아이 민감정보 복호화는 수행하지 않는다(복호화 비연결 stub).
+- **감사(ICARE-52 변경)**: 게이트와 확정 응답은 데이터를 돌려주지 않으므로 더 이상 `SENSITIVE_ACCESS_ALLOWED` 이벤트를 기록하지 않는다(호출마다 쌓이던 감사 잡음 제거). 기존 이벤트는 삭제하지 않는다. 불리언 응답 계약은 그대로다. 실제 데이터 접근 감사는 아래 상세 조회가 기록한다.
+
+### 민감정보 상세 조회 — ICARE-52 (구현됨)
+
+`POST /api/caregiver/match-requests/{matchRequestId}/sensitive-details/views`(본문 없음, CSRF 필요, `Cache-Control: no-store`).
+- **GET이 아닌 POST인 이유**: 성공 호출마다 열람 감사 기록(MatchEvent)을 추가하므로 "GET은 상태를 변경하지 않는다" 규칙에 따라 열람 기록 생성 리소스(`views`)에 대한 POST로 정했다. `GET .../sensitive-details`는 제공하지 않는다.
+- **접근 규칙**: `CONFIRMED` 상태, 양측 확정 증거 보존, 본인이 배정된 돌보미일 때만 200이다. 단일 판정 함수(`sensitiveAccessGranted`)를 게이트·확정 응답·상세 조회가 공유하므로 이후 취소·완료 등 `CONFIRMED`가 아닌 상태는 자동으로 접근이 철회된다(취소 흐름은 ICARE-27 미구현). 그 외 모든 경우(미존재·타인·미확정·상태 변경·형식 오류 ID)는 동일한 404 `MATCH_REQUEST_NOT_FOUND`다. 역할/동의 미충족은 403 `ACCESS_DENIED`다.
+- **응답**: `matchRequestId`, `sensitiveGrantedAt`(= `confirmedAt`), `addressDetail`, `children[]`(`relation`, `birthYearMonth`, `allergy`, `medication`, `disabilityDisease`, `notes`). 요청에 고정된 불변 사본(수요 사본 상세주소, 자녀 사본 암호문)만 사용하며 현재 아이/수요 원본은 읽지 않는다. 복호화는 기존 `SensitiveFieldCipher`와 저장 시점의 AAD(상세주소: 수요 사본 ID·소유자·`addressDetail`, 아이: 원본 아이 ID·소유자·필드명)로 수행한다. 자녀 ID·소유자 ID·연락처는 반환하지 않는다.
+- **감사**: 데이터가 실제로 반환될 때만 `MatchEvent`(`CONFIRMED`→`CONFIRMED`, 증거 `SENSITIVE_DETAILS_VIEWED`, 열람 시각)를 같은 트랜잭션에서 기록한다. 감사 기록 실패나 복호화 실패(503 `SENSITIVE_DATA_UNAVAILABLE`, 고정 문장)는 데이터를 반환하지 않는다. 복호화된 값은 로그와 감사 증거에 넣지 않는다.
+- **동의 철회 반영(정책대기)**: 동의 철회가 이미 확정된 매칭의 열람에 미치는 영향은 정책이 확정되지 않아 구현하지 않았다. 취소·완료 후 접근 정책도 합의 전이다.
 - 상세 계약은 [매칭 정책 초안 — 민감정보 접근 게이트](matching-policy-draft.md#구현-가정-v0--민감정보-접근-게이트-icare-10-2026-10-14)를 따른다.
 
 

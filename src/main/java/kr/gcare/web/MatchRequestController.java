@@ -38,6 +38,9 @@ public class MatchRequestController {
             @PathVariable("matchRequestId") String id,@RequestBody(required=false) MatchTransitionInput input){return service.confirmCaregiver(auth,id,note(input));}
     @PostMapping("/api/caregiver/match-requests/{matchRequestId}/sensitive-access") public Map<String,Object> sensitiveAccess(Authentication auth,
             @PathVariable("matchRequestId") String id){return service.sensitiveAccess(auth,id);}
+    /** POST, not GET: each successful call appends an access audit record, and GET must not change state. */
+    @PostMapping("/api/caregiver/match-requests/{matchRequestId}/sensitive-details/views") public Map<String,Object> sensitiveDetails(Authentication auth,
+            @PathVariable("matchRequestId") String id){return service.sensitiveDetails(auth,id);}
     @GetMapping("/api/match-requests") public Map<String,Object> list(Authentication auth,@RequestParam(value="page",defaultValue="0")int page,
             @RequestParam(value="size",defaultValue="20")int size,@RequestParam(value="status",required=false)List<String> status,
             @RequestParam(value="from",required=false)Long from,@RequestParam(value="to",required=false)Long to,

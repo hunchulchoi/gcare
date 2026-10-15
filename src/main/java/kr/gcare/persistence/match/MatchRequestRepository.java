@@ -12,6 +12,17 @@ public class MatchRequestRepository {
         return entityManager.createQuery("select s.demandSnapshotId,s.conditionPayload,s.demand.demandId from CareDemandSnapshot s where s.demandSnapshotId=:id and s.memberId=:owner",Object[].class)
             .setParameter("id",id).setParameter("owner",owner).getResultList();
     }
+    /** Immutable request snapshot source: {snapshot id, owner id, encrypted detailed address}. */
+    public Object[] sensitiveSource(String requestId) {
+        List<Object[]> rows=entityManager.createQuery("select s.demandSnapshotId,s.memberId,s.addressDetail from MatchRequest r join r.snapshot s where r.matchRequestId=:id",Object[].class)
+            .setParameter("id",requestId).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
+    /** Child snapshot copies linked to the request: {original child id, child payload}, in a stable order. */
+    public List<Object[]> sensitiveChildren(String requestId) {
+        return entityManager.createQuery("select c.childId,c.childPayload from MatchRequest r join r.children c where r.matchRequestId=:id order by c.childId",Object[].class)
+            .setParameter("id",requestId).getResultList();
+    }
     public List<Object[]> childReferences(String snapshot) {
         return entityManager.createQuery("select c.childSnapshotId,c.childId from DemandChildSnapshot c where c.demandSnapshot.demandSnapshotId=:id order by c.childId",Object[].class)
             .setParameter("id",snapshot).getResultList();
