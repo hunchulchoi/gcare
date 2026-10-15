@@ -12,8 +12,9 @@ test('page uses a registered module, context-path URL and no blocking dialogs or
   assert.match(template,/data-admin-activity-reviews/);
   assert.match(template,/data-api-url=@\{\/api\/admin\/activity-reviews\}/);
   assert.match(template,/@tanstack\/table-core@8\.21\.3\/build\/umd\/index\.production\.js/);
-  assert.match(template,/data-prompt-disabled[^>]*disabled|disabled[^>]*data-prompt-disabled/);
-  assert.match(template,/ICARE-42/);
+  assert.doesNotMatch(template,/data-prompt-disabled/);
+  assert.match(template,/<button[^>]*data-remind[^>]*disabled|<button[^>]*disabled[^>]*data-remind/);
+  assert.match(template,/독려 발송/);
   assert.match(app,/import \{ registerAdminActivityReviews \} from '\.\/admin-activity-reviews\.js';/);
   assert.match(app,/\['\[data-admin-activity-reviews\]',registerAdminActivityReviews\]/);
 });
@@ -40,4 +41,28 @@ test('labels and error messages are safe text',async()=>{
 test('registration ignores unrelated pages',async()=>{
   const {registerAdminActivityReviews}=await load();
   assert.equal(typeof registerAdminActivityReviews({querySelector:()=>null},{}),'function');
+});
+
+test('reminder helpers pick targets, explain outcomes and map errors',async()=>{
+  const {reminderEligible,reminderSummary,reminderErrorMessage}=await load();
+  assert.equal(reminderEligible({activityReport:{registered:false},satisfactionReview:{registered:false}}),true);
+  assert.equal(reminderEligible({activityReport:{registered:true},satisfactionReview:{registered:false}}),true);
+  assert.equal(reminderEligible({activityReport:{registered:false},satisfactionReview:{registered:true,completed:true}}),true);
+  assert.equal(reminderEligible({activityReport:{registered:true},satisfactionReview:{registered:true,completed:true}}),false);
+  assert.equal(reminderEligible({activityReport:{registered:true},satisfactionReview:{registered:true,completed:false}}),true);
+  const text=reminderSummary({created:3,skipped:2,skippedByReason:{ALREADY_NOTIFIED:1,ALREADY_REGISTERED:1}});
+  assert.match(text,/3건/);assert.match(text,/오늘 이미 안내/);assert.match(text,/이미 등록/);
+  assert.match(reminderSummary({created:0,skipped:0,skippedByReason:{}}),/0건/);
+  assert.match(reminderErrorMessage(400),/선택/);assert.match(reminderErrorMessage(403),/관리자/);assert.match(reminderErrorMessage(409),/다시/);assert.match(reminderErrorMessage(503),/잠시/);
+});
+
+test('module sends reminders with CSRF through a SweetAlert2 confirmation and shows the demo preview',()=>{
+  const source=readFileSync(new URL('../src/main/frontend/admin-activity-reviews.js',import.meta.url),'utf8');
+  assert.match(source,/method:\s*'POST'/);
+  assert.match(source,/csrf-token/);
+  assert.match(source,/swal\.fire/);
+  assert.match(source,/showDemoNotification/);
+  assert.match(source,/dataset\.remindUrl/);
+  assert.match(template,/data-remind-url=@\{\/api\/admin\/next-day-notices\/reminders\}/);
+  assert.doesNotMatch(source,/\balert\(|\bconfirm\(|hx-confirm/);
 });

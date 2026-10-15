@@ -10,20 +10,24 @@
 
 ---
 
-## 0. 구현 현황 (ICARE-34 체크포인트 1: 읽기 전용 조회)
+## 0. 구현 현황 (ICARE-34 체크포인트 1: 조회, 체크포인트 2: 수동 독려 기록)
 
 - 구현: `GET /api/admin/activity-reviews`(ADMIN, `no-store`)와 `/admin/activity-reviews` 화면, 관리자 메뉴 "활동 실적·만족도·후기". 아래 1.2의 `match-activity-reviews` 경로와 `status`/`reportingStatus`/`keyword` 조건은 초안이며, 구현은 더 좁은 `activity-reviews` 경로와 아래 조건을 사용한다.
 - 조회 대상: `status = CONFIRMED`이고 `careEndAt <= 서버 현재 시각`인 매칭만. 실적(`ActivityReport`)·후기(`SatisfactionReview`)는 매칭 ID로 대조하며 목록 조회는 데이터를 변경하지 않는다.
 - 조건: `activityReport`/`review`(`REGISTERED`|`MISSING`, 생략은 전체), `careEndFrom`/`careEndTo`(epoch ms, `[from,to)`), `q`(이용자 또는 돌보미 식별값 앞부분 일치, LIKE 와일드카드는 이스케이프, 최대 255자), `sort`(`careEndAt|careStartAt`,`asc|desc`, 동률은 matchRequestId 내림차순), `page`(0~1000000), `size`(1~100). 이름 필터는 400 `INVALID_ADMIN_ACTIVITY_REVIEW_FILTER`, 그 밖의 잘못된 값은 400 `INVALID_ADMIN_ACTIVITY_REVIEW_SEARCH`, 저장소 장애는 503 `ACTIVITY_REVIEW_STORAGE_UNAVAILABLE`.
 - 응답: `{items,total,page,size,nameSearchAvailable:false}`. item은 matchRequestId·memberId·caregiverId·careStartAt·careEndAt, `activityReport{registered,activityFlag,inactiveReasonCode,reportedAt}`, `satisfactionReview{registered,usageFlag,unusedReasonCode,score,completed,reviewedAt}`, 1.1 매트릭스의 `reportingStatus`다. 후기 본문(암호문 포함)·주소·아이 정보·연락처·이름은 조회하지도 반환하지도 않는다. 후기 상세 열람은 초안에 정의가 없어 미구현이다.
-- 화면: TanStack 코어 표(서버 검색·필터·정렬·페이지, debounce, 오래된 응답 무시, 로딩·빈 결과·오류·재시도), "실적 미등록"·"후기 미등록" 빠른 필터(토글, `aria-pressed`), 비활성 "독려 발송" 버튼과 ICARE-42 의존 안내.
+- 화면: TanStack 코어 표(서버 검색·필터·정렬·페이지, debounce, 오래된 응답 무시, 로딩·빈 결과·오류·재시도), "실적 미등록"·"후기 미등록" 빠른 필터(토글, `aria-pressed`), 행 선택(실적과 완료된 후기가 모두 있는 행은 선택 불가)과 "독려 발송" 버튼.
+- 독려 발송(체크포인트 2): 선택한 매칭을 SweetAlert2로 확인한 뒤 `POST /api/admin/next-day-notices/reminders`(본문 `{"matchRequestIds":[...]}`, 1~100건, ADMIN+CSRF)를 호출한다. 서버는 `CONFIRMED`이고 돌봄이 끝난 매칭에서 실적이 없으면 돌보미에게 `ACTIVITY_REPORT_REMINDER`, 후기가 완료되지 않았으면 이용자에게 `SATISFACTION_REVIEW_REMINDER` 이벤트를 만든다. 업무 키 `{종류}:{matchRequestId}:MANUAL:{yyyyMMdd}`(Asia/Seoul)가 유니크라 같은 매칭·당사자에게는 하루 1회만 기록한다(**쿨다운은 개발 가정이며 미합의**). 응답의 건수와 건너뜀 사유(`ALREADY_NOTIFIED`, `ALREADY_REGISTERED`, `NOT_ENDED`, `NOT_FOUND_OR_NOT_CONFIRMED`)를 화면에 보이고 종류별 데모 미리보기를 SweetAlert2로 보여준다. 실제 발송은 하지 않는다. 자동 익일 안내([ICARE-33](next-day-notices.md))와는 키가 달라 서로 막지 않는다.
 
 ### 남은 작업 (미구현·미합의)
 
 | 항목 | 상태 |
 | --- | --- |
-| 독려 발송(`POST .../prompt`, `NotificationDispatch` 의뢰, `AdminAuditLog`) | 미구현. 공통 알림 발송(ICARE-42) 선행 |
-| 독려 쿨다운·횟수 상한 | 미합의(3절 1번). 24시간 값은 초안일 뿐 구현하지 않음 |
+| 독려 이벤트 기록 | 구현(위 체크포인트 2). 경로는 2.2절 초안(`.../{id}/prompt`) 대신 일괄 `POST /api/admin/next-day-notices/reminders` 사용 |
+| 독려 `AdminAuditLog` 증적, 독려 사유(`promptReason`) 입력, 실발송 | 미구현. 감사 로그 모델과 공통 알림 발송(ICARE-42) 선행 |
+| 독려 쿨다운·횟수 상한 | 미합의(3절 1번). 매칭·종류별 하루 1회는 개발 가정으로만 구현. 횟수 상한은 구현하지 않음 |
+| 3일·7일 N차 자동 독려 | 원문 범위 외 후보. 구현하지 않음 |
+| 자동 익일 안내 이력 표시(3절 5번) | 미구현. 목록에 발송 이력 열 없음 |
 | 회원 이름·마스킹 연락처 표시와 이름 검색 | 미구현. 회원 디렉터리 없음(`admin-member-directory.md`) |
 | 진술 불일치 중재·후기 블라인드·자동 안내 이력 표시 | 미구현·미합의(3절 2, 3, 5번) |
 | 통합 상태 필터(`reportingStatus`) | 미구현. 실적/후기 각각의 등록 여부 필터로 대체 |
