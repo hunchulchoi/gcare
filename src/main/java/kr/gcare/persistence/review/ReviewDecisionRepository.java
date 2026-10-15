@@ -32,6 +32,12 @@ public class ReviewDecisionRepository {
             +"and not exists (select n.decisionId from ReviewDecision n where n.submission=d.submission and n.itemKey=d.itemKey and n.decisionNo>d.decisionNo)",Object[].class)
             .setParameter("caregiver",caregiver).getResultList();
     }
+    /** Batch form of currentDecisions: (memberId, submissionId, result, validFrom, validTo) for every caregiver's most recently reviewed submission. */
+    public List<Object[]> allCurrentDecisions() {
+        return entityManager.createQuery("select d.submission.working.memberId,d.submission.submissionId,d.result,d.validFrom,d.validTo from ReviewDecision d "
+            +"where d.submission.submissionNo=(select max(s.submissionNo) from ReviewDecision x join x.submission s where s.working.memberId=d.submission.working.memberId) "
+            +"and not exists (select n.decisionId from ReviewDecision n where n.submission=d.submission and n.itemKey=d.itemKey and n.decisionNo>d.decisionNo)",Object[].class).getResultList();
+    }
     public List<Object[]> list(String submission,ReviewDecisionSearch search,int page,int size) {
         CriteriaBuilder b=entityManager.getCriteriaBuilder();CriteriaQuery<Object[]> q=b.createQuery(Object[].class);Root<ReviewDecision> r=q.from(ReviewDecision.class);
         Path<?> s=r.get("submission"),p=r.get("publication");

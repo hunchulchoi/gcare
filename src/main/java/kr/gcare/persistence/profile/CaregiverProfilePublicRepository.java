@@ -1,6 +1,6 @@
 package kr.gcare.persistence.profile;
 
-import java.util.List;
+import java.util.*;
 import javax.persistence.*;
 import org.springframework.stereotype.Repository;
 
@@ -16,6 +16,14 @@ public class CaregiverProfilePublicRepository {
     public CaregiverProfilePublic latestForMember(String member) {
         return first(entityManager.createQuery("select p from CaregiverProfilePublic p where p.memberId=:member order by p.versionNo desc",CaregiverProfilePublic.class)
             .setParameter("member",member));
+    }
+    /** Latest publication per submission for the given submissions (queried in chunks of 500 ids). */
+    public Map<String,CaregiverProfilePublic> latestForSubmissions(Collection<String> submissionIds) {
+        Map<String,CaregiverProfilePublic> result=new HashMap<>();List<String> ids=new ArrayList<>(submissionIds);
+        for(int from=0;from<ids.size();from+=500)
+            for(CaregiverProfilePublic row:entityManager.createQuery("select p from CaregiverProfilePublic p where p.submission.submissionId in :ids order by p.versionNo desc",CaregiverProfilePublic.class)
+                    .setParameter("ids",ids.subList(from,Math.min(ids.size(),from+500))).getResultList())result.putIfAbsent(row.getSubmissionId(),row);
+        return result;
     }
     public long nextVersion(String member) {
         Long max=entityManager.createQuery("select max(p.versionNo) from CaregiverProfilePublic p where p.memberId=:member",Long.class).setParameter("member",member).getSingleResult();

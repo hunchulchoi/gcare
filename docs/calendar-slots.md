@@ -2,7 +2,7 @@
 
 ## 구현과 경계
 
-본인 가능/불가 일정 구간 저장을 구현했다. 유형은 AVAILABLE/BLOCKED, 변경 주체는 CAREGIVER다. 표준 JPA의 CalendarSlot 한 테이블에 유형을 기록하며 논리 AvailabilitySlot/BlockedSlot을 표현한다. CalendarOccupancy나 확정 매칭은 이 테이블에 저장하지 않는다. 매칭 검색·확정 점유와 연결하기 전 모든 응답의 effectiveForMatching은 false다. API 저장을 활동 승인·검색 가능·확정 일정 충돌 검수 완료로 표현하지 않는다.
+본인 가능/불가 일정 구간 저장을 구현했다. 유형은 AVAILABLE/BLOCKED, 변경 주체는 CAREGIVER다. 표준 JPA의 CalendarSlot 한 테이블에 유형을 기록하며 논리 AvailabilitySlot/BlockedSlot을 표현한다. CalendarOccupancy나 확정 매칭은 이 테이블에 저장하지 않는다. `effectiveForMatching`은 ICARE-19 돌보미 검색이 슬롯을 적용하므로 보관되지 않은 현재 슬롯 응답에서 true이고, 보관된 슬롯과 변경 이력 사본에서는 false다. 이 값은 검색 결과에만 반영됨을 뜻하며 매칭 요청 생성은 슬롯을 검사하지 않는다(확정 일정 겹침만 차단). API 저장을 활동 승인·검색 가능·확정 일정 충돌 검수 완료로 표현하지 않는다.
 
 운영 DB는 미정이며 `.env`를 사용하지 않았다. 운영 스키마 자동 변경을 추가하지 않았으며 새 테이블 도입은 선정 DB의 승인된 마이그레이션/인덱스/잠금 검수가 필요하다.
 
@@ -75,7 +75,7 @@ KRDS 캘린더/편집·범례·목록·Swal 확인·live fetch와 본인 변경 
 
 목록 조건은 기존 q(일정 UUID 앞부분)·fromAt/toAt·kind·status·page/size/sort와 동일하다. 관리자는 정확한 memberId 필터와 memberId 정렬을 추가로 사용한다. 빈 memberId는 전체 회원, 값이 있으면 canonical 문자열의 일치 조회다. 최대255자·앞뒤 공백/제어 문자/비정상 UTF-8을 거절한다. 퍼센트 등은 wildcard로 해석하지 않고 JPA 바인딩 값으로 비교한다. sort는 기존 startAt/endAt/kind/updatedAt 및 관리자 memberId의 asc/desc만 받는다. 조회 기간은 본인과 같은 [fromAt,toAt) 교차 조건이며 업무 충돌 판정과 구분한다.
 
-목록/상세 응답은 slotId/memberId/kind/startAt/endAt/revision/updatedAt/status/source/effectiveForMatching이다. source는 현재 구현의 CAREGIVER, effectiveForMatching은 false다. 조회는 엔티티 전체 로딩 대신 명시한8개 scalar 컬럼만 선택하고 암호화 사유 LOB를 선택·복호화·반환하지 않는다. source 상태가 보관돼도 필터/상세에서 기록을 확인할 수 있다. 모든 정상/실패 JSON 응답은 no-store다.
+목록/상세 응답은 slotId/memberId/kind/startAt/endAt/revision/updatedAt/status/source/effectiveForMatching이다. source는 현재 구현의 CAREGIVER, effectiveForMatching은 보관되지 않은 슬롯에서 true다. 조회는 엔티티 전체 로딩 대신 명시한8개 scalar 컬럼만 선택하고 암호화 사유 LOB를 선택·복호화·반환하지 않는다. source 상태가 보관돼도 필터/상세에서 기록을 확인할 수 있다. 모든 정상/실패 JSON 응답은 no-store다.
 
 관리자 경로의 PUT/DELETE/POST는 제공하지 않는다. 본인 경로의 소유권 조건은 유지했고 Repository의 본인 list/count는 null owner를 거절한다. 전체 회원 조회는 관리자 서비스 검사 후 별도 scalar 메서드에서만 수행한다. 사유 상세 공개·관리자 불가 변경·처리자/사유 감사·영향 매칭 연결을 이 조회로 대신하지 않는다.
 
@@ -157,7 +157,7 @@ CalendarSlot/CalendarSlotSnapshot에 nullable change_source를 추가하고 신�
 
 AdminAuditLog의 불가 구간 정정 부분은 gcare_admin_audit에 UUID·관리자ID·entityType=BLOCKED_SLOT/entityId·종류·전후 revision/이전 구간/상태·후속 불변 CalendarSlotSnapshot FK·암호화 정정 사유·시각을 저장한다. entityId+afterRevision은 unique이며 감사 필드는 updatable=false다. 범용 매칭/지급 등 모든 관리자 감사 구현이 완료된 것은 아니다.
 
-서비스 트랜잭션에서 PESSIMISTIC_WRITE+@Version을 사용하고 슬롯 변경·CalendarSlotSnapshot·AdminAuditLog를 함께 저장한다. 사본/감사 실패는 시간·보관·변경 주체·revision까지 롤백한다. 수정 시 updatedAt은 직전 시각보다 증가하여 동일 시간 정정도 revision 변경을 보장한다. 기존 기록과 사본을 물리 삭제하지 않는다. 인력 검색/CalendarOccupancy는 아직 연결되지 않아 effectiveForMatching=false를 유지한다.
+서비스 트랜잭션에서 PESSIMISTIC_WRITE+@Version을 사용하고 슬롯 변경·CalendarSlotSnapshot·AdminAuditLog를 함께 저장한다. 사본/감사 실패는 시간·보관·변경 주체·revision까지 롤백한다. 수정 시 updatedAt은 직전 시각보다 증가하여 동일 시간 정정도 revision 변경을 보장한다. 기존 기록과 사본을 물리 삭제하지 않는다. 인력 검색(ICARE-19)은 연결되었고 CalendarOccupancy와 매칭 요청 생성 검증은 아직 연결되지 않았다.
 
 ### 검증
 
