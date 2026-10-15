@@ -142,7 +142,7 @@ Orca WebKit 합성 fixture에서 미설정 정책의 페이지/목록503·표 �
 
 ## 승인 만료자 조회 — ICARE-15 A
 
-`GET /api/admin/review-expiries`로 현재 항목 승인(`APPROVE` + `validTo` 존재)의 만료일 범위 조회를 제공한다. 최신 decision만 집계하며 덮어쓴 과거 승인은 제외한다. 이름·생년월 회원 디렉터리 검색은 회원 디렉터리가 없어 포함하지 않는다.
+`GET /api/admin/review-expiries`로 현재 항목 승인(`APPROVE` + `validTo` 존재)의 만료일 범위 조회를 제공한다. 최신 decision만 집계하며 덮어쓴 과거 승인은 제외한다. 이름·생년월 회원 디렉터리 검색은 회원 디렉터리가 없어 포함하지 않는다. 관리자 화면은 `/admin/review-expiries`이며 관리자 메뉴 '심사 만료자'에 연결되어 있다.
 
 ### 만료 안내·D-day (ICARE-15 B)
 

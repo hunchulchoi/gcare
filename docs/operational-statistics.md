@@ -96,7 +96,7 @@
 
 | 지표명 | 지표 정의 | 분모 | 분자 | 원천 테이블 / 이벤트 | 조건 및 제외 규칙 | 미합의 사항 / 비고 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **바우처 청구 적격 건수** | 이용완료 건 중 바우처 지원 대상 승인 및 후기 작성을 충족한 건수 | N/A (적격 건수) | `COUNT(DISTINCT match_request_id)` | `VoucherEligibleUser`<br>`ClaimItem`<br>`SatisfactionReview` | 승인 대상자 + 돌봄 완료 + 후기 등록 3대 요건 충족 건 | 중복 청구 원천 차단 (`unique(usage_id)`) |
+| **바우처 청구 적격 건수** | 이용완료 건 중 바우처 지원 대상 승인 및 후기 작성을 충족한 건수 | N/A (적격 건수) | `COUNT(DISTINCT match_request_id)` | `VoucherEligibleUser`<br>`ClaimItem`<br>`SatisfactionReview` | 승인 대상자 + 돌봄 완료 + 후기 등록 3대 요건 충족 건 | 중복 청구 원천 차단 (`gcare_voucher_claim_item.match_request_id` UNIQUE, `uk_voucher_claim_item_usage`) |
 | **바우처 청구 총액 및 집행률** | 공단에 정산 청구된 총 지원 금액 및 예산 집행률 | 배정된 바우처 총 예산액 (또는 청구 대상 총액) | 실제 승인·청구 완료된 지원 금액 총합 | `Claim.totalClaimAmount`<br>`ClaimItem.approvedAmount` | 반려/환수 건 제외 | **ICARE-37/41 연계**: 바우처 단가 산식, 시간당 상한액, 자기부담금 비율 미확정 |
 | **지원 분류별 바우처 집행 분포** | 중점 지원 분류(`VoucherCategory`)별 집행 건수 및 금액 | 전체 바우처 집행액 | 각 분류 코드별 바우처 집행액 | `VoucherCategory`<br>`ClaimItem` | 비활성/보관 분류 이력 정합성 유지 | ICARE-46 분류 체계 준수 |
 

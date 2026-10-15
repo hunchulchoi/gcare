@@ -979,7 +979,7 @@ ICARE-22 합의 전 **후보**다. 구현 고정값으로 단정하지 않는다
 ### 5.1 동일 자녀·동일 일정 최대 3요청
 
 - **자녀 집합과 제한 기준의 구분**: 정렬한 childId 집합은 불변 요청 조건을 비교하는 데 사용할 수 있다. 이 집합만을 3명 제한의 키로 사용하면 `[A]`, `[A,B]`, `[A,C]`, `[A,D]`가 서로 다른 슬롯이 되어 A에게 4명을 요청하는 것을 막지 못한다. 따라서 집합별 카운트만으로 원문의 동일 자녀 제한을 충족했다고 판단하지 않는다.
-- **판정 후보**: 요청에 포함된 각 원천 childId와 합의된 동일 일정 기준으로 대상 돌보미 수를 검사한다. 새 demandId/demandSnapshotId나 다른 동반 자녀를 추가해 같은 자녀의 제한을 초기화하지 않는다. 동일 자녀 식별·일정의 동등/겹침 정의와 요청 슬롯 재사용은 **미확정(T21/22)**이다.
+- **구현 판정(ICARE-48)**: 요청에 포함된 각 원천 childId마다 **시작·종료가 정확히 같은** 일정의 활성 요청(REQUESTED/APPROVED) 돌보미 수를 세어 3명 이상이면 409 `MATCH_LIMIT_REACHED`로 거부한다. 같은 자녀·같은 일정에 CONFIRMED가 있으면 409 `MATCH_ALREADY_CONFIRMED`다. 새 demandId/demandSnapshotId나 다른 동반 자녀를 추가해 같은 자녀의 제한을 초기화하지 않는다. 부분 겹침 자녀 집합의 해석과 요청 슬롯 재사용(취소 후 포함)은 **미확정(T21/22)**이다.
 - **활성 요청 후보**: status ∈ {REQUESTED, APPROVED}. 어떤 상태를 집계하고 취소 후 슬롯을 재사용할지는 정책 합의가 필요하다.
 - **검증할 불변조건**: 합의된 기준의 각 자녀·일정에서 활성 대상 돌보미 수 ≤ 3; 해당 자녀·일정 최종 확정 후 신규 요청 제한; 같은 자녀·일정·돌보미의 활성 중복 차단. 자녀 집합 전체를 하나의 단위로 적용하려면 원문 해석을 별도로 합의한다.
 - **트랜잭션 후보**: 관련 자녀/일정에 대해 서로 다른 수요의 요청도 함께 직렬화 → 모든 자녀의 제한·중복/확정 검사 → 불변 수요/자녀 사본 및 MatchRequest → MatchEvent/발송 이벤트를 한 트랜잭션으로 저장한다. 복수 자녀 잠금 순서는 원천 childId 순으로 통일한다. DB별 잠금·최초 키 생성 경쟁은 실제 선정 DB에서 검증한다. 외부 발송은 커밋된 이벤트 이후 별도 작업으로 처리한다.
@@ -990,13 +990,13 @@ ICARE-22 합의 전 **후보**다. 구현 고정값으로 단정하지 않는다
 
 1. MatchRequest 행 잠금.  
 2. 양측 확정 플래그 갱신. 양쪽 true일 때만 CONFIRMED 후보 전이(순서 **미확정·ICARE-22**).  
-3. 동일 caregiver ACTIVE occupancy 겹침 검사, 실패 시 롤백.  
-4. occupancy ACTIVE + 공개 시각 + MatchEvent.  
+3. 돌보미의 `[start,end)` 반개구간과 겹치는 활성 요청을 id 순으로 잠그고(`lockCaregiverWindow`), CONFIRMED 일정과 겹치면 409 `MATCH_SCHEDULE_CONFLICT`로 롤백한다(ICARE-47).  
+4. `MatchConfirmedSchedule` 기록(유니크 제약을 최종 가드로 사용), `confirmedAt` 기록, MatchEvent.  
 5. 다른 대기 요청 정리 방식은 상태 정책 합의 후.
 
 ### 5.3 승인 단계 겹침 차단
 
-APPROVED·CONFIRMED 전이 전 caregiver ACTIVE occupancy 겹침 거부.
+APPROVED 전이 전과 최종 확정 시 돌보미의 CONFIRMED 일정과 `[start,end)` 반개구간이 겹치면 409 `MATCH_SCHEDULE_CONFLICT`로 거부한다(ICARE-47 구현).
 
 ### 5.4 중복 청구 차단
 

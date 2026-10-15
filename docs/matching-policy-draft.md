@@ -69,7 +69,7 @@
 | --- | --- | --- | --- |
 | 매칭 요청 등록 및 3명 제한 | ICARE-21 | **구현됨** | 불변 사본(`CareDemandSnapshot`) 참조, 자녀별 최대 3명 활성 제한, 중복 요청 차단 |
 | 이용자 본인 요청 취소 | ICARE-21 | **구현됨** | `POST /api/match-requests/{id}/cancel`, `REQUESTED` 취소 및 슬롯 즉시 반환 |
-| 이용자 신청 내역 화면 | ICARE-21 | **구현됨** | `/user/match-requests` Thymeleaf SSR 목록 및 취소 폼 (브라우저 미검수) |
+| 이용자 신청 내역 화면 | ICARE-21 | **구현됨** | `/user/match-requests` 화면: TanStack 목록 모듈 `match-requests.js`(fetch 조회)와 취소 폼 (브라우저 미검수) |
 | 돌보미 매칭 승인·거절 | ICARE-23 | **구현됨** | `POST /api/caregiver/match-requests/{id}/approve` 및 `/decline`, `APPROVED` / `CANCELLED(CAREGIVER_DECLINED)` 전이 |
 | 돌보미 받은 신청 수신함 | ICARE-25 | **구현됨** | `GET /api/caregiver/match-requests` (CSRF 헤더 필수) 및 `/caregiver/match-requests` 화면 (브라우저 미검수) |
 | 매칭 상태 전이 정책 결정 | ICARE-22 | **진행 중 (초안)** | 구현된 상태(v0)와 미합의 전이 쟁점을 정리 중이며 공단 최종 합의 전 |
