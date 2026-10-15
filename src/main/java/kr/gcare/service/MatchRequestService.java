@@ -108,6 +108,9 @@ public class MatchRequestService {
             throw new MatchRequestFailure(409,"MATCH_NOT_CONFIRMABLE");
         if(!(caregiverSide?request.isCaregiverConfirmed():request.isUserConfirmed())) {
             boolean completes=caregiverSide?request.isUserConfirmed():request.isCaregiverConfirmed();
+            // Child locks taken above serialize final confirmations of the same child across caregivers.
+            if(completes)for(Object[] count:repository.counts(childIds,request.getCareStartAt(),request.getCareEndAt()))
+                if("CONFIRMED".equals(count[1]))throw new MatchRequestFailure(409,"MATCH_ALREADY_CONFIRMED");
             if(completes&&repository.hasConfirmedSchedule(request.getCaregiverId(),request.getCareStartAt(),request.getCareEndAt()))
                 throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
             request.confirmEvidence(caregiverSide);

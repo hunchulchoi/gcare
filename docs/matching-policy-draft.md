@@ -168,7 +168,7 @@ ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하
 - 원천 childId 정렬 잠금 후 같은 돌보미의 구간이 겹치는 활성 요청(REQUESTED·APPROVED·CONFIRMED, 자기 자신 포함)을 matchRequestId 순서로 `PESSIMISTIC_WRITE` 잠그고 요청 행을 잠근다. 따라서 겹치는 두 확정은 직렬화되고, 나중 호출은 기존 CONFIRMED와의 구간 겹침 조회에서 거부된다(ICARE-47). `MatchConfirmedSchedule`의 `(caregiverId, careStartAt, careEndAt)` unique 제약은 동일 구간에 대한 마지막 방어선으로 유지한다. 충돌은 409 `MATCH_SCHEDULE_CONFLICT`이며 실패한 호출의 추가 증거·상태·일정 기록·이벤트는 모두 롤백한다.
 - 증거·서버 시각·불변 demandSnapshotId를 MatchEvent.evidenceSnapshot에 append하고 전후 상태와 실제 actor를 보존한다. 한쪽 증거만 추가되면 같은 상태 사이의 증거 이벤트가 기록된다. 현재 수요의 조건·자녀 연결 변경은 확정 기준을 바꾸지 않는다.
 - 성공 200은 기존 비민감 view·슬롯과 양측 증거 플래그/시각·confirmedAt을 반환하며 no-store다. ICARE-10 적용 전까지는 `sensitiveAccessAvailable=false`였으나, ICARE-10에 따라 확정된 돌보미 본인 호출 시 `sensitiveAccessAvailable=true`를 반환한다(이용자 응답은 항상 false). 주소·아이 상세/암호문·소유자 ID·연락처는 복호화하거나 반환하지 않는다.
-- 같은 자녀·일정의 다른 돌보미 최종 선택 제약, 확정 후 취소/일정 해제, 기한, 연락처/민감 공개, CalendarOccupancy, 알림 실발송과 UI 확정 CTA는 이번에 추가하지 않는다. 기존 REQUESTED 취소·거절 계약은 유지되며 취소된 요청의 이미 저장된 증거는 감사 이력으로 남는다.
+- 같은 자녀·일정의 다른 돌보미 최종 확정은 ICARE-48에서 409 `MATCH_ALREADY_CONFIRMED`로 차단한다(아래 ICARE-48 절). 다른 대기 요청 자동 정리, 확정 후 취소/일정 해제, 기한, 연락처/민감 공개, CalendarOccupancy, 알림 실발송과 UI 확정 CTA는 이번에 추가하지 않는다. 기존 REQUESTED 취소·거절 계약은 유지되며 취소된 요청의 이미 저장된 증거는 감사 이력으로 남는다.
 - H2 TDD: `/tmp/gcare-mutual-confirm-red.log` 35건/실패8, `/tmp/gcare-mutual-confirm-green.log` 35건/실패0/오류0. 양쪽 순서·REQUESTED/APPROVED·재전송·권한/동의/CSRF·민감 제외·정확 일정 경쟁·양측 동시 호출·감사 삽입 실패 롤백을 포함한다. 운영 DB의 unique/FK·잠금/격리·예외 변환과 기존 CONFIRMED 데이터의 일정 기록 이관은 별도 검증·마이그레이션이 필요하다.
 
 ## 구현 가정 v0 — 민감정보 접근 게이트 (ICARE-10, 2026-10-14)
@@ -257,3 +257,11 @@ ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하
 - 동시성: 확정 호출은 자녀 잠금 → 돌보미 겹침 구간 활성 요청 잠금(id 순) → 요청 행 잠금 순서로 진행한다. H2에서 부분 겹침 동시 확정 1건 성공/1건 409를 검증했다. 운영 DB의 잠금·격리 동작은 DB 확정 후 다시 검증해야 한다(ICARE-54).
 - 범위 밖: 요청 3명 제한의 "동일 일정"(정확 동등)과 같은 자녀 이중 확정(ICARE-48)은 바꾸지 않았다.
 - TDD: RED `MatchRequestApiTest` 40건/실패4(부분 겹침 승인 200, 부분 겹침 확정 200, 동시 부분 겹침 [200,200], 겹치는 요청 생성 201). GREEN 40건/실패0을 3회 반복했다.
+
+## ICARE-48 같은 자녀·일정 이중 확정 차단 (2026-10-15)
+
+- 변경: 양측 확정의 마지막 증거로 `CONFIRMED`가 되는 시점에, 요청의 자녀 중 하나라도 같은 일정에 이미 `CONFIRMED` 요청(다른 돌보미 포함)이 있으면 409 `MATCH_ALREADY_CONFIRMED`로 거부한다. 요청 생성 단계의 같은 코드와 판정 기준을 공유한다. 실패한 호출의 증거·상태·일정 기록·이벤트는 모두 롤백한다.
+- 판정: "같은 일정"은 요청 생성 3명 제한과 같은 사본 `careStartAt`·`careEndAt` **정확 동등**이다. 자녀 집합이 일부만 겹쳐도 차단한다. 같은 자녀의 구간 겹침(정확 동등이 아닌 일정)은 차단하지 않으며, 같은 자녀의 겹치는 일정 처리 기준은 ICARE-22 정책 합의가 필요하다.
+- 첫 번째 증거(한쪽 확정)는 차단하지 않고 최종 확정만 차단한다. 같은 자녀·일정의 다른 대기 요청(REQUESTED·APPROVED)은 자동 취소하지 않는다. 자동 정리 여부·사유 코드·알림은 ICARE-22/26 합의 전이라 구현하지 않았다.
+- 동시성: 확정 호출은 원천 자녀 행을 childId 순서로 `PESSIMISTIC_WRITE` 잠근 뒤 검사한다. 같은 자녀를 가진 두 확정은 돌보미가 달라도 자녀 잠금에서 직렬화되고, 나중 호출은 먼저 커밋된 `CONFIRMED`를 조회해 거부된다. H2에서 서로 다른 돌보미의 동시 최종 확정 1건 200/1건 409를 3회 반복 검증했다. 운영 DB의 잠금·격리 동작은 DB 확정 후 다시 검증해야 한다(ICARE-54).
+- TDD: RED `MatchRequestApiTest` 42건/실패2(순차 이중 확정 200, 동시 이중 확정 [200,200]). GREEN 42건/실패0을 3회 반복했다.

@@ -574,6 +574,37 @@ public class MatchRequestApiTest {
             assertEquals(3,jdbc.queryForObject("select count(*) from gcare_match_event where evidence_snapshot is not null and evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%'",Integer.class).intValue());
         }finally{start.countDown();executor.shutdownNow();}
     }
+    @Test public void finalConfirmationRejectsWhenSameChildScheduleAlreadyConfirmedWithAnotherCaregiver()throws Exception {
+        Authentication first=caregiver("caregiver-a"),second=caregiver("caregiver-b"),third=caregiver("caregiver-c");
+        String a=child(),b=child(),snapshot=snapshot(a);
+        String winner=create(snapshot,"caregiver-a"),loser=create(snapshot,"caregiver-b"),partial=create(snapshot(a,b),"caregiver-c");
+        String later=create(snapshotAt(1001,2001,a),"caregiver-b");
+        confirmMatch(user,winner,false,200);confirmMatch(first,winner,true,200);
+        confirmMatch(user,loser,false,200);
+        code(confirmMatch(second,loser,true,409),"MATCH_ALREADY_CONFIRMED");
+        assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,loser));
+        assertFalse(jdbc.queryForObject("select caregiver_confirmed from gcare_match_request where match_request_id=?",Boolean.class,loser));
+        confirmMatch(third,partial,true,200);code(confirmMatch(user,partial,false,409),"MATCH_ALREADY_CONFIRMED");
+        assertFalse(jdbc.queryForObject("select user_confirmed from gcare_match_request where match_request_id=?",Boolean.class,partial));
+        confirmMatch(user,later,false,200);confirmMatch(second,later,true,200);
+        assertEquals(2,jdbc.queryForObject("select count(*) from gcare_match_request where status='CONFIRMED'",Integer.class).intValue());
+        assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id in (?,?) and to_status='CONFIRMED'",Integer.class,loser,partial).intValue());
+    }
+    @Test public void concurrentFinalConfirmationsOfSameChildByDifferentCaregiversHaveOneWinner()throws Exception {
+        Authentication first=caregiver("caregiver-a"),second=caregiver("caregiver-b");String snapshot=snapshot(child());
+        String one=create(snapshot,"caregiver-a"),two=create(snapshot,"caregiver-b");
+        confirmMatch(user,one,false,200);confirmMatch(user,two,false,200);
+        ExecutorService executor=Executors.newFixedThreadPool(2);CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
+        try {List<Future<MvcResult>> calls=new ArrayList<>();
+            for(Object[] call:new Object[][]{{one,first},{two,second}})calls.add(executor.submit(()->{ready.countDown();if(!start.await(10,TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                return mvc.perform(post("/api/caregiver/match-requests/"+call[0]+"/confirm").with(authentication((Authentication)call[1])).with(csrf())).andReturn();}));
+            assertTrue(ready.await(10,TimeUnit.SECONDS));start.countDown();List<Integer> statuses=new ArrayList<>();
+            for(Future<MvcResult> call:calls){MvcResult result=call.get(20,TimeUnit.SECONDS);int status=result.getResponse().getStatus();statuses.add(status);if(status==409)code(result,"MATCH_ALREADY_CONFIRMED");}
+            Collections.sort(statuses);assertEquals(Arrays.asList(200,409),statuses);
+            assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_request where status='CONFIRMED'",Integer.class).intValue());
+            assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());
+        }finally{start.countDown();executor.shutdownNow();}
+    }
     @Test public void simultaneousBothSidesOnOneRequestPreserveBothEvidenceWithOneFinalEvent()throws Exception {
         Authentication actor=caregiver("caregiver-a");String id=create(snapshot(child()),"caregiver-a");
         ExecutorService executor=Executors.newFixedThreadPool(2);CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
