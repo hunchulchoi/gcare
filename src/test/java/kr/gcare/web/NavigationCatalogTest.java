@@ -33,7 +33,9 @@ public class NavigationCatalogTest {
         assertThat(links.containsKey("관심 돌보미"), is(false));
         assertThat(links, hasEntry("신청 내역", "/user/match-requests"));
         assertThat(links, hasEntry("만족도·후기", "/user/satisfaction-reviews"));
-        assertThat(links.containsKey("바우처 청구"), is(false));
+        assertThat(links, hasEntry("바우처 청구", "/user/voucher-claims"));
+        assertThat(links, hasEntry("입금계좌 관리", "/user/voucher-account"));
+        assertThat(catalog.menusFor(MemberRole.USER), hasItems("바우처 청구", "입금계좌 관리"));
     }
 
     @Test
@@ -113,7 +115,7 @@ public class NavigationCatalogTest {
         assertThat(userMenus, hasItem("돌봄·아이정보"));
 
         // Confirm unlinked menus remain without paths
-        for (String pending : Arrays.asList("관심 돌보미", "바우처 청구")) {
+        for (String pending : Arrays.asList("관심 돌보미")) {
             assertThat(userLinks.containsKey(pending), is(false));
         }
     }

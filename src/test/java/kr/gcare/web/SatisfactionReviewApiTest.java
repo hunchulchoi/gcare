@@ -73,7 +73,7 @@ public class SatisfactionReviewApiTest {
         long before=System.currentTimeMillis();MvcResult result=save(id,json.writeValueAsString(body),201);long after=System.currentTimeMillis();
         assertEquals(path(id),result.getResponse().getHeader("Location"));JsonNode view=json.readTree(result.getResponse().getContentAsString());
         assertEquals("review-user",view.get("reviewerMemberId").asText());assertEquals("synthetic-caregiver",view.get("caregiverId").asText());assertEquals(text,view.get("reviewText").asText());assertEquals(5,view.get("score").asInt());
-        assertTrue(view.get("completed").asBoolean());assertFalse(view.get("voucherClaimEligible").asBoolean());assertFalse(view.get("voucherPolicyConnected").asBoolean());assertFalse(view.get("policyFinal").asBoolean());assertFalse(view.get("editable").asBoolean());
+        assertTrue(view.get("completed").asBoolean());assertFalse(view.get("voucherClaimEligible").asBoolean());assertTrue(view.get("voucherPolicyConnected").asBoolean());assertFalse(view.get("policyFinal").asBoolean());assertFalse(view.get("editable").asBoolean());
         assertTrue(view.get("reviewedAt").asLong()>=before);assertTrue(after>=view.get("reviewedAt").asLong());assertEquals(view.get("reviewedAt"),view.get("completedAt"));
         assertEquals(view,json.readTree(read(reviewer,id,200).getResponse().getContentAsString()));
         Set<String> fields=new HashSet<>();view.fieldNames().forEachRemaining(fields::add);
@@ -120,6 +120,20 @@ public class SatisfactionReviewApiTest {
     @Test public void duplicateCannotOverwriteFirstAndPkIsUnique()throws Exception {
         String id=source(2000);JsonNode first=json.readTree(save(id,used,201).getResponse().getContentAsString());code(save(id,used,409),"SATISFACTION_REVIEW_ALREADY_EXISTS");code(save(id,"{\"usageFlag\":\"UNUSED\",\"unusedReasonCode\":\"MUTUAL_CANCEL\"}",409),"SATISFACTION_REVIEW_ALREADY_EXISTS");assertEquals(first,json.readTree(read(reviewer,id,200).getResponse().getContentAsString()));
         try {jdbc.update("insert into gcare_satisfaction_review select * from gcare_satisfaction_review");fail("PK must reject duplicates");}catch(org.springframework.dao.DataIntegrityViolationException expected) { }
+    }
+    @Test public void voucherClaimEligibleFollowsTheClaimableRule()throws Exception {
+        String id=source(2000);JsonNode created=json.readTree(save(id,used,201).getResponse().getContentAsString());
+        assertFalse("not an approved voucher user",created.get("voucherClaimEligible").asBoolean());
+        jdbc.update("insert into gcare_voucher_eligible_user(member_id,category_code,eligibility_status,approved_at,revision,updated_at) values(?,?,?,current_timestamp,0,current_timestamp)","review-user","support-a","APPROVED");
+        assertTrue(json.readTree(read(reviewer,id,200).getResponse().getContentAsString()).get("voucherClaimEligible").asBoolean());
+        String unused=source(3000);assertFalse(json.readTree(save(unused,"{\"usageFlag\":\"UNUSED\",\"unusedReasonCode\":\"MUTUAL_CANCEL\"}",201).getResponse().getContentAsString()).get("voucherClaimEligible").asBoolean());
+        String direct=source(4000);assertTrue(json.readTree(save(direct,used,201).getResponse().getContentAsString()).get("voucherClaimEligible").asBoolean());
+        jdbc.update("insert into gcare_voucher_claim(claim_id,member_id,request_key,request_fingerprint,status,submitted_at,category_code,eligible_checked_on,account_version_id,total_amount,item_count) values(?,?,?,?,?,current_timestamp,?,current_date,?,?,?)",
+            "11111111-1111-4111-8111-111111111111","review-user",UUID.randomUUID().toString(),"f","SUBMITTED","support-a","v",1L,1);
+        jdbc.update("insert into gcare_voucher_claim_item(claim_item_id,claim_id,match_request_id,caregiver_id,care_start_at,care_end_at,category_code,amount_rule_id,amount_version,line_amount) values(?,?,?,?,?,?,?,?,?,?)",
+            UUID.randomUUID().toString(),"11111111-1111-4111-8111-111111111111",id,"synthetic-caregiver",1L,2L,"support-a",UUID.randomUUID().toString(),1,1L);
+        assertFalse("already claimed",json.readTree(read(reviewer,id,200).getResponse().getContentAsString()).get("voucherClaimEligible").asBoolean());
+        assertTrue(json.readTree(read(reviewer,direct,200).getResponse().getContentAsString()).get("voucherClaimEligible").asBoolean());
     }
     @Test public void simultaneousPostsCreateOneReview()throws Exception {
         String id=source(2000);ExecutorService executor=Executors.newFixedThreadPool(2);CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);

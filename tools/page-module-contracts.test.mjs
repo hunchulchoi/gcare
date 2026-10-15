@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // Request/dialog contracts that used to be asserted on rendered inline scripts in the MockMvc page tests.
-const names = ['activity-reports', 'admin-member-directory', 'admin-match-requests', 'admin-voucher-eligible-users', 'admin-review-expiries', 'voucher-amount-rules', 'satisfaction-reviews'];
+const names = ['activity-reports', 'admin-member-directory', 'admin-match-requests', 'admin-voucher-eligible-users', 'admin-review-expiries', 'voucher-amount-rules', 'satisfaction-reviews', 'voucher-claims'];
 const source = name => readFileSync(new URL(`../src/main/frontend/${name}.js`, import.meta.url), 'utf8');
 
 test('modules never use blocking browser dialogs', () => {
@@ -21,7 +21,7 @@ test('writing modules keep their request and confirmation contract', () => {
   assert.match(eligible, /method:'DELETE'/);
   assert.match(eligible, /If-Match/);
   assert.match(eligible, /data-eligible-action/);
-  for (const name of ['activity-reports', 'satisfaction-reviews']) {
+  for (const name of ['activity-reports', 'satisfaction-reviews', 'voucher-claims']) {
     assert.match(source(name), /csrf-token/, name);
     assert.match(source(name), /swal\.mixin/, `${name} confirms through SweetAlert2`);
   }

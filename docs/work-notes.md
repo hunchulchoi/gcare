@@ -9,7 +9,7 @@
 | 컬럼 | 의미 |
 | --- | --- |
 | `note_id` | UUID(서버 생성) |
-| `subject_type` / `subject_id` | 대상 업무. `PROFILE_SUBMISSION`, `REVIEW_DECISION`만 연결했다. `MATCH_REQUEST`, `VOUCHER_CLAIM`, `ADMIN_CORRECTION`은 열거값만 예약했고 API는 400으로 거절한다. |
+| `subject_type` / `subject_id` | 대상 업무. `PROFILE_SUBMISSION`, `REVIEW_DECISION`, `MATCH_REQUEST`, `VOUCHER_CLAIM`(체크포인트 4)을 연결했다. `ADMIN_CORRECTION`은 열거값만 예약했고 API는 400으로 거절한다. |
 | `case_key` | 한 타임라인으로 묶는 업무 건. 제출과 그 제출의 결정은 `PROFILE_SUBMISSION:{submissionId}`를 공유한다. |
 | `stage` | `NOTE`(독립 메모), `PROFILE_SUBMITTED`, `REVIEW_APPROVE`/`REVIEW_SUPPLEMENT`/`REVIEW_REJECT`. 전이 단계 코드는 서버만 기록한다. |
 | `linked_event_id` | 연결된 전이 식별자(제출 ID, 결정 ID). 독립 메모는 null이며 클라이언트가 지정할 수 없다. |
@@ -69,7 +69,7 @@
 
 ## 체크포인트 2 — 매칭 단계 연결 (ICARE-58)
 
-`MATCH_REQUEST` 대상을 연결했다. `VOUCHER_CLAIM`, `ADMIN_CORRECTION`은 여전히 예약만 되어 있고 400이다.
+`MATCH_REQUEST` 대상을 연결했다. `VOUCHER_CLAIM`은 체크포인트 4에서 연결했고 `ADMIN_CORRECTION`은 여전히 예약만 되어 있고 400이다.
 
 - **당사자·열람**: 신청한 이용자(memberId, 역할 USER)와 대상 돌보미(caregiverId, 역할 CAREGIVER), 관리자. 당사자별 역할을 가지므로 `WorkNoteSubjectResolver.Subject`가 당사자별 역할 맵을 지원한다. 그 외 회원과 없는 요청은 404 `WORK_NOTE_SUBJECT_NOT_FOUND`다. `case_key = MATCH_REQUEST:{matchRequestId}`이며 요청 하나가 타임라인 하나다. 공개 범위 규칙(PUBLIC은 당사자·관리자, INTERNAL은 관리자·작성자)은 체크포인트 1과 같다. 독립 메모(`POST /api/work-notes`)는 두 당사자 모두 쓸 수 있다.
 - **전이 연결 메모**: 신청 생성 `POST /api/match-requests`는 본문 `note`로, 취소·승인·거절·확정은 선택 JSON 본문 `{ "note": { "body", "visibility" } }`로 메모를 함께 받는다. 본문이 없는 기존 호출은 그대로 동작한다. 메모는 전이와 같은 트랜잭션에서 그 전이가 만든 MatchEvent id(`linked_event_id`)에 연결되어 저장되며, 메모 저장이 실패하면 전이·알림 이벤트까지 롤백된다(409 `MATCH_WRITE_CONFLICT`). 메모가 잘못되면 400 `INVALID_MATCH_NOTE`이고 아무것도 쓰지 않는다.
@@ -116,3 +116,14 @@
 - 실제 ClamAV·실제 브라우저 파일 선택, 키보드·스크린리더 검수, 대용량 파일의 메모리 사용, 운영 DB의 LOB 매핑은 미검증이다. 운영 스키마 마이그레이션은 미작성이다.
 - 첨부 삭제·교체 API는 없다(추가 전용 정책, 보존 정책 미결).
 - 체크포인트 4: 바우처 청구·관리자 정정 연결.
+
+## 체크포인트 4 — 바우처 청구 연결 (ICARE-58 · ICARE-39)
+
+`VOUCHER_CLAIM` 대상을 연결했다. `ADMIN_CORRECTION`은 여전히 예약만 되어 있고 400이다.
+
+- **당사자·열람**: 청구한 이용자(역할 USER)와 관리자. 그 외 회원과 없는 청구는 404 `WORK_NOTE_SUBJECT_NOT_FOUND`다. `case_key = VOUCHER_CLAIM:{claimId}`이며 청구 타임라인은 이 건의 메모를 모두 모아 보여 준다. 청구자는 독립 메모(`stage=NOTE`)를 추가할 수 있다(개발 가정, 관리자 처리 단계의 쓰기 제한은 ICARE-40/41에서 정한다).
+- **제출 연결 메모**: `POST /api/user/voucher-claims` 본문의 선택 필드 `note`(`{ "body", "visibility" }`)를 청구 헤더·명세 저장과 같은 트랜잭션에서 `appendLinked`로 기록한다. 단계 코드 `VOUCHER_CLAIM_SUBMITTED`, `linked_event_id`는 청구 ID, 작성자 역할은 USER다. 메모가 형식에 맞지 않으면 청구를 만들지 않고 400 `INVALID_VOUCHER_CLAIM_NOTE`다. `note`를 생략한 기존 호출은 그대로 동작한다.
+- **재전송**: 같은 Idempotency-Key 재전송은 같은 청구를 200으로 반환하며 새 메모를 만들지 않는다. 재전송 본문의 이용내역 목록이나 메모(`matchesLinked`)가 원 제출과 다르면 409 `VOUCHER_CLAIM_KEY_CONFLICT`다.
+- **화면**: `/user/voucher-claims`의 청구 폼에 선택 메모(`textarea`)와 공개 범위(본인·관리자 공개 / 관리자 전용(내부))를 두고 SweetAlert2 확인 후 `note`로 보낸다. 연락처·상세주소·아이 민감정보를 적지 말라는 안내만 표시한다. 메모 타임라인 화면은 아직 연결하지 않았으며 API(`GET /api/work-notes?subjectType=VOUCHER_CLAIM&subjectId=`)로 읽는다.
+- **TDD 기록(체크포인트 4)**: RED `VoucherClaimApiTest` 14건 중 메모 관련 2건 실패(메모 `note` 무시, VOUCHER_CLAIM 타임라인 400), 기존 `WorkNoteApiTest`의 "VOUCHER_CLAIM은 예약이라 400" 검증은 `ADMIN_CORRECTION`으로 바꿨다. 구현 후 GREEN.
+- **남은 작업**: `ADMIN_CORRECTION`(관리자 정정, ICARE-41 이후), 청구 메모 타임라인 화면, 관리자 처리 단계 메모. 실제 브라우저 검수는 미검증이다.
