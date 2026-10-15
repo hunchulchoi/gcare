@@ -1,3 +1,4 @@
+import { compactTime, setCell } from './table-cell.js';
 /** Admin voucher eligible-user list, register, edit and upload: TanStack core table with server search/filter/sort. */
 export function registerAdminVoucherEligibleUsers(doc, swal) {
   if (!doc.querySelector('[data-admin-voucher-eligible]')) return () => {};
@@ -33,12 +34,12 @@ export function registerAdminVoucherEligibleUsers(doc, swal) {
   function closeEdit(){editing=null;editPanel.hidden=true;editForm.reset();editFeedback.textContent='';}
   function lock(status){locked=true;listRequest?.abort();writeRequest?.abort();close();closeEdit();clear();pageLabel.textContent='조회 권한을 확인해 주세요.';notice.textContent=status===401?'세션이 만료되었습니다. 다시 로그인해 주세요.':'관리자 권한이 필요합니다.';if(status===401)view.location.assign(root.dataset.loginUrl);}
   function close(){if(popup&&dialog.getPopup()===popup)dialog.close();popup=null;}
-  function date(value){return new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});}
+  const date=compactTime;
   const timestamp=value=>(typeof value==='number'||typeof value==='string')&&!Number.isNaN(new Date(value).getTime());
   const day=value=>value===null||(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value));
   function valid(row){return row&&typeof row.memberId==='string'&&row.memberId.length>0&&255>=row.memberId.length&&typeof row.categoryCode==='string'&&row.categoryCode.length>0&&64>=row.categoryCode.length&&(row.eligibilityStatus==='APPROVED'||row.eligibilityStatus==='DELETED')&&timestamp(row.approvedAt)&&day(row.validFrom)&&day(row.validTo)&&Number.isSafeInteger(row.revision)&&row.revision>=0;}
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
-    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const text of [value.memberId,value.categoryCode,value.eligibilityStatus==='DELETED'?'삭제(보관)':'승인',date(value.approvedAt),value.validFrom||'제한 없음',value.validTo||'제한 없음']){const td=doc.createElement('td');td.textContent=String(text);tr.append(td);}
+    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const [kind,text] of [['id',value.memberId],['text',value.categoryCode],['text',value.eligibilityStatus==='DELETED'?'삭제(보관)':'승인'],['time',value.approvedAt],['date',value.validFrom||'제한 없음'],['date',value.validTo||'제한 없음']]){const td=doc.createElement('td');setCell(td,kind,text);tr.append(td);}
       const actions=doc.createElement('td');
       if(value.eligibilityStatus==='APPROVED')for(const [action,label] of [['edit','수정'],['delete','삭제']]){const button=doc.createElement('button');button.type='button';button.className='krds-btn small '+(action==='delete'?'tertiary':'secondary');button.dataset.eligibleAction=action;button.dataset.memberId=value.memberId;button.textContent=label;button.setAttribute('aria-label',value.memberId+' '+label);actions.append(button);}
       else actions.textContent='-';

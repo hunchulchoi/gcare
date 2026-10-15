@@ -1,3 +1,4 @@
+import { compactTime, setCell } from './table-cell.js';
 /**
  * Voucher claims of the user (ICARE-39): claimable usages in a TanStack core table with row selection, an amount preview,
  * a SweetAlert2 confirmation, an idempotent submission and the user's own claims, which the user can cancel while they are SUBMITTED. All filtering and paging is done by the server.
@@ -68,7 +69,7 @@ export function registerVoucherClaims(doc, swal) {
   const listeners = [];
   const on = (node, event, handler) => { node.addEventListener(event, handler); listeners.push(() => node.removeEventListener(event, handler)); };
   const won = value => `${Number(value).toLocaleString('ko-KR')}원`;
-  const date = value => new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+  const date = compactTime;
   const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
   const say = message => { feedback.textContent = message; feedback.focus(); };
   const pageSize = () => Number(filters.elements.size.value) || 20;
@@ -118,8 +119,8 @@ export function registerVoucherClaims(doc, swal) {
       box.type = 'checkbox'; box.dataset.id = value.matchRequestId; box.setAttribute('data-claim-select', '');
       box.checked = selected.has(value.matchRequestId);
       select.append(krdsCheck(doc, box, '선택', `${value.caregiverId} ${date(value.careStartAt)} 이용내역 선택`)); tr.append(select);
-      cell(tr, date(value.careStartAt)); cell(tr, date(value.careEndAt)); cell(tr, value.caregiverId); cell(tr, value.categoryCode);
-      cell(tr, value.amount === null ? '규칙 없음' : won(value.amount));
+      setCell(cell(tr, ''), 'time', value.careStartAt); setCell(cell(tr, ''), 'time', value.careEndAt); setCell(cell(tr, ''), 'id', value.caregiverId); cell(tr, value.categoryCode);
+      setCell(cell(tr, ''), 'num', value.amount === null ? '규칙 없음' : won(value.amount));
       body.append(tr);
     }
   }

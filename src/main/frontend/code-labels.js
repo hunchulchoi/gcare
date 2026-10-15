@@ -33,6 +33,7 @@ const groups = {
   },
   audience: { USER: '이용자', CAREGIVER: '돌보미', ADMIN: '관리자', BOTH: '이용자·돌보미' },
   channel: { ALIMTALK: '알림톡', SMS: '문자', EMAIL: '이메일', DEMO: '데모 발송' },
+  documentType: { QUALIFICATION: '자격증', CAREER: '경력 증명', CRIMINAL: '범죄경력 조회' },
 };
 const aliases = { gender: { F: 'FEMALE', M: 'MALE', 여: 'FEMALE', 남: 'MALE' } };
 

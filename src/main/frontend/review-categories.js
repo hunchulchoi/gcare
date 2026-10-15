@@ -1,3 +1,4 @@
+import { setCell } from './table-cell.js';
 const labels={PROFILE:'사전정보',CREDENTIAL:'증빙',OTHER:'기타',STORED:'등록',DRAFT:'초안',APPLIED:'적용 중',ARCHIVED:'보관',CREATED:'생성',UPDATED:'수정',PUBLISHED:'기준 적용'};
 export function categoryLabel(value){return typeof labels[value]==='string'?labels[value]:'상태 확인 필요';}
 export function canPublishCategory(source,policy,dirty=false){
@@ -105,7 +106,7 @@ export function registerReviewCategories(doc, dialog) {
           }
           const link=doc.createElement('a');link.className='krds-btn small tertiary';link.textContent='변경 이력';
           link.href=`${root.dataset.historyBaseUrl}/${encodeURIComponent(row.original.code)}/history`;td.append(link);
-        } else if(cell.column.id==='updatedAt'||cell.column.id==='occurredAt')td.textContent=value==null?'-':new Date(value).toLocaleString('ko-KR');
+        } else if(cell.column.id==='updatedAt'||cell.column.id==='occurredAt')setCell(td,'time',value);
         else if(cell.column.id==='action'&&value==='ARCHIVED')td.textContent='보관 삭제';
         else if(['status','targetKind','action'].includes(cell.column.id))td.textContent=categoryLabel(value);
         else td.textContent = value == null ? '-' : String(value);

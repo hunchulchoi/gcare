@@ -1,3 +1,4 @@
+import { compactTime, setCell } from './table-cell.js';
 import { showDemoNotification } from './demo-notification.js';
 import { krdsCheck } from './krds-check.js';
 
@@ -38,7 +39,7 @@ export function registerAdminReviewExpiries(doc, swal) {
   function controls(){inputs.forEach(input=>input.disabled=locked);send.disabled=locked||loading||sending||!ready||selected.size===0;prev.disabled=locked||loading||!ready||page===0;next.disabled=locked||loading||!ready||page>=1000000||(page+1)*Number(filters.elements.size.value)>=total;}
   function clear(){selected.clear();rowTargets.clear();ready=false;total=0;table.setOptions(options=>({...options,data:[]}));body.replaceChildren();controls();}
   function lock(status){locked=true;searchDebounce.cancel();listRequest?.abort();writeRequest?.abort();clear();pageLabel.textContent='조회 권한을 확인해 주세요.';notice.textContent=status===401?'세션이 만료되었습니다. 다시 로그인해 주세요.':'관리자 권한이 필요합니다.';if(status===401)view.location.assign(root.dataset.loginUrl);}
-  function dateTime(value){return new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});}
+  const dateTime=compactTime;
   const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
   const day=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value);
   const timestamp=value=>(typeof value==='number'||typeof value==='string')&&!Number.isNaN(new Date(value).getTime());
@@ -50,7 +51,7 @@ export function registerAdminReviewExpiries(doc, swal) {
     for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');
       const cell=doc.createElement('td'),box=doc.createElement('input'),key=value.memberId+'|'+value.validTo;box.type='checkbox';box.dataset.expirySelect=key;box.checked=selected.has(key);
       rowTargets.set(key,{memberId:value.memberId,validTo:value.validTo});cell.append(krdsCheck(doc,box,'선택',value.memberId+' 안내 대상 선택'));tr.append(cell);
-      for(const text of [value.decisionId,value.submissionId,value.memberId,value.categoryCode,value.categoryName,value.itemKey,value.validTo,dayLabel(value.daysUntilExpiry),value.validFrom,dateTime(value.decidedAt),expiryStates[value.expiryStatus],noticeLabels[value.noticeStatus]]){const td=doc.createElement('td');td.textContent=String(text);tr.append(td);}body.append(tr);}
+      for(const [kind,text] of [['id',value.decisionId],['id',value.submissionId],['id',value.memberId],['text',value.categoryCode],['text',value.categoryName],['id',value.itemKey],['date',value.validTo],['text',dayLabel(value.daysUntilExpiry)],['date',value.validFrom],['time',value.decidedAt],['text',expiryStates[value.expiryStatus]],['text',noticeLabels[value.noticeStatus]]]){const td=doc.createElement('td');setCell(td,kind,text);tr.append(td);}body.append(tr);}
   }
   function defaults(){const from=filters.elements.validToFrom,to=filters.elements.validToTo;if(from.value&&to.value)return;const now=new Date();const pad=n=>String(n).padStart(2,'0');
     const today=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());const end=new Date(now.getTime());end.setDate(end.getDate()+90);

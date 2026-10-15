@@ -1,6 +1,6 @@
 import { downloadResponse } from './file-transfer.js';
 import { showDemoNotification } from './demo-notification.js';
-import { cellText } from './table-cell.js';
+import { fillCell, setCell } from './table-cell.js';
 import { krdsCheck } from './krds-check.js';
 
 /**
@@ -125,12 +125,12 @@ export function exportErrorMessage(status) {
 }
 
 const columns = [
-  { accessorKey: 'claimId', header: '청구 번호', enableSorting: false },
-  { accessorKey: 'memberId', header: '청구자 식별값', enableSorting: false },
-  { accessorKey: 'submittedAt', header: '제출 시각', meta: { format: formatTime } },
+  { accessorKey: 'claimId', header: '청구 번호', enableSorting: false, meta: { kind: 'id' } },
+  { accessorKey: 'memberId', header: '청구자 식별값', enableSorting: false, meta: { kind: 'id' } },
+  { accessorKey: 'submittedAt', header: '제출 시각', meta: { format: formatTime, kind: 'time' } },
   { accessorKey: 'categoryCode', header: '지원 분류', enableSorting: false },
-  { accessorKey: 'itemCount', header: '명세 건수' },
-  { accessorKey: 'totalAmount', header: '청구 금액', meta: { format: formatMoney } },
+  { accessorKey: 'itemCount', header: '명세 건수', meta: { kind: 'num' } },
+  { accessorKey: 'totalAmount', header: '청구 금액', meta: { format: formatMoney, kind: 'num' } },
   { accessorKey: 'status', header: '상태', enableSorting: false, meta: { format: statusLabel } },
 ];
 
@@ -237,7 +237,7 @@ export function registerAdminVoucherClaims(doc, swal) {
       open.append(button);
       tr.append(open);
       for (const c of row.getVisibleCells()) {
-        tr.append(cell(cellText(c)));
+        tr.append(fillCell(doc.createElement('td'), c));
       }
       body.append(tr);
     }
@@ -381,7 +381,7 @@ export function registerAdminVoucherClaims(doc, swal) {
     itemTable.querySelector('thead').replaceChildren(head);
     itemTable.querySelector('tbody').replaceChildren(...detail.items.map(item => {
       const tr = doc.createElement('tr');
-      tr.append(cell(item.matchRequestId), cell(item.caregiverId), cell(formatTime(item.careStartAt)), cell(formatTime(item.careEndAt)), cell(item.categoryCode), cell(item.amountVersion), cell(formatMoney(item.lineAmount)));
+      tr.append(setCell(doc.createElement('td'), 'id', item.matchRequestId), setCell(doc.createElement('td'), 'id', item.caregiverId), cell(formatTime(item.careStartAt)), cell(formatTime(item.careEndAt)), cell(item.categoryCode), cell(item.amountVersion), cell(formatMoney(item.lineAmount)));
       return tr;
     }));
     const account = detail.account;

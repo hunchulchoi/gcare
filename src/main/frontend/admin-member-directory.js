@@ -1,3 +1,4 @@
+import { compactTime, setCell } from './table-cell.js';
 /** Admin member directory (caregivers / care users), read-only: TanStack core table with server search/filter/sort. */
 import { statusLabel } from './status-labels.js';
 export function registerAdminMemberDirectory(doc, swal) {
@@ -24,10 +25,10 @@ export function registerAdminMemberDirectory(doc, swal) {
     if(caregiver)return (row.profileId===null||typeof row.profileId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(row.profileId))&&(row.revision===null||count(row.revision))&&count(row.submissionCount)&&(row.latestSubmittedAt===null||timestamp(row.latestSubmittedAt));
     return count(row.demandCount)&&count(row.activeDemandCount)&&row.demandCount>=row.activeDemandCount&&count(row.childCount)&&count(row.activeChildCount)&&row.childCount>=row.activeChildCount;
   }
-  function date(value){return value===null?'없음':new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});}
+  function date(value){return value===null?'없음':compactTime(value);}
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
-    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');const identity=[value.memberId,value.displayName??'이름 없음',value.enabled===null?'계정 없음':value.enabled?'사용':'중지'];const cells=caregiver?[...identity,value.profileId??'없음',value.revision??'없음',date(value.updatedAt),value.submissionCount,date(value.latestSubmittedAt)]:[...identity,value.demandCount,value.activeDemandCount,value.childCount,value.activeChildCount,date(value.updatedAt)];
-      for(const text of cells){const td=doc.createElement('td');td.textContent=String(text);tr.append(td);}
+    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');const identity=[{id:value.memberId},value.displayName??'이름 없음',value.enabled===null?'계정 없음':value.enabled?'사용':'중지'];const cells=caregiver?[...identity,value.profileId?{id:value.profileId}:'없음',value.revision??'없음',date(value.updatedAt),value.submissionCount,date(value.latestSubmittedAt)]:[...identity,value.demandCount,value.activeDemandCount,value.childCount,value.activeChildCount,date(value.updatedAt)];
+      for(const text of cells){const td=doc.createElement('td');if(text&&text.id)setCell(td,'id',text.id);else td.textContent=String(text);tr.append(td);}
       const action=doc.createElement('td'),open=doc.createElement('button');open.type='button';open.className='krds-btn small tertiary';open.textContent='상세 보기';open.setAttribute('aria-label',value.memberId+' 상세 보기');open.addEventListener('click',()=>showDetail(value.memberId,open));action.append(open);tr.append(action);body.append(tr);}
   }
   const panel=root.querySelector('[data-directory-detail]'),detailStatus=panel.querySelector('[data-directory-detail-status]'),detailList=panel.querySelector('[data-directory-detail-list]'),detailLinks=panel.querySelector('[data-directory-detail-links]');
