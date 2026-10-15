@@ -90,7 +90,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 ## 지원 대상자 등록·명단 업로드 — ICARE-36
 
-`/api/admin/voucher-eligible-users` POST(JSON 1건)와 `/uploads` POST(multipart CSV)를 제공한다. typed ADMIN·CSRF·`Cache-Control: no-store`. 본문은 `memberId`·`categoryCode`만이며 성공 시 `eligibilityStatus=APPROVED`·`approvedAt`을 반환한다. 중복 memberId 409, 미보관 분류만 허용, CSV는 UTF-8 BOM·행별 오류·BoundedMultipart(262144)·POI 금지를 따른다. 회원 디렉터리 존재 검사·유효기간·수정/삭제·청구 게이트는 포함하지 않는다. 상세는 [지원 대상자 계약](voucher-eligible-users.md)을 본다.
+`/api/admin/voucher-eligible-users`는 GET 목록(`status,validOn,q,categoryCode,sort,page,size`)·GET `/{memberId}`(ETag)·POST(JSON 1건)·PUT `/{memberId}`(`expectedRevision`, 낡으면 409)·DELETE `/{memberId}`(`If-Match`, 낡으면 412, 보관 방식)와 `/uploads` POST(multipart CSV)를 제공한다. typed ADMIN·CSRF·`Cache-Control: no-store`. 등록·수정 본문은 `categoryCode`와 선택 `validFrom`·`validTo`(포함 경계, 개발 가정)이며 응답은 `eligibilityStatus`(APPROVED|DELETED)·`approvedAt`·`revision` 등을 반환한다. 수정·삭제는 UPDATE/DELETE 이벤트에 변경 전후 값을 남긴다. 중복 memberId 409, 미보관 분류만 허용, CSV는 UTF-8 BOM·행별 오류·BoundedMultipart(262144)·POI 금지·단일 트랜잭션(DB 오류 시 전체 롤백)을 따른다. 서비스 `isEligible(memberId, at)`이 삭제·유효기간 게이트이며 아직 청구 API가 호출하지 않는다. 회원 디렉터리 존재 검사는 포함하지 않는다. 상세는 [지원 대상자 계약](voucher-eligible-users.md)을 본다.
 
 ## 바우처 금액 규칙 — ICARE-37
 
