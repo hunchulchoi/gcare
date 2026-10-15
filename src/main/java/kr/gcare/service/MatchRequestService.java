@@ -18,6 +18,7 @@ public class MatchRequestService {
     private final MatchRequestRepository repository; private final ChildRepository children;
     private final AccessPolicy access; private final ConsentService consents;
     @PersistenceContext private EntityManager entityManager;
+    @org.springframework.beans.factory.annotation.Autowired private CaregiverApprovalService approval;
     public MatchRequestService(MatchRequestRepository repository,ChildRepository children,AccessPolicy access,ConsentService consents) {
         this.repository=repository;this.children=children;this.access=access;this.consents=consents;
     }
@@ -198,13 +199,9 @@ public class MatchRequestService {
         if(input.caregiverId==null||!input.caregiverId.matches("[A-Za-z0-9][A-Za-z0-9._@:-]{0,254}")||owner.equals(input.caregiverId))
             throw new MatchRequestFailure(400,"INVALID_MATCH_CAREGIVER");
     }
-    /** Development assumption v0: every current decision of the latest reviewed submission is APPROVE and valid today; one code avoids existence disclosure. */
+    /** Uses the shared approval rule (CaregiverApprovalService); one code avoids existence disclosure. */
     private void requireEligibleCaregiver(String caregiver) {
-        List<Object[]> decisions=repository.currentReviewDecisions(caregiver);String today=java.time.LocalDate.now().toString();
-        boolean eligible=!decisions.isEmpty();
-        for(Object[] decision:decisions)if(!"APPROVE".equals(decision[0])||decision[1]!=null&&today.compareTo((String)decision[1])<0
-                ||decision[2]!=null&&today.compareTo((String)decision[2])>0)eligible=false;
-        if(!eligible)throw new MatchRequestFailure(409,"MATCH_CAREGIVER_NOT_ELIGIBLE");
+        if(!approval.isCurrentlyApproved(caregiver))throw new MatchRequestFailure(409,"MATCH_CAREGIVER_NOT_ELIGIBLE");
     }
     private long[] schedule(String payload) {
         try{JsonNode node=new ObjectMapper().readTree(payload);JsonNode start=node.get("careStartAt"),end=node.get("careEndAt");

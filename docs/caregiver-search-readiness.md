@@ -24,10 +24,10 @@
 ### 2.1 ProfilePublic(공개 프로필)의 부재 (ICARE-14 연계 갭)
 - **현재 구현 상태**:
   - 돌보미 사전정보는 `CaregiverProfileWorking`(작성본)과 `CaregiverProfileRevision`(제출본)으로 저장된다.
-  - 관리자 공개 필드 설정은 `ProfileVisibilityRule` 엔티티와 API/화면이 구현되어 있으나, 응답에서 `effectiveForSearch=false`, `effectiveForDetail=false`로 고정되어 있다 (`ProfileVisibilityService`).
-  - 일반 사용자(USER)가 조회 가능한 공개용 엔티티/프로젝션인 `CaregiverProfilePublic`(가칭)은 현재 코드베이스에 존재하지 않는다.
-- **갭**:
-  - 심사 승인된 제출본에서 공개 허용 필드만 추출하여 비민감 형태로 안전하게 읽어오는 JPA 프로젝션/테이블이 없어 검색 API(`GET /api/caregivers`)의 조회 원천이 부재하다.
+  - (ICARE-14 구현) 심사가 모두 APPROVE로 완료되면 같은 트랜잭션에서 `CaregiverProfilePublic`(`gcare_profile_public`)이 승인 제출본 기준으로 발행된다. 공개 규칙(`ProfileVisibilityRule`)에 허용된 필드만 담기며, 공개 규칙이 바뀌면 현재 승인된 돌보미의 공개본이 새 버전으로 다시 발행된다. 이전 버전은 이력으로 남고 `effectiveForSearch/Detail`은 true다.
+  - USER/ADMIN용 읽기 API `GET /api/caregivers/{caregiverId}/public-profile`이 있다 ([REST](rest-api.md#승인-돌보미-공개-프로필--icare-14)). 요약과 상세는 같은 저장 필드를 쓴다.
+- **남은 갭**:
+  - 검색 목록 API(`GET /api/caregivers`)는 아직 없다. ICARE-19는 `CaregiverProfilePublic`의 최신 발행본과 `CaregiverApprovalService.isCurrentlyApproved`를 조회 원천으로 삼는다. 목록용 일괄 판정(N+1 방지)은 ICARE-19에서 설계한다.
 
 ### 2.2 CalendarSlot의 가용성 미연동 (ICARE-29 연계 갭)
 - **현재 구현 상태**:
@@ -45,13 +45,12 @@
   - 검색 풀에 포함될 "활동 가능한 유효 승인 돌보미"를 선별하는 일관된 기준/플래그가 없다.
 
 ### 2.4 MatchRequest의 `caregiverId` stub 한계 (ICARE-21 분석)
-- **현재 구현 상태 (`MatchRequestService.validate`)**:
-  - `caregiverId` 입력값에 대해 non-null, 문자열 정규식 `[A-Za-z0-9][A-Za-z0-9._@:-]{0,254}`, 및 `!owner.equals(caregiverId)`(본인 요청 금지)만 검사하는 **Stub** 수준이다.
-- **한계**:
-  1. **실제 회원/역할 부존재 허용**: 플랫폼에 존재하지 않거나 `CAREGIVER` 역할이 없는 식별자로도 요청이 생성된다.
-  2. **심사 미승인/활동 정지 돌보미 차단 불가**: 심사 승인을 받지 않았거나 반려/만료된 돌보미에게도 요청이 전송된다.
-  3. **일정 가용성 무검증**: 돌보미의 실제 활동 가능 일정이나 기존 확정 일정과 무관하게 요청이 생성된다.
-  4. **결론**: `ICARE-21` 슬라이스는 3명 제한·원자적 동시성·요청/취소 상태 전이에 집중하였으며, 승인·활동 가능 돌보미 검증은 `ICARE-19` 구현 시 통합되어야 한다.
+- **현재 구현 상태 (ICARE-49 이후 `MatchRequestService.create`)**:
+  - 형식 검사(정규식 `[A-Za-z0-9][A-Za-z0-9._@:-]{0,254}`, 본인 요청 금지) 뒤 `CaregiverApprovalService.isCurrentlyApproved`로 승인 여부를 확인한다. 미승인·보완·반려·만료 돌보미는 409 `MATCH_CAREGIVER_NOT_ELIGIBLE`이며 존재 여부를 구분해 알리지 않는다. 같은 판정을 공개 프로필 발행과 조회가 공유한다.
+- **남은 한계**:
+  1. **회원/역할 부존재**: 승인 이력이 있어야 하므로 임의 식별자는 거절되지만, 실제 회원 디렉터리의 `CAREGIVER` 역할·활동/미활동 상태와는 연결되지 않았다.
+  2. **일정 가용성 무검증**: 돌보미의 `AVAILABLE`/`BLOCKED` 슬롯과 무관하게 요청이 생성된다 (확정 일정 겹침만 차단).
+  3. **결론**: 일정 가용성과 검색 풀 구성은 `ICARE-19`에서 통합한다.
 
 ---
 

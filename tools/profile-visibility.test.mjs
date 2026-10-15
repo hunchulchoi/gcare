@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {visibilityPolicyError,visibilityRecordError,visibilitySelectionError,visibilitySnapshotText,registerProfileVisibility} from '../src/main/frontend/profile-visibility.js';
-const policy=()=>({saveAvailable:true,allowedFields:['qualifications','careTypes'],policyVersion:'synthetic-v1',effectiveForSearch:false,effectiveForDetail:false});
-const record=()=>({ruleKey:'current',revision:0,visibleFields:['careTypes'],policyVersion:'synthetic-v1',updatedAt:0,effectiveForSearch:false,effectiveForDetail:false});
+const policy=()=>({saveAvailable:true,allowedFields:['qualifications','careTypes'],policyVersion:'synthetic-v1',effectiveForSearch:true,effectiveForDetail:true});
+const record=()=>({ruleKey:'current',revision:0,visibleFields:['careTypes'],policyVersion:'synthetic-v1',updatedAt:0,effectiveForSearch:true,effectiveForDetail:true});
 test('explicit policy accepts only known unique fields and disabled policy has no implicit public defaults',()=>{
  assert.equal(visibilityPolicyError(policy()),null);assert.equal(visibilityPolicyError({...policy(),saveAvailable:false,allowedFields:[],policyVersion:null}),null);
- for(const change of [{allowedFields:['unknown']},{allowedFields:['careTypes','careTypes']},{allowedFields:[]},{policyVersion:null},{effectiveForDetail:true}])assert.ok(visibilityPolicyError({...policy(),...change}));
+ for(const change of [{allowedFields:['unknown']},{allowedFields:['careTypes','careTypes']},{allowedFields:[]},{policyVersion:null},{effectiveForDetail:false}])assert.ok(visibilityPolicyError({...policy(),...change}));
 });
 test('current draft rejects malformed revisions fields dates and unexpected activation',()=>{
  assert.equal(visibilityRecordError(record()),null);assert.equal(visibilityRecordError({...record(),visibleFields:[]}),null);
- for(const change of [{ruleKey:'wrong'},{revision:-1},{revision:0.5},{visibleFields:['phone']},{visibleFields:['careTypes','careTypes']},{updatedAt:9e15},{effectiveForSearch:true}])assert.ok(visibilityRecordError({...record(),...change}));
+ for(const change of [{ruleKey:'wrong'},{revision:-1},{revision:0.5},{visibleFields:['phone']},{visibleFields:['careTypes','careTypes']},{updatedAt:9e15},{effectiveForSearch:false}])assert.ok(visibilityRecordError({...record(),...change}));
 });
 test('selections keep empty set explicit and cannot bypass allowed fields',()=>{
  assert.equal(visibilitySelectionError([],policy()),null);assert.equal(visibilitySelectionError(['careTypes'],policy()),null);
