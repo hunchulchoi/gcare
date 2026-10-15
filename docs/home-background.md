@@ -41,3 +41,10 @@ Use case: photorealistic-natural. Asset type: wide homepage hero background phot
 - 아이콘은 직접 작성한 인라인 SVG(장식, `aria-hidden`)이고 단계 제목·설명은 텍스트 목록(`ol`)으로 유지해 화면 낭독기에서 읽힌다. 외부 아이콘 라이브러리를 추가하지 않았다.
 - 이용자는 KRDS primary 계열, 돌보미는 success 계열 토큰으로 구분한다. 1024px 미만에서는 세로 타임라인으로 바뀐다.
 - 테스트: `WebBoundaryTest#serviceGuideIsAnInfographicFlowWithDecorativeIconsAndTextSteps` (RED: 흐름도 구조 없음 → GREEN). Chromium 1440·820·390px 가로 넘침 0.
+
+### 스크롤 모션 (2026-10-16)
+
+- 사용자 요청("스크롤 모션 그래픽을 넣어줘")에 따라 `src/main/frontend/scroll-motion.js`(native ES module, `page-modules.js`로 `[data-scroll-motion]`에 등록)를 추가했다. IntersectionObserver로 `[data-reveal]` 구역이 화면에 들어올 때 한 번만 나타나게 한다.
+- 동작: 히어로 사진 서서히 확대·등장, 구역 제목·카드 순차 등장, 인포그래픽 단계 아이콘이 차례로 나타나고 점선 화살표가 이어진다(1024px 미만은 세로로 이어짐). 라이브러리를 추가하지 않았다.
+- 숨김 시작 상태는 모듈이 `.motion-on`을 붙인 뒤에만 적용되므로 JS 미실행·IntersectionObserver 미지원 브라우저에서는 내용이 그대로 보인다. `prefers-reduced-motion: reduce`이면 모듈이 동작하지 않고 CSS도 모션을 끈다.
+- 테스트: `tools/scroll-motion.test.mjs` 3건(RED: 모듈 없음 → GREEN). Chromium에서 스크롤 후 13개 구역 모두 표시, 감소 모션 설정 시 `.motion-on` 미적용·불투명도 1, 페이지 오류 0을 확인했다.

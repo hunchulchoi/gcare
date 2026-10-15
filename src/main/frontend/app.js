@@ -33,6 +33,7 @@ import { registerSatisfactionReviews } from './satisfaction-reviews.js';
 import { registerVoucherAccount } from './voucher-account.js';
 import { registerVoucherClaims } from './voucher-claims.js';
 import { registerAdminVoucherAccounts } from './admin-voucher-accounts.js';
+import { registerScrollMotion } from './scroll-motion.js';
 
 window.addEventListener('pageshow', event => {
   // pagehide clears sensitive fields and disposes controllers; restore through fresh server authorization.
@@ -55,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const releaseFeedback=registerUiFeedback(document, dialog);
   window.addEventListener('pagehide', releaseFeedback, { once:true });
   registerPageModules(document, window, dialog, [
+    ['[data-scroll-motion]',registerScrollMotion],
     ['[data-profile-visibility]',registerProfileVisibility],
     ['[data-calendar-manager]',registerCalendarSlots],
     ['[data-calendar-audit]',registerCalendarAudit],

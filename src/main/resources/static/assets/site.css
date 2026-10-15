@@ -254,3 +254,38 @@ textarea.krds-input { height: auto; min-height: 10rem; padding-block: var(--krds
 .data-table td.cell-id { font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; cursor: help; }
 .data-table td.cell-date { white-space: nowrap; overflow-wrap: normal; }
 .data-table td.cell-num { text-align: right; white-space: nowrap; overflow-wrap: normal; }
+
+/* Home scroll motion. The hidden start state applies only after scroll-motion.js adds .motion-on. */
+.motion-on [data-reveal] { opacity: 0; transform: translateY(2.4rem); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
+.motion-on [data-reveal].is-visible { opacity: 1; transform: none; }
+.motion-on .home-hero-photo { animation: home-photo-in 1.8s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes home-photo-in { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+.motion-on .home-cards[data-reveal] { transform: none; }
+.motion-on .home-cards[data-reveal] > li { opacity: 0; transform: translateY(2.4rem); transition: opacity .6s ease, transform .6s cubic-bezier(.2, .7, .2, 1); }
+.motion-on .home-cards.is-visible > li { opacity: 1; transform: none; }
+.motion-on .home-cards.is-visible > li:nth-child(2) { transition-delay: .12s; }
+.motion-on .home-cards.is-visible > li:nth-child(3) { transition-delay: .24s; }
+.motion-on .flow-row .flow li { opacity: 0; transform: translateY(1.6rem); transition: opacity .5s ease, transform .5s cubic-bezier(.2, .7, .2, 1); }
+.motion-on .flow-row .flow li::after { transform: scaleX(0); transform-origin: left center; transition: transform .5s ease; }
+.motion-on .flow-row.is-visible .flow li { opacity: 1; transform: none; }
+.motion-on .flow-row.is-visible .flow li::after { transform: none; }
+.motion-on .flow-row.is-visible .flow li:nth-child(2) { transition-delay: .18s; }
+.motion-on .flow-row.is-visible .flow li:nth-child(3) { transition-delay: .36s; }
+.motion-on .flow-row.is-visible .flow li:nth-child(4) { transition-delay: .54s; }
+.motion-on .flow-row.is-visible .flow li:nth-child(5) { transition-delay: .72s; }
+.motion-on .flow-row.is-visible .flow li:nth-child(1)::after { transition-delay: .3s; }
+.motion-on .flow-row.is-visible .flow li:nth-child(2)::after { transition-delay: .48s; }
+.motion-on .flow-row.is-visible .flow li:nth-child(3)::after { transition-delay: .66s; }
+.motion-on .flow-row.is-visible .flow li:nth-child(4)::after { transition-delay: .84s; }
+.motion-on .flow-row.is-visible .flow-icon { animation: flow-icon-pop .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+.motion-on .flow-row.is-visible .flow li:nth-child(2) .flow-icon { animation-delay: 0.18s; }
+.motion-on .flow-row.is-visible .flow li:nth-child(3) .flow-icon { animation-delay: 0.36s; }
+.motion-on .flow-row.is-visible .flow li:nth-child(4) .flow-icon { animation-delay: 0.54s; }
+.motion-on .flow-row.is-visible .flow li:nth-child(5) .flow-icon { animation-delay: 0.72s; }
+@keyframes flow-icon-pop { from { transform: scale(.6); } to { transform: none; } }
+@media (max-width: 1023px) {
+  .motion-on .flow-row .flow li::after { transform: scaleY(0); transform-origin: center top; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-on [data-reveal], .motion-on [data-reveal] *, .motion-on .home-hero-photo { opacity: 1 !important; transform: none !important; transition: none !important; animation: none !important; }
+}
