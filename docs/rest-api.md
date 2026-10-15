@@ -369,3 +369,15 @@ USER 전용이며 필수 동의가 필요하다(역할 URL 규칙 `/api/user/**`
 
 - `GET /api/caregivers`의 각 항목에 `favorite`(본인 기준 boolean)가 추가되고 `favoriteOnly=true` 조건으로 관심 돌보미만 조회한다(그 외 값은 400 `INVALID_CAREGIVER_FILTER`).
 - 스키마: `gcare_favorite_caregiver`(`uk_favorite_member_caregiver (member_id, caregiver_id)`), 마이그레이션 `V2__favorite_caregiver.sql`.
+
+## 운영 통계 — ICARE-44/45
+
+ADMIN 전용 읽기 API다(`/api/admin/**` URL ACL + 서비스 역할 검사: 미인증 401, 비ADMIN·위조 principal 403). 모든 응답에 `Cache-Control: no-store`. 지표 정의는 [operational-statistics.md](operational-statistics.md#0-구현된-지표-정의-임시-결정-icare-44), 화면·CSV 계약은 [operational-statistics-screen.md](operational-statistics-screen.md)를 따른다.
+
+공통 query parameter(세 API 동일): `from`, `to`(`yyyy-MM-dd`, Asia/Seoul 일자, 둘 다 포함, 생략 가능), `regionCode`, `careType`(각 64자 이하, 생략 가능). 형식 오류·`from`>`to`·64자 초과는 400 `INVALID_STATISTICS_FILTER`, 저장소 장애는 503 `STATISTICS_STORAGE_UNAVAILABLE`.
+
+| API | 응답 |
+| --- | --- |
+| `GET /api/admin/statistics/summary` | `{filter:{from,to,regionCode,careType}, metrics:{demandCount,requestCount,approvedRequestCount,approvalRate,confirmedDemandCount,confirmationRate,autoCancelCount,confirmedRequestCount,activityReportCount,activityReportRate,reviewCount,reviewRate,satisfactionScoredCount,averageSatisfaction,voucherClaimCount,voucherClaimAmount,voucherPaidAmount}}`. 비율·평균은 분모가 0이면 `null` |
+| `GET /api/admin/statistics/distribution?dimension=region\|careType\|timeBucket` | `{filter, dimension, items:[{key,demandCount,requestCount}]}`. `dimension` 누락·그 외 값은 400. `timeBucket`은 항상 12구간(`00:00-02:00`~`22:00-24:00`), 행이 `gcare.statistics.max-bucket-rows`(기본 100000)를 넘으면 413 `STATISTICS_TOO_LARGE` |
+| `GET /api/admin/statistics/export.csv` | `text/csv`, UTF-8 BOM, 수식 주입 방지(선행 `= + - @`에 `'`). 한 파일, 열 `section,key,value,demandCount,requestCount`. `filter` 구역(조건), `summary` 구역(`key`=지표 필드, `value`; 분모 0 비율은 빈 셀), `region`·`careType`·`timeBucket` 구역(`key`, 수요 수, 요청 수; 미지정 키는 `(미지정)`). 화면과 같은 필터·같은 서비스 값을 쓴다 |

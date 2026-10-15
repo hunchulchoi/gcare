@@ -5,8 +5,55 @@
 > [!IMPORTANT]
 > **정책 확정 및 구현 경계 안내**:
 > - 본 문서에 기술된 지표 명칭, 산식, 분류 체계 및 제외 기준은 개발 착수 및 데이터 모델 정합성을 검토하기 위한 **초안**이며, **공단과의 공식 정책 합의 완료 사실을 의미하지 않는다**.
-> - 가짜 REST 엔드포인트나 임의의 배치 집계 로직을 사전에 구현하지 않으며, 공단 합의 결과에 따라 집계 기준과 수식을 확정·개정한다.
+> - 가짜 REST 엔드포인트나 임의의 배치 집계 로직을 사전에 구현하지 않으며, 공단 합의 결과에 따라 집계 기준과 수식을 확정·개정한다. 단 아래 0절의 지표는 정책 협의 §9의 임시 결정으로 구현되었다(합의 전 임시 기준).
 > - 원문 등록 폼에 없는 직종(`jobTypeCode`) 등의 항목은 공단과의 수집 경로(SSO 클레임, 프로필 추가 입력, 외부 연계 등) 합의 전까지 임의로 필수화하거나 단정하지 않는다.
+
+---
+
+## 0. 구현된 지표 정의 (임시 결정, ICARE-44)
+
+[정책 협의 §9](policy-consultation.md)의 임시 결정을 그대로 구현한 집계다. 공단 합의 전 임시 기준이며, 합의 결과가 다르면 이 절과 `OperationalStatisticsService`를 함께 고친다. 아래 2절 이후의 후보 지표(복수 자녀·연령대·직종·노쇼·재이용률·리드타임 등)는 구현하지 않았다.
+
+**집계 범위(공통 필터).** `OperationalStatisticsFilter` 하나를 화면 API와 CSV가 함께 쓴다.
+
+| 조건 | 기준 |
+| --- | --- |
+| 기간(`from`, `to`) | 돌보미별 요청(`MatchRequest.createdAt`, 신청일)의 Asia/Seoul 일자. `from`, `to` 모두 그 날을 포함하며 하나만 줄 수도 있다. 둘 다 없으면 전체 기간. `from`이 `to`보다 늦으면 400 |
+| 지역(`regionCode`) | `CareDemand.regionCode`와 같을 때. 생략하면 전체(미지정 포함) |
+| 돌봄 유형(`careType`) | `CareDemand.careType`와 같을 때. 생략하면 전체 |
+| 포함 대상 | 위 조건을 만족하는 요청과 그 요청의 수요. 탈퇴 여부로 제외하지 않는다 |
+
+수요 수는 "기간 안에 요청이 하나 이상 생긴 수요"다. 요청이 없는 수요는 기간 기준이 없어 세지 않는다. 지역·유형은 `CareDemand`의 현재 값이며, 요청 시점의 사본(`CareDemandSnapshot`)에는 별도 컬럼이 없어 읽지 않는다(수요 수정 후에는 현재 값으로 집계된다).
+
+**지표.** 비율은 0~1 소수(소수 4자리 반올림)로 반환하고, 분모가 0이면 `null`이다(0%가 아니다). 화면은 `-`, CSV는 빈 셀로 표시한다.
+
+| 지표(API 필드) | 분자 / 정의 | 분모 | 원천 |
+| --- | --- | --- | --- |
+| 수요 수(`demandCount`) | `count(distinct demandId)` | - | `MatchRequest` → `CareDemand` |
+| 요청 수(`requestCount`) | `count(request)` | - | `MatchRequest`. 한 수요의 여러 요청은 각각 센다(3건이면 수요 1, 요청 3) |
+| 승인 이상 요청(`approvedRequestCount`) | 상태가 `APPROVED`·`CONFIRMED`이거나 취소 사유가 `AUTO_CANCEL`인 요청 | - | `MatchRequest.status`, `cancelCause`. 승인 후 이용자·관리자가 취소한 요청은 승인 시각을 따로 두지 않아 포함하지 못한다 |
+| 승인율(`approvalRate`) | 승인 이상 요청 수 | 요청 수 | 같음 |
+| 확정 수요(`confirmedDemandCount`) | `CONFIRMED` 요청이 하나 이상인 수요 수(수요 기준, 요청 3건 중 1건만 확정돼도 1) | - | `MatchRequest.status` |
+| 확정률(`confirmationRate`) | 확정 수요 수 | 수요 수 | 같음 |
+| 자동 취소 수(`autoCancelCount`) | 취소 사유 문자열이 `AUTO_CANCEL`인 요청 | - | `MatchRequest.cancelCause`(문자열로 세므로 상태 정책 변경 전후 모두 동작) |
+| 확정 요청(`confirmedRequestCount`) | 상태 `CONFIRMED` 요청 | - | 실적·후기 비율의 분모 |
+| 실적 등록률(`activityReportRate`) | 실적이 등록된 요청 수(`activityReportCount`) | 확정 요청 | `ActivityReport` |
+| 후기 등록률(`reviewRate`) | 후기가 등록된 요청 수(`reviewCount`, 이용/미이용 모두) | 확정 요청 | `SatisfactionReview` |
+| 평균 만족도(`averageSatisfaction`) | 완료된 이용(`USED`) 후기 점수 평균(소수 둘째 자리 반올림). 건수는 `satisfactionScoredCount` | 점수가 있는 후기 수 | `SatisfactionReview.score`. 돌보미 평균의 "3건 이상" 규칙은 적용하지 않는다 |
+| 바우처 청구 건수·금액(`voucherClaimCount`, `voucherClaimAmount`) | 범위 요청을 이용내역으로 가진 청구(`CANCELLED` 제외)의 건수, 그 이용내역 금액(`lineAmount`) 합 | - | `VoucherClaim`, `VoucherClaimItem`. 반려(`REJECTED`) 청구는 취소가 아니므로 포함한다 |
+| 지급 금액(`voucherPaidAmount`) | 위 청구 각각의 유효 지급 기록(순번이 가장 큰 `VoucherPayout`) 금액 합 | - | `VoucherPayout`. 청구 하나에 범위 밖 이용내역이 섞여 있어도 청구 전체의 지급액이다 |
+
+**분포.** 수요 수(`demandCount`, 중복 제거)와 요청 수(`requestCount`)를 함께 낸다.
+
+| 분포(`dimension`) | 키 | 비고 |
+| --- | --- | --- |
+| `region` | `CareDemand.regionCode` | 값이 없으면 키 `null`("(미지정)"). 키 오름차순, 미지정은 마지막 |
+| `careType` | `CareDemand.careType` | 위와 같음 |
+| `timeBucket` | 돌봄 시작 시각(`MatchRequest.careStartAt`)의 Asia/Seoul 시각을 2시간으로 나눈 구간 `00:00-02:00`~`22:00-24:00` | 항상 12구간. 시작 시각은 구간의 앞 경계를 포함하고 뒤 경계는 제외(`01:59:59`는 첫 구간, `02:00:00`은 둘째). 한 수요의 요청이 여러 구간에 걸치면 구간마다 수요 1로 세므로 구간 수요 합이 전체 수요 수보다 클 수 있다 |
+
+시간대 구간은 DB 함수 대신 시작 시각 에포크 값을 읽어 자바에서 나눈다. 행 수가 `gcare.statistics.max-bucket-rows`(기본 100000)를 넘으면 잘라서 보여주지 않고 413 `STATISTICS_TOO_LARGE`로 거절한다.
+
+**구현 경계.** 읽기 전용 JPQL(바인딩 파라미터)이며 스키마 변경과 배치 집계는 없다. API·CSV 계약은 [rest-api.md](rest-api.md#운영-통계--icare-44-45)와 [operational-statistics-screen.md](operational-statistics-screen.md)를 따른다. 직종·연령대 등 원천이 없는 지표는 구현하지 않았다.
 
 ---
 
