@@ -1,4 +1,8 @@
 import { registerRecordForm } from './record-form.js';
+import { codeLabel } from './code-labels.js';
+import { fillSelect } from './code-controls.js';
+
+const codeGroups = { regionCode: 'region', careType: 'careType' };
 
 const fields = ['addressDetail','regionCode','preferredPool','contactableTime','careType','careStartAt','careEndAt','multiChildCare','cctvPresent','childIds'];
 const dates = ['careStartAt','careEndAt'];
@@ -42,10 +46,11 @@ const messages = {
 export function registerCareDemands(doc, dialog) {
   const root = doc.querySelector('[data-demand-manager]');
   if (!root) return () => {};
+  for (const [name, group] of Object.entries(codeGroups)) fillSelect(doc, root.querySelector(`[name=${name}]`), group, '선택해 주세요');
   root.querySelector('[data-demand-time-zone]').textContent = `입력 시각은 기기 시간대(${Intl.DateTimeFormat().resolvedOptions().timeZone})를 기준으로 표시합니다.`;
   return registerRecordForm(doc, dialog, {
     fields, sensitiveFields: ['addressDetail'], label: '돌봄 수요', prefix: 'demand', idKey: 'demandId', messages,
-    listLabel: record => `${record.careType || '유형 미입력'} · ${record.regionCode || '지역 미입력'} · ${record.writeStatus === 'COMPLETE' ? '작성완료' : '임시저장'}`,
+    listLabel: record => `${record.careType ? codeLabel('careType', record.careType) : '유형 미입력'} · ${record.regionCode ? codeLabel('region', record.regionCode) : '지역 미입력'} ·${record.writeStatus === 'COMPLETE' ? '작성완료' : '임시저장'}`,
     readValue(name, control) {
       if (name === 'childIds') return [...control.selectedOptions].map(option => option.value);
       if (control.value === '') return null;
@@ -55,6 +60,7 @@ export function registerCareDemands(doc, dialog) {
     },
     writeValue(name, control, value) {
       if (name === 'childIds') { for (const option of control.options) option.selected = (value || []).includes(option.value); }
+      else if (codeGroups[name]) fillSelect(doc, control, codeGroups[name], '선택해 주세요', value);
       else if (dates.includes(name)) {
         control.value = formatDemandTime(value);
         if (value == null) delete control.dataset.timestamp;

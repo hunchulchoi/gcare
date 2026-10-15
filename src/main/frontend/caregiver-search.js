@@ -1,9 +1,11 @@
 /** USER caregiver search: TanStack core table with server search/filter/sort, public profile detail and match request action. */
 import { formatTime } from './admin-activity-reviews.js';
-import { fieldLabels, setFavorite, writeErrorMessage } from './favorite-caregivers.js';
+import { codeLabel } from './code-labels.js';
+import { fillSelect } from './code-controls.js';
+import { fieldLabels,setFavorite, writeErrorMessage } from './favorite-caregivers.js';
 
 const filterNames = ['q', 'regionCode', 'careType', 'qualification', 'ageBand', 'maxHourlyRate'];
-const debounced = new Set(filterNames);
+const debounced = new Set(['q', 'qualification', 'maxHourlyRate']);
 const matchMessages = {
   MATCH_LIMIT_REACHED: '같은 자녀·일정에 요청할 수 있는 돌보미는 최대 3명입니다. 기존 요청을 취소한 뒤 다시 시도해 주세요.',
   DUPLICATE_MATCH_REQUEST: '이미 이 돌보미에게 같은 일정으로 요청했습니다.',
@@ -12,9 +14,13 @@ const matchMessages = {
   MATCH_ALREADY_CONFIRMED: '같은 자녀·일정의 돌봄이 이미 확정되어 새 요청을 할 수 없습니다.',
 };
 
+const codeGroups = { regionCodes: 'region', careTypes: 'careType', availableAgeBands: 'ageBand', gender: 'gender' };
+
 export function fieldText(key, value) {
   if (value == null || value === '' || (Array.isArray(value) && !value.length)) return '-';
-  if (Array.isArray(value)) return value.map(String).join(', ');
+  const group = codeGroups[key];
+  if (Array.isArray(value)) return value.map(item => group ? codeLabel(group, item) : String(item)).join(', ');
+  if (group) return codeLabel(group, value);
   if (key === 'desiredHourlyRate' && typeof value === 'number') return `${value.toLocaleString('ko-KR')}원`;
   if (typeof value === 'boolean') return value ? '가능' : '불가';
   return String(value);
@@ -104,6 +110,9 @@ export function registerCaregiverSearch(doc, dialog) {
     return () => retry.removeEventListener('click', reload);
   }
   const form = root.querySelector('[data-search-filters]');
+  fillSelect(doc, form.elements.regionCode, 'region', '전체');
+  fillSelect(doc, form.elements.careType, 'careType', '전체');
+  fillSelect(doc, form.elements.ageBand, 'ageBand', '전체');
   const element = root.querySelector('[data-caregiver-table]');
   const body = element.querySelector('tbody');
   const previous = root.querySelector('[data-table-prev]');

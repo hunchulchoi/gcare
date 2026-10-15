@@ -1,12 +1,36 @@
+import { codeLabel } from './code-labels.js';
+import { fillSelect, renderCheckGroup, readCheckGroup } from './code-controls.js';
+
 const arrays = ['qualifications','experiences','availableAgeBands','careTypes','regionCodes'];
-const scalar = ['gender','birthYearMonth','activityTime','desiredHourlyRate','emergencyCareAvailable','selfIntroduction'];
+const codeArrays = { availableAgeBands:'ageBand', careTypes:'careType', regionCodes:'region' };
+const scalar = ['activityTime','desiredHourlyRate','emergencyCareAvailable','selfIntroduction'];
+const BIRTH_AGE_MIN = 18, BIRTH_AGE_MAX = 80;
+
+/** Splits "YYYY-MM" into year and month strings; anything else yields empty parts. */
+export function splitBirthYearMonth(value) {
+  const match = /^(\d{4})-(\d{2})$/.exec(value || '');
+  return match ? { year:match[1],month:String(Number(match[2])) } : { year:'',month:'' };
+}
+/** Combines year and month selects into the API value. `incomplete` is true when only one of them is chosen. */
+export function joinBirthYearMonth(year, month) {
+  if (!year && !month) return { value:null,incomplete:false };
+  if (!year || !month) return { value:null,incomplete:true };
+  return { value:`${year}-${String(month).padStart(2,'0')}`,incomplete:false };
+}
+export function birthYearChoices(currentYear = new Date().getFullYear()) {
+  const years = [];
+  for (let year = currentYear - BIRTH_AGE_MIN; year >= currentYear - BIRTH_AGE_MAX; year--) years.push(year);
+  return years;
+}
 const labels = { gender:'성별',birthYearMonth:'생년월',qualifications:'자격',experiences:'경력',availableAgeBands:'돌봄 가능 연령대',careTypes:'돌봄 유형',regionCodes:'활동 지역',activityTime:'활동 시간',desiredHourlyRate:'희망시급',emergencyCareAvailable:'긴급돌봄',selfIntroduction:'자기소개' };
 
 export function profileSnapshotText(detail) {
+  const group = { gender:'gender',...codeArrays };
   return Object.keys(labels).map(name => {
     const value = detail[name];
-    const display = Array.isArray(value) ? value.length ? value.join(', ') : '미입력'
-      : value == null || value === '' ? '미입력' : name === 'emergencyCareAvailable' ? value ? '가능' : '불가' : value;
+    const text = item => group[name] ? codeLabel(group[name],item) : item;
+    const display = Array.isArray(value) ? value.length ? value.map(text).join(', ') : '미입력'
+      : value == null || value === '' ? '미입력' : name === 'emergencyCareAvailable' ? value ? '가능' : '불가' : text(value);
     return `${labels[name]}: ${display}`;
   }).join('\n');
 }
@@ -63,25 +87,43 @@ export function registerCaregiverProfile(doc, dialog) {
     remove.addEventListener('click', () => { if (busy || needsReload) return; row.remove(); inputChanged(); root.querySelector(`[data-profile-add="${name}"]`).focus(); });
     row.append(label,input,remove); container.append(row); return input;
   }
+  const codeBox = name => root.querySelector(`[data-profile-codes="${name}"]`);
+  function renderChoices(record = {}) {
+    fillSelect(doc,form.elements.gender,'gender','선택해 주세요',record.gender);
+    const birth = splitBirthYearMonth(record.birthYearMonth);
+    const year = form.elements.birthYear, month = form.elements.birthMonth;
+    const years = birthYearChoices().map(String);
+    if (birth.year && !years.includes(birth.year)) years.push(birth.year);
+    year.replaceChildren(...[['','연도'],...years.map(item => [item,`${item}년`])].map(([value,text]) => { const option = doc.createElement('option'); option.value = value; option.textContent = text; return option; }));
+    month.replaceChildren(...[['','월'],...Array.from({ length:12 },(_,i) => [String(i + 1),`${i + 1}월`])].map(([value,text]) => { const option = doc.createElement('option'); option.value = value; option.textContent = text; return option; }));
+    year.value = birth.year; month.value = birth.month;
+    for (const [name,group] of Object.entries(codeArrays)) renderCheckGroup(doc,codeBox(name),group,record[name] || []);
+  }
   function clearInputs() {
     form.reset();
     for (const name of scalar) form.elements[name].value = '';
-    for (const name of arrays) root.querySelector(`[data-profile-array="${name}"] [data-profile-items]`).replaceChildren();
+    for (const name of arrays) if (!codeArrays[name]) root.querySelector(`[data-profile-array="${name}"] [data-profile-items]`).replaceChildren();
+    renderChoices();
   }
   function fill(record) {
     clearInputs();
+    renderChoices(record);
     for (const name of scalar) form.elements[name].value = record[name] == null ? '' : String(record[name]);
-    for (const name of arrays) for (const value of record[name] || []) addItem(name,value);
+    for (const name of arrays) if (!codeArrays[name]) for (const value of record[name] || []) addItem(name,value);
     exists = record.exists; revision = record.revision; dirty = false; submissionKey = null;
     find('state').textContent = !exists ? '작성본이 없습니다.' : record.writeStatus === 'SUBMITTED' ? '현재 작성본은 제출된 내용과 같습니다.' : '임시저장 작성본입니다. 아직 제출되지 않았습니다.';
   }
+  const birth = () => joinBirthYearMonth(form.elements.birthYear.value,form.elements.birthMonth.value);
+  const birthMessage = '생년과 월을 모두 선택하거나 모두 비워 주세요.';
   function payload() {
     const result = { expectedRevision:revision };
     for (const name of scalar) {
       const value = form.elements[name].value;
       result[name] = value === '' ? null : name === 'emergencyCareAvailable' ? value === 'true' : name === 'desiredHourlyRate' ? Number(value) : value;
     }
-    for (const name of arrays) result[name] = [...root.querySelectorAll(`[data-profile-array="${name}"] textarea`)].map(input => input.value);
+    for (const name of arrays) result[name] = codeArrays[name] ? readCheckGroup(codeBox(name)) : [...root.querySelectorAll(`[data-profile-array="${name}"] textarea`)].map(input => input.value);
+    result.gender = form.elements.gender.value || null;
+    result.birthYearMonth = birth().value;
     return result;
   }
   const errors = { PROFILE_CREDENTIAL_NOT_READY:'선택한 증빙 파일의 검사가 완료되지 않았습니다.', REQUIRED_CONSENT_MISSING:'필수 동의를 확인해 주세요.',REQUIRED_PROFILE_FIELD_MISSING:'제출 필수항목을 확인해 주세요.',PROFILE_SUBMISSION_POLICY_UNAVAILABLE:'제출 기준을 준비 중입니다.',PROFILE_ALREADY_SUBMITTED:'이미 제출한 작성본입니다. 현재 상태를 다시 불러와 주세요.',PROFILE_DELETION_POLICY_UNAVAILABLE:'작성본 삭제 기준을 준비 중입니다.' };
@@ -128,10 +170,10 @@ const value=response.status === 204 ? null : await response.json();if(!active)th
       if (dirty) { feedback.textContent = '변경 내용을 먼저 임시저장한 뒤 제출해 주세요.'; return; }
       policy = await request(`${root.dataset.apiUrl}/form-policy`);
       if (!policy.submissionAvailable || !exists) return;
-      const problem = validateProfileFields(payload(),policy.requiredFields);
+      const problem = birth().incomplete ? birthMessage : validateProfileFields(payload(),policy.requiredFields);
       if (problem) { feedback.textContent = problem; return; }
     } else if (kind === 'save') {
-      data = payload(); const problem = validateProfileFields(data);
+      data = payload(); const problem = birth().incomplete ? birthMessage : validateProfileFields(data);
       if (problem) { feedback.textContent = problem; return; }
     } else if (!policy.clearAvailable || !exists) return;
     const confirmed = await showDialog({ title:kind === 'save' ? '작성본을 임시저장하시겠습니까?' : kind === 'submit' ? '현재 작성본을 심사에 제출하시겠습니까?' : '현재 작성본을 삭제하시겠습니까?',
@@ -171,6 +213,7 @@ const value=response.status === 204 ? null : await response.json();if(!active)th
     },trigger);
   }
   form.addEventListener('submit',submit); form.addEventListener('input',inputChanged); root.addEventListener('click',click);
+  renderChoices();
   run(async () => { await refresh(); if (active) feedback.textContent = '현재 작성본을 불러왔습니다.'; },find('reload'));
   function cleanup() { active = false; abort.abort(); if (ownsDialog) { const content = dialog.getHtmlContainer?.(); if (content) content.textContent = ''; dialog.close?.(); } clearInputs(); recent = null; needsReload = true; controls(); form.removeEventListener('submit',submit); form.removeEventListener('input',inputChanged); root.removeEventListener('click',click); window.removeEventListener('pagehide',cleanup); doc.removeEventListener('htmx:beforeCleanupElement',beforeCleanup); }
   function beforeCleanup(event) { if (event.detail?.elt === root || event.detail?.elt?.contains(root)) cleanup(); }
