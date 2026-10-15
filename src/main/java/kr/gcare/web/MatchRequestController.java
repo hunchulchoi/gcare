@@ -39,15 +39,19 @@ public class MatchRequestController {
     @PostMapping("/api/caregiver/match-requests/{matchRequestId}/sensitive-access") public Map<String,Object> sensitiveAccess(Authentication auth,
             @PathVariable("matchRequestId") String id){return service.sensitiveAccess(auth,id);}
     @GetMapping("/api/match-requests") public Map<String,Object> list(Authentication auth,@RequestParam(value="page",defaultValue="0")int page,
-            @RequestParam(value="size",defaultValue="20")int size){return service.list(auth,page,size);}
+            @RequestParam(value="size",defaultValue="20")int size,@RequestParam(value="status",required=false)List<String> status,
+            @RequestParam(value="from",required=false)Long from,@RequestParam(value="to",required=false)Long to,
+            @RequestParam(value="q",required=false)String q,@RequestParam(value="sort",required=false)String sort){return service.list(auth,page,size,status,from,to,q,sort);}
     @GetMapping("/api/caregiver/match-requests") public Map<String,Object> caregiverList(Authentication auth,
-            @RequestParam(value="page",defaultValue="0")int page,@RequestParam(value="size",defaultValue="20")int size,HttpServletRequest request){
+            @RequestParam(value="page",defaultValue="0")int page,@RequestParam(value="size",defaultValue="20")int size,@RequestParam(value="status",required=false)List<String> status,
+            @RequestParam(value="from",required=false)Long from,@RequestParam(value="to",required=false)Long to,
+            @RequestParam(value="q",required=false)String q,@RequestParam(value="sort",required=false)String sort,HttpServletRequest request){
         // This resource explicitly requires a CSRF header for GET as well as the decision POSTs.
         CsrfToken token=(CsrfToken)request.getAttribute(CsrfToken.class.getName());
         String supplied=token==null?null:request.getHeader(token.getHeaderName());
         if(token==null||supplied==null||!MessageDigest.isEqual(token.getToken().getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8)))
             throw new MatchRequestFailure(403,"ACCESS_DENIED");
-        return service.caregiverList(auth,page,size);
+        return service.caregiverList(auth,page,size,status,from,to,q,sort);
     }
     @ExceptionHandler(MatchRequestFailure.class) public ResponseEntity<Map<String,String>> failure(MatchRequestFailure failure){return error(failure.getStatus(),failure.getCode());}
     @ExceptionHandler(ConsentFailure.class) public ResponseEntity<Map<String,String>> consent(ConsentFailure failure){return error(failure.getStatus(),failure.getCode());}

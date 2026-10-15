@@ -49,3 +49,29 @@
 - JDK8 `./mvnw -B -Dtest=MatchRequestApiTest,CareDemandApiTest,ChildApiTest test`: GREEN 38건/실패 0/오류 0, `/tmp/gcare-match-request-green-final.log`. MatchRequest 11건에 부분 겹침·중복·취소 재사용·APPROVED/CONFIRMED·사본 불변 조건·동시 마지막 슬롯·권한/동의·감사 저장 롤백을 포함한다.
 - H2 합성 검증이며 운영 DB의 격리 수준·잠금·동시성·스키마/인덱스는 미검증이다. 양측 확정 및 일정 점유는 개발 가정 v0로 구현되었으며, 승인 검색·관심 돌보미·상태머신·민감정보 공개·알림 실발송·화면 브라우저 검수·SSO·운영 배포는 후속 범위다.
 - URL ACL: `SecurityConfig`는 `/api/match-requests/**`에 USER antMatchers를 적용한다. 미인증 401·비USER 403은 persistence 없이도 필터에서 거절하며, 서비스 계층 USER·동의 검사는 유지한다([권한 계약](access-control.md#매칭-요청-rest-url-acl--icare-21)). 경계 검증: `/tmp/gcare-match-acl-red.log`, `/tmp/gcare-match-acl-green.log`.
+
+## 목록 필터·검색·정렬과 확정 버튼 — ICARE-56
+
+이용자 목록 `GET /api/match-requests`와 돌보미 목록 `GET /api/caregiver/match-requests`(CSRF 헤더 필수 유지)에 조회 조건을 추가했다. 모든 값은 JPQL 파라미터로 바인딩하며 GET은 상태를 바꾸지 않고 소유권·역할·동의 검사는 그대로다.
+
+| 파라미터 | 계약 |
+| --- | --- |
+| `status` | REQUESTED, APPROVED, CONFIRMED, CANCELLED 중 하나 이상. 반복(`status=A&status=B`)과 쉼표 구분(`status=A,B`)을 모두 허용한다. 빈 값·미지원 값은 400 |
+| `from`, `to` | 돌봄 기간 epoch ms. 신청의 `[careStartAt, careEndAt)`이 `[from, to)`와 겹치면 포함한다(맞닿기만 하면 제외). 둘 다 0~253402300799999이고 둘이 함께 오면 `to > from`. 위반은 400 `INVALID_MATCH_FILTER`, 숫자가 아니면 400 `INVALID_MATCH_REQUEST` |
+| `q` | 대소문자 무시 부분 일치. 이용자 목록은 돌보미 식별자 또는 신청 번호, 돌보미 목록은 신청 번호만 찾는다. 허용 문자 `[A-Za-z0-9._@:-]`, 1~100자이며 그 밖의 값은 400이라 LIKE 와일드카드가 들어가지 않는다 |
+| `sort` | `createdAt` 또는 `careStartAt` + `,asc`/`,desc`. 기본 `createdAt,desc`. 같은 값은 `matchRequestId`를 같은 방향으로 정렬한다. 그 밖의 값은 400 |
+
+`total`은 같은 조건으로 센다. 목록 항목에는 비민감 필드 `userConfirmed`, `caregiverConfirmed`(boolean)를 추가했다. 확정 시각·증거는 목록에 싣지 않는다.
+
+화면 `/user/match-requests`, `/caregiver/match-requests`는 `match-requests.js` 모듈(`app.js` 등록)로 옮겼다. 검색은 300ms debounce 후, 상태·기간·페이지 크기·정렬 변경은 즉시 서버를 재조회하고 이전 요청은 취소한다. 화면은 상태를 단일 선택으로 제공하며 API의 다중 선택은 직접 호출용이다. 기간 입력은 로컬 날짜를 `[시작일 0시, 종료일 다음날 0시)`로 변환한다. 로딩·빈 결과·오류·다시 조회 상태와 `aria-sort`를 제공한다.
+
+확정 버튼은 상태가 REQUESTED 또는 APPROVED이고 해당 측 확정 플래그가 false인 행에만 보인다(이용자 `POST /api/match-requests/{id}/confirm`, 돌보미 `POST /api/caregiver/match-requests/{id}/confirm`). SweetAlert2 확인 후에만 CSRF 헤더와 함께 POST하고 처리 중에는 다른 작업을 막으며 성공 시 표를 다시 조회한다. 409는 서버 코드(`MATCH_SCHEDULE_CONFLICT`, `MATCH_ALREADY_CONFIRMED`, `MATCH_NOT_CONFIRMABLE`)를 한국어 안내로 바꿔 표시한 뒤 목록을 갱신한다. 관리자 목록은 범위 밖이다.
+
+### TDD 기록
+
+- RED(서버): `./mvnw -B -q -Dtest=MatchRequestApiTest test` 46건 중 실패 3건(필터 미구현으로 이용자·돌보미 필터 테스트 2건, 응답 필드에 확정 플래그가 없는 기존 필드 집합 테스트 1건).
+- GREEN(서버): 같은 명령 46건 실패 0.
+- RED(화면): `match-requests.js` 부재로 `npm run test:ui`가 ERR_MODULE_NOT_FOUND로 실패했다.
+- GREEN(화면): `npm run -s test:ui` 119건 실패 0(기준선 107건 + 신규 12건).
+- 회귀: JDK8 `./mvnw -B verify` 373건 실패/오류/스킵 0(기준선 371건 + 신규 2건), BUILD SUCCESS. 첫 전체 실행 한 번은 다른 작업과 겹친 환경에서 테스트 JVM이 응답 없이 멈춰 중단했고, 같은 트리에서 재실행해 통과했다.
+- 미검증: 실제 TanStack table-core 번들·실제 브라우저·htmx 교체에서의 동작, 운영 DB의 `lower(...) like` 인덱스·성능은 확인하지 않았다. 화면 테스트는 DOM과 table-core를 대역으로 사용한다.

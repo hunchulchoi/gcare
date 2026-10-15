@@ -151,17 +151,39 @@ public class MatchRequestService {
         evidence.put("caregiverConfirmed",request.isCaregiverConfirmed());evidence.put("userConfirmedAt",request.getUserConfirmedAt());
         evidence.put("caregiverConfirmedAt",request.getCaregiverConfirmedAt());evidence.put("confirmedAt",request.getConfirmedAt());return evidence;
     }
-    public Map<String,Object> list(Authentication auth,int page,int size) {
+    /** Own list: {@code status} (any of REQUESTED/APPROVED/CONFIRMED/CANCELLED, repeated or comma-separated), care period overlap with [from,to) in epoch ms, {@code q} on caregiver/request id, {@code sort}. */
+    public Map<String,Object> list(Authentication auth,int page,int size){return list(auth,page,size,null,null,null,null,null);}
+    public Map<String,Object> list(Authentication auth,int page,int size,List<String> status,Long from,Long to,String q,String sort) {
         String owner=owner(auth);consents.requireRequiredConsents(auth);
         if(page<0||page>1000000||size<1||size>100)throw new MatchRequestFailure(400,"INVALID_MATCH_PAGE");
-        List<Map<String,Object>> items=withSlots(owner,repository.list(owner,page,size));
-        Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(owner));result.put("page",page);result.put("size",size);return result;
+        MatchRequestFilter filter=filter(status,from,to,q,sort);
+        List<Map<String,Object>> items=withSlots(owner,repository.list(owner,filter,page,size));
+        Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(owner,filter));result.put("page",page);result.put("size",size);return result;
     }
-    public Map<String,Object> caregiverList(Authentication auth,int page,int size) {
+    public Map<String,Object> caregiverList(Authentication auth,int page,int size){return caregiverList(auth,page,size,null,null,null,null,null);}
+    public Map<String,Object> caregiverList(Authentication auth,int page,int size,List<String> status,Long from,Long to,String q,String sort) {
         String actor=member(auth,"CAREGIVER");consents.requireRequiredConsents(auth);
         if(page<0||page>1000000||size<1||size>100)throw new MatchRequestFailure(400,"INVALID_MATCH_PAGE");
-        List<Map<String,Object>> items=withSlots(actor,repository.listForCaregiver(actor,page,size),true);
-        Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.countForCaregiver(actor));result.put("page",page);result.put("size",size);return result;
+        MatchRequestFilter filter=filter(status,from,to,q,sort);
+        List<Map<String,Object>> items=withSlots(actor,repository.listForCaregiver(actor,filter,page,size),true);
+        Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.countForCaregiver(actor,filter));result.put("page",page);result.put("size",size);return result;
+    }
+    private MatchRequestFilter filter(List<String> status,Long from,Long to,String q,String sort) {
+        Set<String> statuses=new LinkedHashSet<>();
+        if(status!=null)for(String value:status)for(String part:value.split(",",-1)) {
+            if(!MatchRequestFilter.STATUSES.contains(part))throw new MatchRequestFailure(400,"INVALID_MATCH_FILTER");
+            statuses.add(part);
+        }
+        long max=253402300799999L;
+        if(from!=null&&(from<0||from>max)||to!=null&&(to<0||to>max)||from!=null&&to!=null&&to<=from)throw new MatchRequestFailure(400,"INVALID_MATCH_FILTER");
+        String query=q==null||q.isEmpty()?null:q;
+        if(query!=null&&!query.matches("[A-Za-z0-9._@:-]{1,100}"))throw new MatchRequestFailure(400,"INVALID_MATCH_FILTER");
+        String field="createdAt";boolean descending=true;
+        if(sort!=null&&!sort.isEmpty()) {
+            if(!sort.matches("(createdAt|careStartAt),(asc|desc)"))throw new MatchRequestFailure(400,"INVALID_MATCH_FILTER");
+            field=sort.substring(0,sort.indexOf(','));descending=sort.endsWith("desc");
+        }
+        return new MatchRequestFilter(statuses,from,to,query,field,descending);
     }
     private List<Map<String,Object>> withSlots(String owner,List<Object[]> rows){return withSlots(owner,rows,false);}
     private List<Map<String,Object>> withSlots(String member,List<Object[]> rows,boolean caregiver) {
@@ -185,7 +207,9 @@ public class MatchRequestService {
     }
     private Map<String,Object> view(Object[] row){Map<String,Object> view=new LinkedHashMap<>();
         String[] fields={"matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause"};
-        for(int i=0;i<fields.length;i++)view.put(fields[i],row[i]);view.put("max",3);return view;}
+        for(int i=0;i<fields.length;i++)view.put(fields[i],row[i]);
+        // List rows additionally carry each side's confirmation flag (no timestamps or evidence).
+        if(row.length==12){view.put("userConfirmed",row[10]);view.put("caregiverConfirmed",row[11]);}view.put("max",3);return view;}
     private String owner(Authentication auth){return member(auth,"USER");}
     private String member(Authentication auth,String role) {
         if(!access.hasRole(auth,role))throw new MatchRequestFailure(403,"ACCESS_DENIED");

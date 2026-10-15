@@ -144,6 +144,8 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 ## 돌보미 매칭 승인·거절 — ICARE-23 (구현됨)
 
+이용자·돌보미 매칭 목록(`GET /api/match-requests`, `GET /api/caregiver/match-requests`)은 `status`(반복 또는 쉼표 구분), `from`/`to`(돌봄 기간 겹침 `[from,to)` epoch ms), `q`(식별자 문자만, 부분 일치), `sort`(`createdAt|careStartAt`,`asc|desc`, 기본 `createdAt,desc`)를 지원하고 `total`은 같은 조건으로 계산한다. 잘못된 값은 400 `INVALID_MATCH_FILTER`다. 항목에 `userConfirmed`, `caregiverConfirmed`가 추가되었다. 상세는 [매칭 요청 계약](match-requests.md#목록-필터검색정렬과-확정-버튼--icare-56)을 따른다.
+
 돌보미의 매칭 요청 승인 `POST /api/caregiver/match-requests/{matchRequestId}/approve` 및 거절 `POST /api/caregiver/match-requests/{matchRequestId}/decline`(본문 없음)은 `persistence` 프로필에 구현되었으며, `/api/caregiver/**` CAREGIVER URL ACL과 본인 `caregiverId` 및 필수 동의를 검사한다.
 
 `REQUESTED` 상태에 한해 approve는 `APPROVED`로, decline은 `CANCELLED`(`cancelCause=CAREGIVER_DECLINED`)로 원자적 전이하며 CAREGIVER MatchEvent를 기록한다. 성공은 200과 비민감 view 필드 및 `cancelCause`, `activeCount`, `remainingSlots`를 반환하며 `Cache-Control: no-store`를 유지한다(타인/부재 404 `MATCH_REQUEST_NOT_FOUND`, 비CAREGIVER 403 `ACCESS_DENIED`, 기처리 상태 409, 동일 돌보미 CONFIRMED 일정 겹침 시 승인 409 `MATCH_SCHEDULE_CONFLICT`). 상세 계약은 [매칭 요청 계약](match-requests.md#돌보미-승인거절--icare-23-a) 및 [권한 계약](access-control.md#돌보미-매칭-승인거절-url-acl--icare-23)을 따른다.

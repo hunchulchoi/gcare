@@ -411,11 +411,88 @@ public class MatchRequestApiTest {
         JsonNode page=received(actor,0,1);assertEquals(2,page.get("total").asInt());assertEquals(1,page.get("items").size());
         JsonNode item=page.get("items").get(0);assertEquals(second,item.get("matchRequestId").asText());slots(item,3,0);
         Set<String> fields=new HashSet<>();item.fieldNames().forEachRemaining(fields::add);
-        assertEquals(new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","max","activeCount","remainingSlots")),fields);
+        assertEquals(new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","userConfirmed","caregiverConfirmed","max","activeCount","remainingSlots")),fields);
         item=received(actor,1,1).get("items").get(0);assertEquals(first,item.get("matchRequestId").asText());slots(item,2,1);
         assertEquals(0,received(actor,2,1).get("items").size());assertEquals(0,received(caregiver("caregiver-empty"),0,20).get("total").asInt());
         decide(actor,second,"decline",200);item=received(actor,0,1).get("items").get(0);
         assertEquals("CAREGIVER_DECLINED",item.get("cancelCause").asText());slots(item,2,1);
+    }
+    private JsonNode filtered(Authentication actor,boolean caregiverSide,int expected,String... pairs)throws Exception {
+        org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder get=get(caregiverSide?"/api/caregiver/match-requests":"/api/match-requests").with(authentication(actor));
+        if(caregiverSide)get=get.with(csrf().asHeader());
+        for(int i=0;i<pairs.length;i+=2)get=get.param(pairs[i],pairs[i+1]);
+        MvcResult result=mvc.perform(get).andExpect(status().is(expected)).andReturn();
+        return json.readTree(result.getResponse().getContentAsString());
+    }
+    private List<String> ids(JsonNode view) {
+        List<String> ids=new ArrayList<>();for(JsonNode item:view.get("items"))ids.add(item.get("matchRequestId").asText());return ids;
+    }
+    private void invalidFilters(Authentication actor,boolean caregiverSide)throws Exception {
+        String[][] bad={{"status","BOGUS"},{"status","REQUESTED,"},{"from","x"},{"to","1.5"},{"from","-1"},{"sort","bogus"},{"sort","createdAt,up"},{"sort","status,asc"},
+            {"q","a%b"},{"q","a b"},{"q",new String(new char[101]).replace('\0','a')}};
+        for(String[] pair:bad)assertTrue(pair[0]+"="+pair[1],filtered(actor,caregiverSide,400,pair[0],pair[1]).get("code").asText().startsWith("INVALID_MATCH_"));
+        assertEquals("INVALID_MATCH_FILTER",filtered(actor,caregiverSide,400,"from","5000","to","5000").get("code").asText());
+        assertEquals("INVALID_MATCH_FILTER",filtered(actor,caregiverSide,400,"from","5000","to","4000").get("code").asText());
+    }
+    @Test public void ownListFiltersByStatusOverlapSearchAndSortWithConsistentTotals()throws Exception {
+        String first=snapshotAt(1000L,2000L,child()),second=snapshotAt(1000L,2000L,child()),third=snapshotAt(5000L,6000L,child());
+        String r1=create(first,"caregiver-a"),r2=create(second,"caregiver-b"),r3=create(third,"caregiver-c");
+        jdbc.update("update gcare_match_request set created_at=? where match_request_id=?",new Timestamp(1000),r1);
+        jdbc.update("update gcare_match_request set created_at=? where match_request_id=?",new Timestamp(2000),r2);
+        jdbc.update("update gcare_match_request set created_at=? where match_request_id=?",new Timestamp(3000),r3);
+        decide(caregiver("caregiver-b"),r2,"approve",200);confirmMatch(user,r2,false,200);
+        mvc.perform(post("/api/match-requests/"+r1+"/cancel").with(authentication(user)).with(csrf())).andExpect(status().isOk());
+        assertEquals(Arrays.asList(r3,r2,r1),ids(filtered(user,false,200)));
+        assertEquals(Collections.singletonList(r2),ids(filtered(user,false,200,"status","APPROVED")));
+        assertEquals(Arrays.asList(r3,r2),ids(filtered(user,false,200,"status","REQUESTED","status","APPROVED")));
+        assertEquals(Arrays.asList(r3,r2),ids(filtered(user,false,200,"status","REQUESTED,APPROVED")));
+        JsonNode paged=filtered(user,false,200,"status","REQUESTED,APPROVED,CANCELLED","size","1","page","1");
+        assertEquals(3,paged.get("total").asInt());assertEquals(Collections.singletonList(r2),ids(paged));
+        assertEquals(1,filtered(user,false,200,"status","CANCELLED","size","1").get("total").asInt());
+        assertEquals(Arrays.asList(r2,r1),ids(filtered(user,false,200,"from","1500","to","1600")));
+        assertEquals(Collections.singletonList(r3),ids(filtered(user,false,200,"from","5999")));
+        assertEquals(Arrays.asList(r2,r1),ids(filtered(user,false,200,"to","1001")));
+        assertEquals("a care period that merely touches the range is excluded",0,filtered(user,false,200,"from","2000","to","5000").get("total").asInt());
+        assertEquals(Collections.singletonList(r2),ids(filtered(user,false,200,"q","CAREGIVER-b")));
+        assertEquals(Collections.singletonList(r3),ids(filtered(user,false,200,"q",r3.substring(0,13))));
+        assertEquals(3,filtered(user,false,200,"q","caregiver-").get("total").asInt());
+        JsonNode combined=filtered(user,false,200,"q","caregiver-","status","REQUESTED","from","4000","to","7000");
+        assertEquals(Collections.singletonList(r3),ids(combined));assertEquals(1,combined.get("total").asInt());
+        assertEquals(Arrays.asList(r1,r2,r3),ids(filtered(user,false,200,"sort","createdAt,asc")));
+        assertEquals(Arrays.asList(r3,r2,r1),ids(filtered(user,false,200,"sort","createdAt,desc")));
+        assertEquals(r3,ids(filtered(user,false,200,"sort","careStartAt,desc")).get(0));
+        assertEquals(r3,ids(filtered(user,false,200,"sort","careStartAt,asc")).get(2));
+        JsonNode item=filtered(user,false,200,"status","APPROVED").get("items").get(0);
+        assertTrue(item.get("userConfirmed").asBoolean());assertFalse(item.get("caregiverConfirmed").asBoolean());
+        Authentication other=member("other-match-user","Test",MemberRole.USER);consents.changeOwn(other,"terms",1,ConsentState.AGREED,-1L);
+        assertEquals(0,filtered(other,false,200,"q","caregiver-").get("total").asInt());
+        invalidFilters(user,false);
+    }
+    @Test public void caregiverListFiltersByStatusOverlapSearchAndSortWithConsistentTotals()throws Exception {
+        Authentication actor=caregiver("caregiver-a");
+        String first=snapshotAt(1000L,2000L,child()),second=snapshotAt(1000L,2000L,child()),third=snapshotAt(5000L,6000L,child());
+        String r1=create(first,"caregiver-a"),r2=create(second,"caregiver-a"),r3=create(third,"caregiver-a");create(snapshot(child()),"caregiver-other");
+        jdbc.update("update gcare_match_request set created_at=? where match_request_id=?",new Timestamp(1000),r1);
+        jdbc.update("update gcare_match_request set created_at=? where match_request_id=?",new Timestamp(2000),r2);
+        jdbc.update("update gcare_match_request set created_at=? where match_request_id=?",new Timestamp(3000),r3);
+        decide(actor,r2,"approve",200);confirmMatch(actor,r2,true,200);decide(actor,r1,"decline",200);
+        assertEquals(Arrays.asList(r3,r2,r1),ids(filtered(actor,true,200)));
+        assertEquals(Collections.singletonList(r2),ids(filtered(actor,true,200,"status","APPROVED")));
+        assertEquals(Arrays.asList(r3,r1),ids(filtered(actor,true,200,"status","REQUESTED,CANCELLED")));
+        JsonNode paged=filtered(actor,true,200,"status","REQUESTED","status","APPROVED","size","1");
+        assertEquals(2,paged.get("total").asInt());assertEquals(1,paged.get("items").size());
+        assertEquals(Arrays.asList(r2,r1),ids(filtered(actor,true,200,"from","1500","to","1600")));
+        assertEquals(Collections.singletonList(r3),ids(filtered(actor,true,200,"from","5999")));
+        assertEquals(0,filtered(actor,true,200,"from","2000","to","5000").get("total").asInt());
+        assertEquals(Collections.singletonList(r3),ids(filtered(actor,true,200,"q",r3.toUpperCase().substring(0,13))));
+        assertEquals(0,filtered(actor,true,200,"q","caregiver-a").get("total").asInt());
+        assertEquals(Arrays.asList(r1,r2,r3),ids(filtered(actor,true,200,"sort","createdAt,asc")));
+        assertEquals(r3,ids(filtered(actor,true,200,"sort","careStartAt,desc")).get(0));
+        JsonNode item=filtered(actor,true,200,"status","APPROVED").get("items").get(0);
+        assertFalse(item.get("userConfirmed").asBoolean());assertTrue(item.get("caregiverConfirmed").asBoolean());
+        assertEquals(0,filtered(caregiver("caregiver-empty"),true,200,"status","APPROVED").get("total").asInt());
+        invalidFilters(actor,true);
+        mvc.perform(get("/api/caregiver/match-requests").with(authentication(actor)).param("status","APPROVED")).andExpect(status().isForbidden());
     }
     @Test public void caregiverListRequiresValidCsrfHeaderEvenForGet()throws Exception {
         Authentication actor=caregiver("caregiver-a");String path="/api/caregiver/match-requests";
