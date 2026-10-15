@@ -43,6 +43,12 @@ public class MatchRequest {
     public boolean cancelRequested() {
         return decideRequested("CANCELLED",null);
     }
+    /** Administrator cancellation (ICARE-28): only a REQUESTED or APPROVED request; CONFIRMED stays with the pending post-confirmation policy. */
+    public boolean adminCancelRequested() {
+        if(!("REQUESTED".equals(status)||"APPROVED".equals(status)))return false;
+        status="CANCELLED";cancelCause="ADMIN_CORRECTION";updatedAt=new Date();return true;
+    }
+    public String getCancelCause(){return cancelCause;}
     public boolean approveRequested(){return decideRequested("APPROVED",null);}
     public boolean declineRequested(){return decideRequested("CANCELLED","CAREGIVER_DECLINED");}
     private boolean decideRequested(String next,String cause) {

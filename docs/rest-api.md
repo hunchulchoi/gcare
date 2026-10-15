@@ -220,6 +220,13 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 응답: `{items,total,page,size,nameSearchAvailable:false}`. 각 item은 matchRequestId·demandSnapshotId·memberId·caregiverId·status·careStartAt·careEndAt·createdAt·demandId·updatedAt·cancelCause만 포함한다. 주소·아이 상세·암호문·연락처·감사 payload·민감접근 권한은 반환하지 않는다.
 - 이름 필터는 회원 이름 조회 원천이 없어 미구현이다. `name` 또는 `displayName` 파라미터가 있으면 빈 값도 400 `INVALID_ADMIN_MATCH_FILTER`로 거부하고, 목록의 `nameSearchAvailable=false`로 미지원 상태를 알린다. 이름 검색은 회원 디렉터리 선행 후 연결한다. memberId/caregiverId를 이름으로 대체하지 않는다. q 검색은 제공하지 않는다. 화면·메뉴와 정정 API는 이번 슬라이스에 추가하지 않는다. live fetch는 클라이언트가 필터·페이지·정렬 변경 시 동일 GET을 다시 호출하는 계약이며 polling/push를 추가하지 않는다.
 
+### 관리자 매칭 상세·취소 정정 — ICARE-28 B (구현 v0)
+
+- `GET /api/admin/match-requests/{matchRequestId}`: ADMIN 전용, `Cache-Control: no-store`. 응답 `{request,events,audits}`. `request`는 목록 item과 같은 필드, `events`는 시각 오름차순 처리 이력 `{eventId,fromStatus,toStatus,actorMemberId,actorRole,evidenceType,occurredAt}`, `audits`는 `{auditId,adminMemberId,action,beforeStatus,afterStatus,occurredAt,reason}`이다. `evidenceType`은 증거 종류만 보여 주며(`CONFIRMATION_EVIDENCE`, `SENSITIVE_DETAILS_VIEWED` 등, 증거 없음은 null) 증거 원문·주소·자녀 정보는 반환하지 않는다. `reason`은 관리자에게만 복호화하여 보여 준다(복호화 실패 503 `SENSITIVE_DATA_UNAVAILABLE`). 잘못된 UUID 400 `INVALID_MATCH_IDENTIFIER`, 없는 신청 404 `MATCH_REQUEST_NOT_FOUND`.
+- `POST /api/admin/match-requests/{matchRequestId}/cancel`: ADMIN·CSRF·JSON 필수. 본문 `{reason(필수, 500자 이하), expectedStatus(선택), note(선택, 연결 업무 메모)}`. REQUESTED 또는 APPROVED 신청만 취소하며 `status=CANCELLED`, `cancelCause=ADMIN_CORRECTION`으로 바꾼다. 응답 `{matchRequestId,status,cancelCause,changed,updatedAt,notificationPreviews}`.
+- 오류: 입력 오류 400 `INVALID_MATCH_ADMIN_CANCEL`(사유 누락·초과, 알 수 없는 expectedStatus, 읽을 수 없는 본문)·`INVALID_MATCH_NOTE`, CONFIRMED이거나 이용자·돌보미가 이미 취소·거절한 신청 409 `MATCH_NOT_ADMIN_CANCELLABLE`, `expectedStatus`가 현재 상태와 다르거나 동시 쓰기 충돌 409 `MATCH_STATE_CONFLICT`. 같은 신청을 관리자가 이미 취소했으면 `expectedStatus`와 관계없이 200 `changed=false`이며 이벤트·감사·알림·메모를 새로 만들지 않는다.
+- 같은 트랜잭션에서 신청 행을 `PESSIMISTIC_WRITE`로 잠그고(이용자 취소와 같은 순서: 원천 자녀 행 -> 신청 행) MatchEvent(actor ADMIN, REQUESTED/APPROVED -> CANCELLED), AdminAuditLog(entity_type `MATCH_REQUEST`, action `ADMIN_CANCEL`, 전후 상태, 암호화 사유 `reason_enc`), 알림 이벤트 2건, 선택 메모를 기록한다. 취소된 신청은 활성 요청 집계에서 빠지므로 요청 슬롯이 반환된다.
+
 ## 돌보미 활동실적 — ICARE-31 B (구현 v0)
 
 `POST /api/caregiver/match-requests/{matchRequestId}/activity-report`와 같은 경로의 GET을 persistence 프로필에서 제공한다. [활동실적 초안](activity-reports.md)의 개발 후보를 사용하며 공단 운영 정책 합의 완료가 아니다.

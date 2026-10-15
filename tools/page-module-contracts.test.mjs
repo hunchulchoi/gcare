@@ -11,8 +11,16 @@ test('modules never use blocking browser dialogs', () => {
 });
 
 test('read-only pages keep their modules free of mutating requests', () => {
-  for (const name of ['admin-member-directory', 'admin-match-requests'])
+  for (const name of ['admin-member-directory'])
     assert.doesNotMatch(source(name), /method\s*:\s*['"](POST|PUT|PATCH|DELETE)['"]/, name);
+});
+
+test('admin match module sends only the cancellation POST, with CSRF and a SweetAlert2 reason', () => {
+  const text = source('admin-match-requests');
+  assert.match(text, /csrf-token/);
+  assert.match(text, /swal\.fire/);
+  assert.equal((text.match(/method\s*:\s*'(POST|PUT|PATCH|DELETE)'/g) || []).length, 1);
+  assert.doesNotMatch(text, /method\s*:\s*'(PUT|PATCH|DELETE)'/);
 });
 
 test('writing modules keep their request and confirmation contract', () => {

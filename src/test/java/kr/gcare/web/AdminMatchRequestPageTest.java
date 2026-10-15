@@ -27,7 +27,7 @@ public class AdminMatchRequestPageTest {
     private MockMvc mvc;
     private final Authentication admin=member("match-page-admin","Synthetic",MemberRole.ADMIN);
     @Before public void setup(){mvc=webAppContextSetup(context).apply(springSecurity()).build();}
-    @Test public void adminGetsReadOnlyKrdsLiveTableWithSupportedFilters()throws Exception {
+    @Test public void adminGetsKrdsLiveTableWithDetailAndCancelPanelWithSupportedFilters()throws Exception {
         mvc.perform(get("/admin/match-requests").with(authentication(admin)))
             .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(view().name("admin-match-requests"))
             .andExpect(content().string(containsString("<section data-admin-match-requests")))
@@ -35,7 +35,7 @@ public class AdminMatchRequestPageTest {
             .andExpect(content().string(containsString("@tanstack/table-core@8.21.3")))
             .andExpect(content().string(containsString("name=\"status\""))).andExpect(content().string(containsString("name=\"fromAt\"")))
             .andExpect(content().string(containsString("name=\"toAt\""))).andExpect(content().string(containsString("name=\"sort\"")))
-            
+            .andExpect(content().string(containsString("data-match-detail"))).andExpect(content().string(containsString("data-match-cancel")))
             .andExpect(content().string(not(containsString("name=\"name\"")))).andExpect(content().string(not(containsString("name=\"displayName\""))))
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))))
@@ -49,7 +49,7 @@ public class AdminMatchRequestPageTest {
             mvc.perform(get("/admin/match-requests").with(authentication(member("other","Synthetic",role)))).andExpect(status().isForbidden());
         mvc.perform(get("/admin/match-requests").with(user("forged").roles("ADMIN"))).andExpect(status().isForbidden());
     }
-    @Test public void menuAndSitemapLinkToReadOnlyHistory()throws Exception {
+    @Test public void menuAndSitemapLinkToHistory()throws Exception {
         for(String path:new String[]{"/admin","/sitemap"})
             mvc.perform(get(path).with(authentication(admin))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("href=\"/admin/match-requests\"")));

@@ -3,6 +3,7 @@ package kr.gcare.persistence.match;
 import java.util.*;
 import javax.persistence.*;
 import javax.persistence.criteria.*;
+import kr.gcare.persistence.audit.AdminAuditLog;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -31,5 +32,43 @@ public class AdminMatchRequestRepository {
         if(from!=null)filters.add(builder.greaterThan(root.<Long>get("careEndAt"),from));
         if(to!=null)filters.add(builder.lessThan(root.<Long>get("careStartAt"),to));
         return filters.toArray(new Predicate[0]);
+    }
+    public static final String AUDIT_TYPE="MATCH_REQUEST";
+    /** The two parties as {memberId, caregiverId}, or null. */
+    public Object[] parties(String id) {
+        List<Object[]> rows=entityManager.createQuery("select r.memberId,r.caregiverId from MatchRequest r where r.matchRequestId=:id",Object[].class).setParameter("id",id).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
+    public List<String> childIds(String id) {
+        return entityManager.createQuery("select c.childId from MatchRequest r join r.children c where r.matchRequestId=:id order by c.childId",String.class).setParameter("id",id).getResultList();
+    }
+    public MatchRequest lock(String id) {
+        List<MatchRequest> rows=entityManager.createQuery("select r from MatchRequest r where r.matchRequestId=:id",MatchRequest.class)
+            .setParameter("id",id).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
+    public MatchEvent appendAdminCancellation(MatchRequest request,String admin,String from) {
+        MatchEvent event=new MatchEvent(request,admin,"ADMIN",from,request.getStatus(),request.getUpdatedAt());entityManager.persist(event);entityManager.flush();return event;
+    }
+    /** Number of administrator corrections already recorded; the next audit entry takes this plus one as its revision. */
+    public long auditCount(String id) {
+        return entityManager.createQuery("select count(a) from AdminAuditLog a where a.entityType=:type and a.entityId=:id",Long.class)
+            .setParameter("type",AUDIT_TYPE).setParameter("id",id).getSingleResult();
+    }
+    public void audit(AdminAuditLog log){entityManager.persist(log);entityManager.flush();}
+    /** List-shaped row of one request (same columns as {@link #list}), or null. */
+    public Object[] row(String id) {
+        List<Object[]> rows=entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.memberId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause from MatchRequest r where r.matchRequestId=:id",Object[].class)
+            .setParameter("id",id).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
+    /** Timeline rows {eventId, from, to, actorMemberId, actorRole, evidenceSnapshot, occurredAt}; the caller must reduce the evidence to a type. */
+    public List<Object[]> events(String id) {
+        return entityManager.createQuery("select e.eventId,e.fromStatus,e.toStatus,e.actorMemberId,e.actorRole,e.evidenceSnapshot,e.occurredAt from MatchEvent e where e.request.matchRequestId=:id order by e.occurredAt,e.eventId",Object[].class)
+            .setParameter("id",id).getResultList();
+    }
+    public List<AdminAuditLog> audits(String id) {
+        return entityManager.createQuery("select a from AdminAuditLog a where a.entityType=:type and a.entityId=:id order by a.afterRevision",AdminAuditLog.class)
+            .setParameter("type",AUDIT_TYPE).setParameter("id",id).getResultList();
     }
 }

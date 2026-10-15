@@ -242,6 +242,20 @@ ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하
 - 취소 신청·승인·거절·효력 발생·일정 해제·접근 회수 중 어떤 동작을 별도 MatchEvent로 남길지 정해야 한다. 전후 상태, 실제 actor/role, 서버 시각, 사유 코드와 정책 버전을 어떻게 연결할지 합의해야 한다.
 - 기존 양측 확정 증거와 SENSITIVE_ACCESS_ALLOWED·SENSITIVE_DETAILS_VIEWED 이벤트를 변경·삭제하지 않는 감사 계약을 유지한다. 자유 서술 사유에 개인정보가 포함될 수 있으므로 저장·노출 범위와 보호 정책을 결정해야 한다. 새 상태·코드·API가 구현된 것으로 문서화하지 않는다.
 
+## 관리자 정정 v0 — ICARE-28 (2026-10-15)
+
+개발 진행용 가정이며 공단 합의가 아니다. ICARE-22(매칭 정책)·ICARE-27(확정 후 취소) 합의 후 대체한다.
+
+- **정정 범위**: 관리자 정정은 `POST /api/admin/match-requests/{id}/cancel` 하나뿐이다. REQUESTED·APPROVED 신청만 취소하며 CONFIRMED 신청의 관리자 취소는 ICARE-27 정책 합의 전이라 409 `MATCH_NOT_ADMIN_CANCELLABLE`로 거부한다. 이용자·돌보미가 이미 취소·거절한 신청도 같은 코드다.
+- **취소 사유 코드**: `cancelCause=ADMIN_CORRECTION`. 이용자 취소(null), 돌보미 거절(`CAREGIVER_DECLINED`)과 구분하며 자동취소·확정 후 취소 코드와의 체계는 ICARE-26/27 합의 후 정한다.
+- **사유 입력**: 필수, 공백 제거 후 1~500자. 개인정보가 들어갈 수 있어 `AdminAuditLog.reason_enc`에 암호화하여 저장하고 관리자 상세에서만 복호화한다. 알림·목록에는 사유를 싣지 않는다.
+- **기록**: 같은 트랜잭션에서 MatchEvent(actor ADMIN, from -> `CANCELLED`), AdminAuditLog(entity_type `MATCH_REQUEST`, action `ADMIN_CANCEL`, 전후 상태, 수정 회차), 이용자·돌보미 알림 이벤트 `MATCH_ADMIN_CANCELLED`(업무 키 `MATCH_ADMIN_CANCELLED:{matchEventId}:USER|CAREGIVER`)를 만든다. 업무 메모는 선택이며 `WorkNoteSubjectType.MATCH_REQUEST`에 단계 `MATCH_ADMIN_CANCELLED`로 연결한다(ADMIN_CORRECTION 주제 유형은 쓰지 않는다. 신청 단위 사건 기록과 한 곳에 모으기 위함).
+- **재전송·동시성**: 신청 행을 `PESSIMISTIC_WRITE`로 잠그고 이미 관리자가 취소했으면 200 `changed=false`로 아무것도 만들지 않는다. 선택 `expectedStatus`가 현재 상태와 다르면 409 `MATCH_STATE_CONFLICT`(오래된 화면 방지).
+- **슬롯**: 취소는 활성 상태(REQUESTED·APPROVED·CONFIRMED) 집계에서 빠지므로 요청 슬롯이 반환된다. 같은 돌보미·같은 일정의 재요청이 가능하다.
+- **알림 문구**: 취소 알림 템플릿(발송 문구)과 수신 채널은 미합의이며 기본 안내 문구로 표시한다.
+- **정책대기 정정 유형**: 일정(돌봄 시각) 수정, 상태 강제 전환(예: 확정 처리·확정 해제), 돌보미 재배정, CONFIRMED 신청 취소, 취소 되돌리기, 정정 사유 코드 체계와 정정 가능 기간·승인 절차는 구현하지 않았다.
+- **이름 검색**: 회원 이름 조회 원천이 없어 목록은 이름 검색을 계속 400으로 거부한다.
+
 ## 합의 기록과 다음 구현
 
 각 결정에는 선택, 적용 상태/대상, 적용 시각, 예외, 합의 근거와 버전을 남긴다. 위 **구현 가정 v0**는 개발 진행용이며, 공단 합의 문안이 나오면 이 절을 대체·버전 올린다. MatchRequest/MatchEvent·점유·접근·알림의 전체 완료는 합의·검수까지 포함한다.
