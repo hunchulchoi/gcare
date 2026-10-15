@@ -40,5 +40,6 @@
     <div class="data-table-scroll" tabindex="0" role="region" aria-label="결정 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다."><table data-submission-table class="data-table" aria-busy="true"><caption>제출본 항목별 결정 이력</caption><thead></thead><tbody></tbody></table></div>
     <nav class="table-pagination" aria-label="목록 페이지"><button type="button" data-table-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-table-page>아직 조회하지 않았습니다.</span><button type="button" data-table-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
   </section>
+  <th:block th:if="${unavailableMessage == null}"><section th:replace="work-note-fragments :: timeline('PROFILE_SUBMISSION',${submissionId},'review-work-notes')"></section></th:block>
 </main><script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script><footer th:replace="fragments :: footer"></footer>
 </body></html>

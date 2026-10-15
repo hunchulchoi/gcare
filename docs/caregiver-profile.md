@@ -95,3 +95,7 @@ RED는 전체 이력 페이지 404와 검색 미반영 total 2(기대 1)로 프�
 심사 제출 시 gcare_profile_submission_credential에 불변 파일 버전 FK를 보존한다. 이후 새 버전 업로드·현재 선택 변경·과거 파일 보관 삭제로 제출 FK를 바꾸지 않는다. 제출 응답/상세는 credentialIds를 제공한다. 목록 요약은 파일 참조를 조회하지 않아 행별 추가 쿼리를 만들지 않는다. blob을 읽지 않고 projection/getReference로 참조를 연결한다. 적용 DB query plan/경쟁은 별도 검수다.
 
 테스트는 합성 DB fixture의 CLEAN 상태로 FK 보존 경로를 검사했다. 실제 파일 구조/악성 검사·신뢰 결과를 검증한 것은 아니다. 증빙 유형별 필수 기준·검사 정책/이력·관리자 심사 결과와 승인 공개·운영 DB/SSO/키·변경된 증빙 안내 화면의 브라우저 검수는 남아 있다.
+
+## 제출과 함께 남기는 업무 메모 — ICARE-58
+
+`POST /api/caregiver/profile/submissions` 본문에 선택 필드 `note: {body, visibility}`를 보낼 수 있다. 메모는 제출본과 같은 트랜잭션에서 `subjectType=PROFILE_SUBMISSION`, `stage=PROFILE_SUBMITTED`, `linkedEventId=submissionId`로 저장되고 실패 시 제출도 롤백된다. 검증 실패는 400 `INVALID_PROFILE_SUBMISSION_NOTE`다. 같은 Idempotency-Key 재전송은 메모까지 같아야 하며 다르면 409 `PROFILE_SUBMISSION_KEY_CONFLICT`다. 본인 제출 항목 결과 화면에 업무 기록 타임라인이 있다(해당 화면이 열리는 조건에서만). 제출 화면에서 메모를 함께 입력하는 UI는 아직 없다. 상세: [업무 기록](work-notes.md).

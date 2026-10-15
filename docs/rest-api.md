@@ -215,3 +215,12 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 정상 제출은 `completed=true`와 completedAt을 기록한다. 이는 v0 입력 제출 완료이며 매칭 이용완료나 청구 자격 판정이 아니다. `policyFinal=false`, `editable=false`, `voucherClaimEligible=false`, `voucherPolicyConnected=false`를 반환한다. 후기는 비공개 본인 조회만 제공하며 공개 게시·평점 집계·화면·메뉴·발송·수정 API는 추가하지 않는다. 수정 API 미제공은 최종 수정 금지 정책 합의가 아니다.
 - SatisfactionReview는 matchRequestId PK/FK로 최대 1행이다. 요청 행 잠금 후 상태·종료·중복을 검사하며 동일/다른 내용 재등록 모두 409 SATISFACTION_REVIEW_ALREADY_EXISTS다. 미등록 조회는 404 SATISFACTION_REVIEW_NOT_FOUND, 저장소 장애는 503 SATISFACTION_REVIEW_STORAGE_UNAVAILABLE다. 최초 후기·시각을 덮어쓰지 않는다.
 - ActivityReport와 독립된 사실로 저장한다. 상충 보고의 진실값·노쇼·이용완료·청구 적격을 판정하거나 Match 상태·점유·MatchEvent·실적을 변경하지 않는다. H2 TDD 범위는 권한/동의/CSRF·종료·후보 검증·중복/동시성·암호화 저장/바꿔치기/키 누락이다. 운영 DB 잠금·격리·키 운영, 후기 게시/수정·중재·바우처 정책은 미검증 또는 미합의다.
+
+## 업무 단계별 메모 — ICARE-58
+
+- `GET /api/work-notes?subjectType=&subjectId=&page=0&size=20` (size 1~100): `{items,total,page,size}`. 오래된 순. 항목: `noteId, subjectType, subjectId, stage, linkedEventId, authorRole, authorMemberId(관리자에게만), mine, visibility, body, createdAt(epoch ms)`.
+- `GET /api/work-notes/{noteId}`: 단건. 열람 불가 시 404.
+- `POST /api/work-notes` + `Idempotency-Key: <UUID>` 헤더 + JSON `{subjectType, subjectId, stage?("NOTE"만), visibility, body}` → 201 + Location, 같은 키·같은 내용 재전송 200, 다른 내용 409 `WORK_NOTE_KEY_CONFLICT`.
+- 수정·삭제 메서드 없음(405). no-store, CSRF, `produces=application/json`(406).
+- 오류 코드: 400 `INVALID_WORK_NOTE_SUBJECT|INVALID_WORK_NOTE_BODY|INVALID_WORK_NOTE_VISIBILITY|INVALID_WORK_NOTE_INPUT|INVALID_WORK_NOTE_REQUEST_KEY|INVALID_WORK_NOTE_IDENTIFIER|INVALID_WORK_NOTE_PAGE|INVALID_WORK_NOTE_REQUEST`, 403 `REQUIRED_CONSENT_MISSING`, 404 `WORK_NOTE_SUBJECT_NOT_FOUND|WORK_NOTE_NOT_FOUND`, 409 `WORK_NOTE_KEY_CONFLICT|WORK_NOTE_WRITE_CONFLICT|WORK_NOTE_STAGE_CLOSED`, 503 `SENSITIVE_DATA_UNAVAILABLE|WORK_NOTE_STORAGE_UNAVAILABLE`.
+- 상태 전이 요청(심사 결정 PUT, 프로필 제출 POST)은 선택 `note: {body, visibility}`를 받아 같은 트랜잭션에 저장한다. 상세: [업무 기록](work-notes.md).

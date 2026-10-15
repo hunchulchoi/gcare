@@ -10,4 +10,6 @@ public class ReviewDecisionInput {
     public String policyVersion;
     public String validFrom;
     public String validTo;
+    /** Optional memo recorded in the same transaction as the decision (ICARE-58). */
+    public WorkNoteDraft note;
 }

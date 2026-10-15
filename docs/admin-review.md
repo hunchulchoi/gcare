@@ -149,3 +149,7 @@ TDD: `ReviewExpiryApiTest` RED는 경로 404, GREEN은 범위·q·supersede 제�
 ## 항목별 심사 변경 이벤트 — ICARE-42 연계
 
 새 결정 저장에 NotificationEvent를 같은 트랜잭션으로 연결했다. 정확한 결정 FK/업무 키/제출 회원 참조를 보존하고 재전송 중복·동시 요청·이벤트 저장 실패의 심사 롤백을 처리한다. 이전 이벤트가 없는 과거 결정을 재전송한다고 알림 이벤트를 소급 생성하지 않는다. 이는 발송 완료가 아니며 승인 템플릿/연락처/업체를 추측하거나 회원 승인으로 통지하지 않는다. 메타데이터 관리자 API·검증·후속 Dispatch/Attempt 계약은 [발송 데이터 모델](data-model.md#notificationevent-구현된-업무-변경-이벤트)을 따른다. 실제 발송은 아직 연결하지 않았다.
+
+## 결정과 함께 남기는 업무 메모 — ICARE-58
+
+`PUT /api/admin/profile-submissions/{submissionId}/decisions/{decisionId}` 본문에 선택 필드 `note: {body, visibility}`를 보낼 수 있다. 메모는 결정·알림 이벤트와 같은 트랜잭션에서 `subjectType=REVIEW_DECISION`, `stage=REVIEW_{result}`, `linkedEventId=decisionId`로 저장되며 메모 저장 실패 시 결정도 롤백된다. 메모 검증 실패는 400 `INVALID_REVIEW_DECISION_NOTE`이고 결정을 쓰지 않는다. 같은 결정 ID 재전송은 메모(없음 포함)까지 같아야 200이며 다르면 409 `REVIEW_DECISION_KEY_CONFLICT`다. `note`가 없는 기존 요청은 그대로 동작한다. 심사 화면 하단에 제출 건 업무 기록 타임라인이 있다. 심사 편집기에서 결정과 함께 메모를 입력하는 UI는 아직 없다. 상세: [업무 기록](work-notes.md).

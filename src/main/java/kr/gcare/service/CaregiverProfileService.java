@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import kr.gcare.persistence.profile.*;
 import kr.gcare.persistence.credential.*;
 import kr.gcare.security.*;
+import kr.gcare.persistence.worknote.WorkNoteSubjectType;
 import org.springframework.core.env.Environment;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -21,11 +22,12 @@ public class CaregiverProfileService {
     private final SensitiveFieldCipher cipher;
     private final Environment environment;
     private final CredentialRepository credentials;
+    private final WorkNoteService notes;
     private final ObjectMapper json=new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     public CaregiverProfileService(CaregiverProfileRepository repository,ConsentService consents,AccessPolicy access,
-            SensitiveFieldCipher cipher,Environment environment,CredentialRepository credentials) {
+            SensitiveFieldCipher cipher,Environment environment,CredentialRepository credentials,WorkNoteService notes) {
         this.repository=repository;this.consents=consents;this.access=access;this.cipher=cipher;this.environment=environment;
-        this.credentials=credentials;
+        this.credentials=credentials;this.notes=notes;
     }
     public Map<String,Object> own(Authentication auth) {
         String owner=owner(auth);consents.requireRequiredConsents(auth);return view(repository.find(owner,false));
@@ -47,10 +49,12 @@ public class CaregiverProfileService {
     @Transactional public Map<String,Object> submit(Authentication auth,String key,ProfileSubmissionInput input) {
         String owner=owner(auth);consents.requireRequiredConsents(auth);uuid(key);
         if(input==null||input.expectedRevision==null||input.expectedRevision<0)throw new CaregiverProfileFailure(400,"INVALID_PROFILE_REVISION");
+        if(!notes.validDraft(input.note))throw new CaregiverProfileFailure(400,"INVALID_PROFILE_SUBMISSION_NOTE");
         CaregiverProfileWorking working=repository.find(owner,true);
         CaregiverProfileRevision replay=repository.request(owner,key);
         if(replay!=null) {
-            if(replay.getSourceRevision()!=input.expectedRevision)throw new CaregiverProfileFailure(409,"PROFILE_SUBMISSION_KEY_CONFLICT");
+            if(replay.getSourceRevision()!=input.expectedRevision
+                    ||!notes.matchesLinked(WorkNoteSubjectType.PROFILE_SUBMISSION,replay.getSubmissionId(),replay.getSubmissionId(),input.note))throw new CaregiverProfileFailure(409,"PROFILE_SUBMISSION_KEY_CONFLICT");
             return submissionResult(replay);
         }
         if(working==null||working.getPayload()==null)throw new CaregiverProfileFailure(404,"PROFILE_NOT_FOUND");
@@ -73,7 +77,9 @@ public class CaregiverProfileService {
         byte[] encrypted=cipher.encrypt(content,id,owner,"submittedProfilePayload");
         CaregiverProfileRevision submission=new CaregiverProfileRevision(id,working,repository.nextNumber(owner),key,policy,
             required.isEmpty()?"NONE":String.join(",",required),encrypted,selected);
-        repository.insert(submission);repository.flush();return submissionResult(submission);
+        repository.insert(submission);repository.flush();
+        notes.appendLinked(owner,"CAREGIVER",WorkNoteSubjectType.PROFILE_SUBMISSION,id,ProfileSubmissionNoteSubjects.caseKey(id),"PROFILE_SUBMITTED",id,input.note);
+        return submissionResult(submission);
     }
     public Map<String,Object> submissions(Authentication auth,int page,int size) {
         return submissions(auth,page,size,"","",null,"submissionNo,desc");
