@@ -619,7 +619,7 @@ erDiagram
 | publicPayload | | Y | json | `ProfileVisibilityRule`로 걸러진 필드 |
 | publishedAt | | Y | timestamptz | |
 
-검색·상세 REST 리소스는 공개본만 반환한다.
+검색·상세 REST 리소스는 공개본만 반환한다. 현재 코드베이스에는 USER 조회용 공개본 엔티티/발행 경로가 없으며, 관심 명단·검색 카드와의 선행 갭은 [관심 돌보미 계약(ICARE-20 A)](favorite-caregivers.md#3-공개-요약상세--profilepublic--공개범위--검색-선행-갭) 및 [검색 준비 문서](caregiver-search-readiness.md#21-profilepublic공개-프로필의-부재-icare-14-연계-갭)를 본다. 논리 표만으로 공개프로필 구현 완료로 단정하지 않는다.
 
 #### CredentialDoc (증빙 파일 버전 행, immutable)
 
@@ -723,7 +723,7 @@ erDiagram
 | ConsentItemDef | (itemCode, documentVersion) PK | Y | 문안 버전 | required, bodyRef, effectiveFrom |
 | Consent | (memberId, itemCode) PK | Y | 현재 documentVersion | state 후보 `AGREED` \| `WITHDRAWN` \| `DISAGREED`, stateChangedAt |
 | ConsentHistory | historyId PK; memberId FK | Y | 당시 documentVersion | action, actedAt. append-only |
-| FavoriteCaregiver | (memberId, caregiverId) PK | Y | | createdAt. 중복 방지 |
+| FavoriteCaregiver | (memberId, caregiverId) PK | Y | | createdAt. 중복 방지. 저장·해제·명단·공개요약 선행갭은 [관심 돌보미 계약(ICARE-20 A)](favorite-caregivers.md) |
 
 필수 동의 미충족·철회 시 서비스 잠금. 진행 중 매칭·삭제/보존 효과는 **미확정(ICARE-8/9)**.
 
