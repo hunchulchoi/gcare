@@ -75,7 +75,7 @@ public class VoucherAccountService {
     }
 
     /** Role, eligibility, then consent. Returns the member id. Also used by proof handling. */
-    String gate(Authentication auth) {
+    public String gate(Authentication auth) {
         if(!access.hasRole(auth,"USER")) throw new VoucherAccountFailure(403,"ACCESS_DENIED");
         String owner=((MemberPrincipal)auth.getPrincipal()).getMemberId();
         if(owner.length()>255) throw new VoucherAccountFailure(400,"INVALID_MEMBER_ID");
@@ -111,7 +111,9 @@ public class VoucherAccountService {
         value.put("maskedHolderName",maskName(cipher.decrypt(version.getHolderName(),id,owner,HOLDER_FIELD)));
         value.put("consentDocVersion",version.getConsentDocVersion());
         value.put("updatedAt",account.getUpdatedAt().getTime());
-        value.put("proof",proofs.latest(id,owner));
+        Map<String,Object> proof=proofs.latest(id);
+        value.put("proof",proof);
+        value.put("proofReady",proof!=null&&"CLEAN".equals(proof.get("scanStatus")));
         result.put("account",value);
         return result;
     }
