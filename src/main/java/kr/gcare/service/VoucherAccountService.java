@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class VoucherAccountService {
     static final String CONSENT_PROPERTY="gcare.consent.voucher-account-item-code";
     static final ZoneId ZONE=ZoneId.of("Asia/Seoul");
-    private static final String ACCOUNT_FIELD="voucherAccountNumber",HOLDER_FIELD="voucherHolderName";
+    static final String ACCOUNT_FIELD="voucherAccountNumber",HOLDER_FIELD="voucherHolderName";
     private final VoucherAccountRepository repository;private final VoucherEligibleUserService eligible;private final ConsentService consents;
     private final AccessPolicy access;private final SensitiveFieldCipher cipher;private final Environment environment;
     private final VoucherAccountProofs proofs;

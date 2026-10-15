@@ -318,3 +318,15 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 후기 응답의 `voucherClaimEligible`은 같은 청구 가능 규칙(지원 대상자 + 완료 USED 후기 + 미청구)을 따르며 `voucherPolicyConnected`는 true다. 계좌 준비 여부는 반영하지 않는다.
 - 화면: `/user/voucher-claims`(USER, 지원 대상자만). 이용자 메뉴에서 "바우처 청구"와 "입금계좌 관리"로 연결한다.
 - ADMIN 조회·상태 변경·취소는 ICARE-40/41 범위이며 제공하지 않는다.
+
+## 관리자 바우처 청구 — ICARE-40 (구현 v0)
+
+ADMIN 전용(그 외 역할 403, 비로그인 401)이며 모든 응답은 `Cache-Control: no-store`다. 읽기 전용이라 CSRF가 필요 없다. 정책·개발 가정은 [관리자 청구 문서 §9](admin-voucher-exports.md#9-구현-결과--icare-40-v0).
+
+| 요청 | 설명 |
+| --- | --- |
+| `GET /api/admin/voucher-claims?status=&submittedFrom=&submittedTo=&memberId=&categoryCode=&q=&sort=submittedAt,desc&page=0&size=20` | 필터는 모두 선택. `submittedFrom`/`submittedTo`는 epoch ms(`[from,to)`), `memberId`는 정확히 일치, `q`는 청구 번호 앞부분. `sort`는 `submittedAt`, `totalAmount`, `itemCount` 중 하나와 `asc` 또는 `desc`, `size` 1~100. 응답 `items[{claimId,memberId,status,submittedAt,categoryCode,itemCount,totalAmount}]`·`total`·`page`·`size`·`summary{claimCount,itemCount,amountSum}`(페이지가 아니라 필터 전체 기준). 잘못된 조건은 400 `INVALID_ADMIN_VOUCHER_CLAIM_SEARCH`. |
+| `GET /api/admin/voucher-claims/{claimId}` | 헤더 스냅샷, `items[{matchRequestId,caregiverId,careStartAt,careEndAt,categoryCode,amountRuleId,amountVersion,lineAmount}]`, `account{versionNo,bankCode,maskedAccountNumber,maskedHolderName,consentDocVersion,createdAt,proofs[{proofId,proofNo,scanStatus,mediaType,byteSize,downloadable,downloadUrl}]}`, `workNotes{subjectType:"VOUCHER_CLAIM",subjectId}`. `downloadUrl`은 기존 관리자 계좌사본 경로이며 CLEAN만 `downloadable`이다. 계좌번호 전체는 주지 않는다. 형식 오류 400 `INVALID_ADMIN_VOUCHER_CLAIM_ID`, 없으면 404 `VOUCHER_CLAIM_NOT_FOUND`. |
+| `GET /api/admin/voucher-claims/export.csv` + 목록과 같은 필터(페이지·정렬 제외) | UTF-8 BOM CSV, 명세 단위 1행, 수식 방지 처리, 마스킹 계좌값만. 파일명 `voucher-claims-YYYYMMDD.csv`. 조건 오류 400, 10,000행 초과 413 `VOUCHER_CLAIM_EXPORT_TOO_LARGE`. |
+
+화면: `/admin/voucher-claims`(ADMIN, 관리자 메뉴 "바우처 청구 현황"). 저장소 오류는 503 `VOUCHER_CLAIM_STORAGE_UNAVAILABLE`, 암호 복호화 실패는 503 `SENSITIVE_DATA_UNAVAILABLE`이다.

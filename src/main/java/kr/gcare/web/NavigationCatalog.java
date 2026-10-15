@@ -32,7 +32,7 @@ public class NavigationCatalog {
             links.put("동의 이력","/admin/consents");links.put("돌보미 심사","/admin/profile-submissions");
             links.put("심사 기준·공개 범위","/admin/review-categories");links.put("돌보미 일정","/admin/calendar");
             links.put("프로필 공개 범위","/admin/profile-visibility");
-            links.put("바우처 지원 분류·금액규칙","/admin/voucher-categories");links.put("지원 대상자 명단","/admin/voucher-eligible-users");links.put("발송 업무 이벤트","/admin/notification-events");
+            links.put("바우처 지원 분류·금액규칙","/admin/voucher-categories");links.put("지원 대상자 명단","/admin/voucher-eligible-users");links.put("바우처 청구 현황","/admin/voucher-claims");links.put("발송 업무 이벤트","/admin/notification-events");
             links.put("발송 템플릿 작성본","/admin/notification-templates");
             links.put("매칭 내역","/admin/match-requests");
             links.put("활동 실적·만족도·후기","/admin/activity-reviews");

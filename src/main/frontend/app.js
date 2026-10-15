@@ -6,6 +6,7 @@ import { registerUiFeedback } from './ui-feedback.js';
 import { registerConsents } from './consents.js';
 import { registerAdminConsents } from './admin-consents.js';
 import { registerAdminActivityReviews } from './admin-activity-reviews.js';
+import { registerAdminVoucherClaims } from './admin-voucher-claims.js';
 import { registerAdminNotificationDispatches } from './admin-notification-dispatches.js';
 import { registerCaregiverSearch } from './caregiver-search.js';
 import { registerChildren } from './children.js';
@@ -58,6 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['[data-consent-manager]',registerConsents],
     ['[data-admin-consents]',registerAdminConsents],
     ['[data-admin-activity-reviews]',registerAdminActivityReviews],
+    ['[data-admin-voucher-claims]',registerAdminVoucherClaims],
     ['[data-admin-notification-dispatches]',registerAdminNotificationDispatches],
     ['[data-caregiver-search]',registerCaregiverSearch],
     ['[data-child-manager]',registerChildren],
