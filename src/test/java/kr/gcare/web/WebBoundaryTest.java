@@ -111,6 +111,20 @@ public class WebBoundaryTest {
             .andExpect(content().string(not(containsString("th:text"))));
     }
 
+    @Test public void homePhotoIsPublicDecorativeAndKeepsLoginLink() throws Exception {
+        mvc.perform(get("/"))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("src=\"/assets/images/home-care-moment.jpg\"")))
+            .andExpect(content().string(containsString("alt=\"\"")))
+            .andExpect(content().string(containsString("href=\"/login\"")));
+        byte[] photo = mvc.perform(get("/assets/images/home-care-moment.jpg"))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith("image/jpeg"))
+            .andReturn().getResponse().getContentAsByteArray();
+        assertTrue(photo.length > 1000 && (photo[0] & 0xff) == 0xff && (photo[1] & 0xff) == 0xd8
+            && (photo[photo.length - 2] & 0xff) == 0xff && (photo[photo.length - 1] & 0xff) == 0xd9);
+    }
+
     @Test public void protectedPageRequiresLogin() throws Exception {
         mvc.perform(get("/account")).andExpect(status().isFound())
             .andExpect(redirectedUrl("/login"));

@@ -3,10 +3,15 @@
 <head th:replace="fragments :: head('홈')"></head>
 <body>
 <header th:replace="fragments :: header"></header>
-<main id="main" class="inner page-content" tabindex="-1">
-  <h1>안심할 수 있는 돌봄,<br>함께하는 일상</h1>
-  <p>아이를 위한 돌봄과 퇴직공무원 돌보미를 연결합니다.</p>
-  <a th:href="@{/login}" class="krds-btn large primary">로그인</a>
+<main id="main" tabindex="-1">
+  <section class="home-hero" aria-labelledby="home-title">
+    <img class="home-hero-photo" th:src="@{/assets/images/home-care-moment.jpg}" alt="" width="1672" height="941" fetchpriority="high" decoding="async">
+    <div class="inner page-content home-hero-content">
+      <h1 id="home-title">안심할 수 있는 돌봄,<br>함께하는 일상</h1>
+      <p>아이를 위한 돌봄과<br>퇴직공무원 돌보미를 연결합니다.</p>
+      <a th:href="@{/login}" class="krds-btn large primary">로그인</a>
+    </div>
+  </section>
 </main>
 <footer th:replace="fragments :: footer"></footer>
 </body>
