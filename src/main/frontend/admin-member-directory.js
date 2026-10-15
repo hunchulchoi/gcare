@@ -4,7 +4,7 @@ import { statusLabel } from './status-labels.js';
 export function registerAdminMemberDirectory(doc, swal) {
   if (!doc.querySelector('[data-admin-directory]')) return () => {};
   const view = doc.defaultView || window;
-  const root=doc.querySelector('[data-admin-directory]'),core=view.TableCore,caregiver=root.dataset.source==='PROFILE_WORKING';
+  const root=doc.querySelector('[data-admin-directory]'),core=view.TableCore,caregiver=root.dataset.source==='ACCOUNTS_AND_PROFILE_WORKING';
   const filters=root.querySelector('[data-directory-filters]'),notice=root.querySelector('[data-directory-status]');
   const element=root.querySelector('[data-directory-table]'),body=element.querySelector('tbody');
   const prev=root.querySelector('[data-directory-prev]'),next=root.querySelector('[data-directory-next]'),pageLabel=root.querySelector('[data-directory-page]');

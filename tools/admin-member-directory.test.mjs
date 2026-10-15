@@ -32,5 +32,6 @@ test('directory page accepts the source and availability flags the API actually 
   const pageSources = page.match(/"directorySource",caregiver\?"([A-Z_]+)":"([A-Z_]+)"/).slice(1);
   assert.deepEqual(pageSources, apiSources);
   assert.match(service, /"memberDirectoryAvailable",true/);
+  assert.equal(source.match(/caregiver=root\.dataset\.source==='([A-Z_]+)'/)[1], apiSources[0], 'caregiver page detection must use the caregiver source value');
   assert.doesNotMatch(source, /memberDirectoryAvailable!==false|nameSearchAvailable!==false/);
 });
