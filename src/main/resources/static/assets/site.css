@@ -30,6 +30,9 @@
 .consent-manager { width: 100%; display: flex; flex-direction: column; gap: var(--krds-gap-6); }
 .consent-section-title { font-size: var(--krds-pc-font-size-heading-medium); }
 .consent-card { width: 100%; border: 1px solid var(--krds-light-color-border-gray-light); border-radius: var(--krds-radius-xlarge2); padding: var(--krds-padding-7); }
+/* KRDS output.css hides every legend (screen-reader-only rule with !important) and its button display rules beat [hidden]. App legends are visible group titles. */
+[hidden] { display: none !important; }
+fieldset > legend:not(.sr-only) { position: static !important; width: auto !important; height: auto !important; margin: 0 0 var(--krds-gap-4) !important; overflow: visible !important; clip: auto !important; white-space: normal !important; font-weight: 700; }
 .consent-card fieldset { min-width: 0; display: flex; flex-direction: column; gap: var(--krds-gap-4); }
 .consent-card legend { font-size: var(--krds-pc-font-size-heading-small); font-weight: 700; margin-bottom: var(--krds-gap-4); }
 .consent-badge { font-size: var(--krds-pc-font-size-body-small); color: var(--krds-light-color-text-primary); margin-left: var(--krds-gap-3); }

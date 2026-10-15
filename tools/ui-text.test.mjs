@@ -31,3 +31,16 @@ test('section headings inside a filter grid span the whole row',()=>{
   const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
   assert.match(css,/\.table-filters-heading\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
 });
+
+test('fieldset legends stay visible although KRDS hides legend by default',()=>{
+  // KRDS output.css puts legend in its screen-reader-only rule with !important; app legends are visible group titles.
+  const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
+  const rule=css.match(/fieldset\s*>\s*legend[^{]*\{([^}]*)\}/);
+  assert.ok(rule,'site.css needs a fieldset > legend rule');
+  for(const declaration of [/position:\s*static\s*!important/,/width:\s*auto\s*!important/,/height:\s*auto\s*!important/,/overflow:\s*visible\s*!important/,/clip:\s*auto\s*!important/]) assert.match(rule[1],declaration);
+});
+
+test('the hidden attribute wins over KRDS button display rules',()=>{
+  const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
+  assert.match(css,/(^|\n)\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
+});
