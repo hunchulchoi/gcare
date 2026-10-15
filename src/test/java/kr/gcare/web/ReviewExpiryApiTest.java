@@ -41,6 +41,7 @@ public class ReviewExpiryApiTest {
     @Autowired private ConsentService consents;
     @Autowired private CaregiverProfileService profiles;
     @Autowired private ReviewCategoryService categories;
+    @Autowired private CaregiverApprovalService approvals;
     private MockMvc mvc;private JdbcTemplate jdbc;private final ObjectMapper json=new ObjectMapper();
     private final Authentication admin=member("expiry-admin","Synthetic",MemberRole.ADMIN);
     private final Authentication caregiver=member("expiry-caregiver","Synthetic",MemberRole.CAREGIVER);
@@ -110,5 +111,71 @@ public class ReviewExpiryApiTest {
         mvc.perform(get("/api/admin/review-expiries?validToFrom=2026-01-01&validToTo=2026-12-31"))
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/review-expiries").with(authentication(admin))).andExpect(status().isBadRequest());
+    }
+    private final java.time.ZoneId seoul=java.time.ZoneId.of("Asia/Seoul");
+    private String days(long offset){return java.time.LocalDate.now(seoul).plusDays(offset).toString();}
+    private JsonNode notice(String body,int status) throws Exception {
+        MvcResult r=mvc.perform(post("/api/admin/review-expiries/notices").with(authentication(admin)).with(csrf()).contentType("application/json").content(body)).andReturn();
+        assertEquals(r.getResponse().getContentAsString(),status,r.getResponse().getStatus());
+        return json.readTree(r.getResponse().getContentAsString());
+    }
+    private String target(String validTo){return "{\"targets\":[{\"memberId\":\"expiry-caregiver\",\"validTo\":\""+validTo+"\"}]}";}
+    private int events(){return jdbc.queryForObject("select count(*) from gcare_notification_event where event_kind='REVIEW_EXPIRY_NOTICE'",Integer.class);}
+    private String range(){return "?validToFrom="+days(-30)+"&validToTo="+days(90);}
+    @Test public void listReturnsSeoulDaysUntilExpiryAndSortsByIt() throws Exception {
+        approve("2000-01-01",days(10),null);
+        JsonNode item=list(range()+"&sort=daysUntilExpiry,asc").get("items").get(0);
+        assertEquals(10,item.get("daysUntilExpiry").asInt());assertEquals("EXPIRING",item.get("expiryStatus").asText());
+    }
+    @Test public void expiredDaysAreNegativeAndExpiredCaregiverIsNoLongerApproved() throws Exception {
+        approve("2000-01-01",days(-1),null);
+        JsonNode item=list(range()).get("items").get(0);
+        assertEquals(-1,item.get("daysUntilExpiry").asInt());assertEquals("EXPIRED",item.get("expiryStatus").asText());
+        assertFalse(approvals.isCurrentlyApproved("expiry-caregiver"));
+    }
+    @Test public void unexpiredCaregiverStaysApproved() throws Exception {
+        approve("2000-01-01",days(5),null);assertTrue(approvals.isCurrentlyApproved("expiry-caregiver"));
+    }
+    @Test public void noticeCreatesOneEventPerCaregiverAndExpiryAndReturnsDemoPreview() throws Exception {
+        String validTo=days(7);approve("2000-01-01",validTo,null);
+        JsonNode first=notice(target(validTo),200);
+        assertEquals(1,first.get("created").asInt());assertEquals("CREATED",first.get("results").get(0).get("outcome").asText());
+        assertEquals(1,first.get("notificationPreviews").size());assertTrue(first.get("notificationPreviews").get(0).get("title").asText().startsWith("[데모]"));
+        assertEquals(1,events());
+        assertEquals(1,jdbc.queryForObject("select count(*) from gcare_notification_event where business_send_key=?",Integer.class,"REVIEW_EXPIRY_NOTICE:expiry-caregiver:"+validTo).intValue());
+        JsonNode again=notice(target(validTo),200);
+        assertEquals(0,again.get("created").asInt());assertEquals("ALREADY_NOTIFIED",again.get("results").get(0).get("outcome").asText());
+        assertEquals(0,again.get("notificationPreviews").size());assertEquals(1,events());
+    }
+    @Test public void noticeStatusFollowsDispatchesAndFilters() throws Exception {
+        String validTo=days(7);approve("2000-01-01",validTo,null);
+        assertEquals("NONE",list(range()).get("items").get(0).get("noticeStatus").asText());
+        assertEquals(1,list(range()+"&noticeStatus=NONE").get("total").asInt());
+        notice(target(validTo),200);
+        assertEquals("PENDING",list(range()).get("items").get(0).get("noticeStatus").asText());
+        jdbc.update("update gcare_notification_dispatch set status='FAILED'");
+        assertEquals("FAILED",list(range()).get("items").get(0).get("noticeStatus").asText());
+        assertEquals(1,list(range()+"&noticeStatus=FAILED").get("total").asInt());
+        jdbc.update("update gcare_notification_dispatch set status='DEMO_SENT'");
+        assertEquals("NOTIFIED",list(range()).get("items").get(0).get("noticeStatus").asText());
+        assertEquals(1,list(range()+"&noticeStatus=NOTIFIED").get("total").asInt());
+        assertEquals(0,list(range()+"&noticeStatus=NONE").get("total").asInt());
+        mvc.perform(get("/api/admin/review-expiries"+range()+"&noticeStatus=BOGUS").with(authentication(admin))).andExpect(status().isBadRequest());
+    }
+    @Test public void noticeIgnoresTargetsThatAreNotCurrentExpiries() throws Exception {
+        approve("2000-01-01",days(7),null);
+        JsonNode body=notice(target(days(8)),200);
+        assertEquals("NOT_CURRENT",body.get("results").get(0).get("outcome").asText());assertEquals(0,events());
+    }
+    @Test public void noticeRejectsBadInputAndUnauthorizedCallers() throws Exception {
+        String validTo=days(7);approve("2000-01-01",validTo,null);
+        notice("{\"targets\":[]}",400);notice("{}",400);notice("{\"targets\":[{\"memberId\":\"x\",\"validTo\":\"2026-13-40\"}]}",400);
+        StringBuilder many=new StringBuilder("{\"targets\":[");
+        for(int i=0;i<101;i++)many.append(i==0?"":",").append("{\"memberId\":\"m").append(i).append("\",\"validTo\":\"").append(validTo).append("\"}");
+        notice(many.append("]}").toString(),400);
+        mvc.perform(post("/api/admin/review-expiries/notices").with(authentication(user)).with(csrf()).contentType("application/json").content(target(validTo))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/review-expiries/notices").with(csrf()).contentType("application/json").content(target(validTo))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/admin/review-expiries/notices").with(authentication(admin)).contentType("application/json").content(target(validTo))).andExpect(status().isForbidden());
+        assertEquals(0,events());
     }
 }

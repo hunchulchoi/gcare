@@ -36,8 +36,9 @@ public class ReviewExpiryPageTest {
             .andExpect(content().string(containsString("name=\"validToFrom\""))).andExpect(content().string(containsString("name=\"validToTo\"")))
             .andExpect(content().string(containsString("required"))).andExpect(content().string(containsString("name=\"q\"")))
             .andExpect(content().string(containsString("name=\"sort\""))).andExpect(content().string(containsString("name=\"size\"")))
-            .andExpect(content().string(containsString("noticeStatus"))).andExpect(content().string(containsString("NONE")))
-            .andExpect(content().string(not(containsString(">발송</")))).andExpect(content().string(not(containsString("data-send"))))
+            .andExpect(content().string(containsString("name=\"noticeStatus\""))).andExpect(content().string(containsString("data-expiry-notice")))
+            .andExpect(content().string(containsString("daysUntilExpiry,asc")))
+            .andExpect(content().string(containsString("sweetalert2")))
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))))
             .andExpect(content().string(not(containsString("method:'POST'"))));

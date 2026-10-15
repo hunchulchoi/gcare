@@ -11,7 +11,7 @@ test('modules never use blocking browser dialogs', () => {
 });
 
 test('read-only pages keep their modules free of mutating requests', () => {
-  for (const name of ['admin-member-directory', 'admin-match-requests', 'admin-review-expiries'])
+  for (const name of ['admin-member-directory', 'admin-match-requests'])
     assert.doesNotMatch(source(name), /method\s*:\s*['"](POST|PUT|PATCH|DELETE)['"]/, name);
 });
 

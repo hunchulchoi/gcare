@@ -68,6 +68,7 @@ public class NotificationDispatchHistoryService {
         Map<String,Object> values=new LinkedHashMap<>();values.put("eventKind",kind);values.put("channel",channel);
         String label="알림",role=null,link=null;
         if("REVIEW_ITEM_DECIDED".equals(kind)){label="프로필 항목 심사 결과";role="CAREGIVER";link="/caregiver/profile";}
+        else if("REVIEW_EXPIRY_NOTICE".equals(kind)){label="프로필 심사 승인 만료 안내";role="CAREGIVER";link="/caregiver/profile";}
         else if("MATCH_REQUESTED".equals(kind)){label="돌봄 신청 도착";role="CAREGIVER";}
         else if("MATCH_APPROVED".equals(kind)){label="돌보미 수락";role="USER";}
         else if("MATCH_DECLINED".equals(kind)){label="돌보미 거절";role="USER";}

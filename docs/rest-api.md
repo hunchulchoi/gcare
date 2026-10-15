@@ -57,10 +57,11 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 관리자 승인 만료 조회 `GET /api/admin/review-expiries`가 `persistence` 프로필에 구현되었다.
 - **접근**: `/api/admin/**` ADMIN URL ACL. 미인증 401, 비ADMIN 403.
 - **필수 필터**: `validToFrom`, `validToTo`(YYYY-MM-DD, from≤to). 없으면 400 `INVALID_REVIEW_EXPIRY_FILTER`.
-- **선택**: `q`(memberId LIKE, escape), `page`/`size`(1~100), `sort`=`validTo|decidedAt|memberId`,`asc|desc`(기본 `validTo,asc`).
+- **선택**: `q`(memberId LIKE, escape), `page`/`size`(1~100), `sort`=`validTo|daysUntilExpiry|decidedAt|memberId`,`asc|desc`(기본 `validTo,asc`), `noticeStatus`=`NONE|PENDING|NOTIFIED|FAILED`(잘못된 값 400).
 - **대상**: 현재(최신 decision_no) `APPROVE`이면서 `validTo`가 있는 항목만. 이후 REJECT/SUPPLEMENT로 덮인 과거 승인은 제외.
-- **응답**: `items`/`total`/`page`/`size`, no-store. 항목은 decisionId·submissionId·memberId·category·validFrom/validTo·decidedAt·`expiryStatus`(EXPIRED|EXPIRING)·`noticeStatus=NONE` stub. reason·심사자·암호문 미반환.
-- **잔여**: 이름/생년월 디렉터리 검색, 재승인 안내 실발송(ICARE-42), 검색 자격 집계·화면 메뉴 연결은 후속. 상세는 [관리자 심사 — 만료 조회](admin-review.md#승인-만료자-조회-icare-15-a)를 본다.
+- **응답**: `items`/`total`/`page`/`size`, no-store. 항목은 decisionId·submissionId·memberId·category·validFrom/validTo·decidedAt·`expiryStatus`(EXPIRED|EXPIRING)·`daysUntilExpiry`(Asia/Seoul)·`noticeStatus`(이벤트·dispatch 계산). reason·심사자·암호문 미반환.
+- **안내 기록**: `POST /api/admin/review-expiries/notices` 본문 `{"targets":[{"memberId","validTo"}]}`(1~100건, ADMIN+CSRF). 응답 `{results:[{memberId,validTo,outcome}],created,skipped,notificationPreviews}`, `outcome`은 `CREATED|ALREADY_NOTIFIED|NOT_CURRENT`. 업무 키 `REVIEW_EXPIRY_NOTICE:{memberId}:{validTo}` 유니크로 중복 차단, 형식 오류 400 `INVALID_REVIEW_EXPIRY_NOTICE`, 동시 중복 409 `REVIEW_EXPIRY_NOTICE_CONFLICT`.
+- **잔여**: 이름/생년월 디렉터리 검색, 자동(예약) 만료 안내는 후속. 상세는 [관리자 심사 — 만료 조회](admin-review.md#승인-만료자-조회-icare-15-a)를 본다.
 
 본인 제출의 항목 결과는 `/api/caregiver/profile/submissions/{submissionId}/review-results` GET과 `/policy`, `/{decisionId}` GET을 제공한다. CURRENT/HISTORY·본인/동의·명시적 메타데이터 공개 정책·내부 사유/심사자 제외와 남은 사유 안내는 [본인 결과 계약](admin-review.md#돌보미-본인-항목-결과-조회)을 따른다. 결과 목록 조회는 회원 승인이나 공개 자격 변경을 수행하지 않는다.
 
