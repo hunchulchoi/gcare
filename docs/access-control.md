@@ -153,3 +153,36 @@ TDD RED: WebBoundaryTest에서 공개 홈 응답의 Referrer-Policy가 null이�
 ## 늦은 JSON 응답과 화면 정리
 
 일정·템플릿·심사 결정·아이/수요 공통 폼·돌보미 프로필의 요청 helper는 JSON 본문을 해석한 뒤에도 화면 active와 해당 편집기의 blocked 상태를 다시 확인한다. 해석 중 화면이 정리됐으면 AbortError로 중단해 이미 비운 필드를 다시 채우지 않는다. 일정은 합성 pagehide/지연 JSON의 브라우저 RED/GREEN, 템플릿은 Node 지연 JSON 테스트의 RED/GREEN으로 재현했다. 다른 helper는 동일한 상태 검사를 적용하고 전체 회귀를 확인했으며 각 화면의 지연 응답/실제 BFCache 브라우저 검수는 별도로 필요하다. 최신 Java158·JS65·WAR 성공. 상세 증거는 [일정 화면 체크포인트](calendar-slots.md#krds-본인-일정-화면-체크포인트)에 기록한다.
+
+## ICARE-53 전송·세션·CSP·SRI 헤더
+
+애플리케이션 책임(코드)과 프록시/컨테이너 책임(배포 설정)을 구분한다. 아래 값은 개발 가정이며 공단 보안 점검과 운영 환경 확정 후 조정한다.
+
+### 애플리케이션이 적용하는 항목
+
+- HSTS: `Strict-Transport-Security: max-age=31536000`(includeSubDomains·preload 없음). Spring Security가 요청이 보안 연결(`request.isSecure()`)로 판단될 때만 보낸다. 서브도메인 영향 범위가 미확정이라 includeSubDomains/preload는 합의 후 켠다.
+- HTTPS 강제 리다이렉트는 앱에서 하지 않는다. TLS는 프록시/컨테이너에서 종료하므로 리다이렉트 루프 위험이 있고, HTTP→HTTPS 전환은 프록시에서 처리한다.
+- 세션 쿠키: `HttpOnly`, `Secure`(`ApplicationInitializer.hardenSessionCookie`). 로컬 HTTP 개발에서만 `-Dgcare.session.cookie-secure=false`로 Secure를 끈다. 운영에서는 끄지 않는다.
+- 세션 만료: 비활동 30분(`SESSION_TIMEOUT_SECONDS`, 개발 가정, 합의 필요). Servlet 3.1에는 코드 API가 없어 `HttpSessionListener`로 새 세션마다 설정한다.
+- CSP: `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`.
+- 기존 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`를 유지하며 `SecurityHeadersTest`가 확인한다.
+- SRI: 모든 jsdelivr `<script>`/`<link>`에 `integrity="sha384-…"`와 `crossorigin="anonymous"`를 둔다. 버전을 올릴 때는 정확한 URL을 내려받아 `curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A`로 해시를 다시 계산한다. `tools/cdn-sri.test.mjs`가 누락·비고정 버전을 막는다. `site.css`의 CDN 폰트(`@font-face`)는 CSS로 로드되어 SRI를 지정할 수 없다.
+
+### CSP 결정과 절충 (임시 허용)
+
+- `script-src 'unsafe-inline'`: 9개 화면(활동 보고서, 만족도, 매칭 요청 등)이 `<script type="module" th:inline="none">` 인라인 모듈을 쓴다. 다른 작업자가 편집 중인 매칭 화면이 포함되어 이번 체크포인트에서 외부 모듈로 옮기지 않았다. 외부 모듈 이전 후 nonce 또는 `'unsafe-inline'` 제거가 후속 작업이다.
+- `script-src 'unsafe-eval'`: Alpine.js 표준 빌드(`alpinejs@3.17.4/dist/cdn.min.js`)가 `x-data` 표현식을 `Function`으로 평가한다. Alpine CSP 빌드는 표현식 제약 때문에 화면 재작성이 필요해 범위 밖이다.
+- `style-src 'unsafe-inline'`: htmx가 주입하는 indicator `<style>`과 템플릿 2곳의 `style` 속성 때문이다.
+- 이 상태에서도 외부 출처 제한(jsdelivr 외 차단), `object-src 'none'`, `base-uri`/`form-action`/`frame-ancestors` 제한, 인라인 이벤트 핸들러 속성 없음(감사 결과 0건)의 이점은 유지된다. XSS 완화 효과는 `'unsafe-inline'`/`'unsafe-eval'` 때문에 제한적이다.
+
+### 프록시/컨테이너가 해야 할 일 (앱 코드로 대체 불가)
+
+- TLS 종료와 HTTP→HTTPS 리다이렉트. 프록시가 `X-Forwarded-Proto: https`를 전달하고 Tomcat이 이를 신뢰해야 한다(Tomcat 9 `RemoteIpValve` 또는 `Connector scheme="https" secure="true"`). 그렇지 않으면 `request.isSecure()`가 false여서 HSTS가 나가지 않는다.
+- SameSite: Servlet 3.1에는 설정 API가 없다. Tomcat 9 `context.xml`의 `<CookieProcessor sameSiteCookies="lax"/>` 또는 프록시의 `Set-Cookie` 재작성으로 `SameSite=Lax`를 적용한다. 이번 변경에는 컨테이너 설정을 포함하지 않았다.
+- 세션 쿠키 Secure는 TLS 종료 방식과 무관하게 항상 설정되므로 프록시 구간이 HTTP여도 브라우저에는 HTTPS로만 전달된다.
+
+### TDD 기록
+
+- RED: `SecurityHeadersTest` 컴파일 실패(`hardenSessionCookie` 등 미존재), `tools/cdn-sri.test.mjs`의 integrity 누락 단언 실패.
+- GREEN: `SecurityHeadersTest` 6건 통과, UI 테스트 110건(기존 107 + 3) 통과.
+- 미검증: 실제 브라우저에서 CSP가 Alpine/htmx/TanStack 화면을 막지 않는지, 실제 TLS 종료 환경의 HSTS·Secure 쿠키·SameSite 확인.

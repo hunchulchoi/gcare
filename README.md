@@ -139,3 +139,7 @@ KRDS 기준은 [공식 개발자 가이드](https://www.krds.go.kr/html/site/out
 ## 프로필 공개 범위 설정 작성본 — ICARE-14
 
 관리자 전용 `/api/admin/profile-visibility`에 공개 필드 설정 작성본·불변 변경 이력 REST를 연결했다. 허용 필드/정책 버전은 명시적 환경 설정이 필요하며 기본 공개 목록은 없다. JPA revision·재전송·동시 수정·이력 실패 롤백을 검사한다. `/admin/profile-visibility`의 KRDS 필드 선택/저장과 TanStack 변경 이력을 연결했다. 승인 공개본·검색/상세/배지 적용은 아직 연결하지 않았다. 계약과 설정/검증 범위는 [심사 기준 문서](docs/review-categories.md#프로필-공개-범위-작성본-api--icare-14)를 참고한다.
+
+## 배포 보안 설정 — ICARE-53
+
+TLS는 프록시/컨테이너에서 종료한다. 프록시는 `X-Forwarded-Proto`를 전달하고 Tomcat은 이를 신뢰하도록(`RemoteIpValve`) 설정해야 HSTS가 나간다. 세션 쿠키는 기본 Secure·HttpOnly이며 로컬 HTTP 개발에서만 `-Dgcare.session.cookie-secure=false`를 쓴다. 세션 비활동 만료는 30분(개발 가정)이다. SameSite는 Tomcat `CookieProcessor` 설정으로 별도 적용한다. CSP·SRI와 절충은 [docs/access-control.md](docs/access-control.md#icare-53-전송세션cspsri-헤더)를 따른다.

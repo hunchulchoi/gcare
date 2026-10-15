@@ -183,3 +183,7 @@ Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridg
 - 금액 화면 PageTest RED/GREEN 및 합성 브라우저: `/tmp/gcare-amount-page-red.log`, `/tmp/gcare-amount-page-green-confirmed.log`, `/tmp/gcare-amount-page-browser.log`.
 - 금액규칙 API 선행 RED/GREEN: `/tmp/gcare-jpa/voucher-amount-rule-red.log`, `/tmp/gcare-jpa/voucher-amount-rule-green.log`.
 - 금액규칙 API 경계 선행 RED/GREEN: `/tmp/gcare-jpa/voucher-amount-rule-boundary-red.log`, `/tmp/gcare-jpa/voucher-amount-rule-boundary-green.log`.
+
+## ICARE-53 CSP·SRI 브라우저 검증 상태
+
+CSP(`'unsafe-inline'`/`'unsafe-eval'` 허용 포함)와 CDN SRI 해시를 추가했으나 실제 브라우저(BrowserFixtureServer) 실행은 하지 않았다. 위험: SRI 해시 오류나 CDN 응답 변경 시 KRDS CSS, htmx, Alpine.js, SweetAlert2, TanStack 로드가 막힌다. 정책과 해시는 헤더·정적 테스트로만 확인했다. 배포 전 PC 브라우저에서 개발자 도구 콘솔의 CSP/integrity 오류가 없는지, 대표 화면(로그인, 표 화면, 확인 대화상자)이 동작하는지 확인해야 한다. 상세는 [access-control.md](access-control.md#icare-53-전송세션cspsri-헤더)를 따른다.
