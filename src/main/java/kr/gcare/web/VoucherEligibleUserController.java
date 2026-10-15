@@ -23,6 +23,16 @@ public class VoucherEligibleUserController {
     public VoucherEligibleUserController(VoucherEligibleUserService service){this.service=service;}
     @ModelAttribute public void cache(HttpServletResponse response){response.setHeader("Cache-Control","no-store");}
 
+    @GetMapping
+    public Map<String,Object> list(Authentication auth,
+            @RequestParam(value="page",defaultValue="0") int page,
+            @RequestParam(value="size",defaultValue="20") int size,
+            @RequestParam(value="q",defaultValue="") String query,
+            @RequestParam(value="categoryCode",defaultValue="") String categoryCode,
+            @RequestParam(value="sort",defaultValue="approvedAt,desc") String sort) {
+        return service.list(auth,page,size,query,categoryCode,sort);
+    }
+
     @PostMapping(consumes="application/json")
     public ResponseEntity<Map<String,Object>> register(Authentication auth,@RequestBody VoucherEligibleUserInput input,HttpServletRequest request) {
         Map<String,Object> value=service.register(auth,input);

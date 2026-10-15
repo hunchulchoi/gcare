@@ -57,6 +57,30 @@ public class VoucherEligibleUserService {
         return value;
     }
 
+    public Map<String,Object> list(Authentication auth,int page,int size,String query,String categoryCode,String sort) {
+        administrator(auth);
+        if(page<0||page>1000000||size<1||size>100) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_PAGE");
+        String q=query==null?"":query.trim();
+        if(q.length()>255) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_SEARCH");
+        String category=categoryCode==null?"":categoryCode.trim();
+        if(!category.isEmpty()&&!category.matches("[A-Za-z0-9_-]{1,64}")) throw new VoucherEligibleUserFailure(400,"INVALID_VOUCHER_CATEGORY_CODE");
+        String[] parts=(sort==null||sort.trim().isEmpty()?"approvedAt,desc":sort.trim()).split(",",2);
+        if(parts.length!=2) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_SORT");
+        String field=parts[0].trim();
+        String direction=parts[1].trim().toLowerCase(Locale.ROOT);
+        if(!"approvedAt".equals(field)&&!"memberId".equals(field)&&!"categoryCode".equals(field))
+            throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_SORT");
+        if(!"asc".equals(direction)&&!"desc".equals(direction)) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_SORT");
+        List<Map<String,Object>> items=new ArrayList<>();
+        for(VoucherEligibleUser user:repository.list(q,category,field,"desc".equals(direction),page,size)) items.add(view(user));
+        Map<String,Object> value=new LinkedHashMap<>();
+        value.put("items",items);
+        value.put("total",repository.count(q,category));
+        value.put("page",page);
+        value.put("size",size);
+        return value;
+    }
+
     @Transactional
     public Map<String,Object> register(Authentication auth,VoucherEligibleUserInput input) {
         String actor=administrator(auth);

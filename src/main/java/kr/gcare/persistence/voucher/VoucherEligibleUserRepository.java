@@ -1,6 +1,8 @@
 package kr.gcare.persistence.voucher;
 
+import java.util.*;
 import javax.persistence.*;
+import javax.persistence.criteria.*;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -12,4 +14,32 @@ public class VoucherEligibleUserRepository {
     public void insert(VoucherEligibleUser user){entityManager.persist(user);}
     public void event(VoucherEligibleUserEvent event){entityManager.persist(event);}
     public void flush(){entityManager.flush();}
+
+    public List<VoucherEligibleUser> list(String query,String categoryCode,String sort,boolean descending,int page,int size) {
+        CriteriaBuilder builder=entityManager.getCriteriaBuilder();
+        CriteriaQuery<VoucherEligibleUser> criteria=builder.createQuery(VoucherEligibleUser.class);
+        Root<VoucherEligibleUser> root=criteria.from(VoucherEligibleUser.class);
+        criteria.select(root).where(conditions(builder,root,query,categoryCode).toArray(new Predicate[0]));
+        Path<?> order=root.get(sort);
+        criteria.orderBy(descending?builder.desc(order):builder.asc(order),builder.asc(root.get("memberId")));
+        return entityManager.createQuery(criteria).setFirstResult(page*size).setMaxResults(size).getResultList();
+    }
+
+    public long count(String query,String categoryCode) {
+        CriteriaBuilder builder=entityManager.getCriteriaBuilder();
+        CriteriaQuery<Long> criteria=builder.createQuery(Long.class);
+        Root<VoucherEligibleUser> root=criteria.from(VoucherEligibleUser.class);
+        criteria.select(builder.count(root)).where(conditions(builder,root,query,categoryCode).toArray(new Predicate[0]));
+        return entityManager.createQuery(criteria).getSingleResult();
+    }
+
+    private List<Predicate> conditions(CriteriaBuilder builder,Root<VoucherEligibleUser> root,String query,String categoryCode) {
+        List<Predicate> filters=new ArrayList<>();
+        if(query!=null&&!query.isEmpty()){
+            String pattern="%"+query.toLowerCase(Locale.ROOT).replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";
+            filters.add(builder.like(builder.lower(root.<String>get("memberId")),pattern,'\\'));
+        }
+        if(categoryCode!=null&&!categoryCode.isEmpty()) filters.add(builder.equal(root.get("categoryCode"),categoryCode));
+        return filters;
+    }
 }

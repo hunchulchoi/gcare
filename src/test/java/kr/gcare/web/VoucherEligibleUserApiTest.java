@@ -68,6 +68,26 @@ public class VoucherEligibleUserApiTest {
         assertEquals(1,jdbc.queryForObject("select count(*) from gcare_voucher_eligible_event",Integer.class).intValue());
     }
 
+    @Test public void listsEligibleUsersForAdminWithPagingAndBlocksOtherRoles() throws Exception {
+        create("list-b","support-a",201);
+        create("list-a","support-a",201);
+        JsonNode listed=json.readTree(mvc.perform(get(root).param("sort","memberId,asc").param("page","0").param("size","20")
+            .with(authentication(admin)))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andReturn().getResponse().getContentAsString());
+        assertEquals(2,listed.get("total").asInt());
+        assertEquals(2,listed.get("items").size());
+        assertEquals("list-a",listed.get("items").get(0).get("memberId").asText());
+        assertEquals("APPROVED",listed.get("items").get(0).get("eligibilityStatus").asText());
+        JsonNode filtered=json.readTree(mvc.perform(get(root).param("q","list-b").with(authentication(admin)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(1,filtered.get("total").asInt());
+        assertEquals("list-b",filtered.get("items").get(0).get("memberId").asText());
+        mvc.perform(get(root)).andExpect(status().isUnauthorized());
+        mvc.perform(get(root).with(authentication(member("u","Test",MemberRole.USER))))
+            .andExpect(status().isForbidden());
+    }
+
     @Test public void boundaryRolesCsrfAndInvalidInputDoNotCreateRows() throws Exception {
         mvc.perform(post(root).with(csrf()).contentType("application/json").content(body("u","support-a")))
             .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
