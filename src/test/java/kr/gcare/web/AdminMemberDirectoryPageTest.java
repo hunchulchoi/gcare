@@ -35,14 +35,14 @@ public class AdminMemberDirectoryPageTest {
             .andExpect(content().string(containsString("data-api-url=\"/api"+path+"\"")))
             .andExpect(content().string(containsString("@tanstack/table-core@8.21.3")))
             .andExpect(content().string(containsString("name=\"q\""))).andExpect(content().string(containsString("name=\"sort\"")))
-            .andExpect(content().string(containsString("이름 검색은 지원하지 않습니다")))
+            .andExpect(content().string(containsString("data-directory-detail")))
             .andExpect(content().string(not(containsString("name=\"name\"")))).andExpect(content().string(not(containsString("name=\"displayName\""))))
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))))
             .andExpect(content().string(not(containsString("addressDetail")))).andExpect(content().string(not(containsString("childPayload"))))
             .andExpect(content().string(not(containsString("method:'POST'"))));
         mvc.perform(get(paths[0]).with(authentication(admin))).andExpect(content().string(containsString("승인·활동 인력 명부가 아닙니다")));
-        mvc.perform(get(paths[1]).with(authentication(admin))).andExpect(content().string(containsString("아이정보만 등록한 회원은 포함되지 않습니다")));
+        mvc.perform(get(paths[1]).with(authentication(admin))).andExpect(content().string(containsString("가입한 이용자와 돌봄 수요 작성자")));
     }
     @Test public void bothPagesRejectOtherRolesAnonymousAndForgedAdmin()throws Exception {
         for(String path:paths) {

@@ -211,6 +211,8 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 ## 관리자 매칭 목록 — ICARE-28 A
 
+관리자 회원 현황은 `GET /api/admin/caregivers`·`/api/admin/care-users`(목록: `q` 이름 부분 일치 또는 식별자 앞부분, `sort`, `page`, `size`)와 `GET /api/admin/caregivers/{memberId}`·`/api/admin/care-users/{memberId}`(읽기 전용 상세 요약)를 제공한다. 목록 원천은 `MemberDirectory`(현재 로컬 계정) 가입자와 프로필·수요 작성자의 합집합이다. 오류: 403 `ACCESS_DENIED`, 400 `INVALID_ADMIN_DIRECTORY_SEARCH|FILTER|MEMBER`, 404 `MEMBER_NOT_FOUND`, 503 `ADMIN_DIRECTORY_STORAGE_UNAVAILABLE`. 필드와 의미는 [관리자 회원 현황](admin-member-directory.md)을 따른다.
+
 `GET /api/admin/match-requests`는 persistence 프로필의 ADMIN 전용 읽기 API다. 기존 ADMIN URL ACL과 서비스 역할 검사를 적용하며 미인증 401, 비ADMIN/위조 principal 403, 저장소 장애 503 `MATCH_STORAGE_UNAVAILABLE`이다. 모든 응답에 `Cache-Control: no-store`를 적용한다. 관리자 조회는 기존 관리자 조회 패턴을 따라 이용자·돌보미의 필수 동의를 요구하지 않는다.
 
 - 상태 `status`: 생략/빈 값은 전체, REQUESTED·APPROVED·CONFIRMED·CANCELLED만 허용한다.
