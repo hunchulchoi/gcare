@@ -1,0 +1,44 @@
+# KRDS 공통 화면 디자인 정비 — ICARE-6 / ICARE-5 / ICARE-7
+
+## 범위와 기준
+
+2026-10-15 사용자 요청에 따라 Supanova Redesign Engine의 Scan → Diagnose → Fix 순서로 기존 화면을 점진적으로 정비한다. 업무/API 계약·상태·권한·동의·암호화·테이블 live fetch는 변경하지 않는다. 수정 범위는 공통 CSS, 공통 fragment, 메인·로그인·내 정보·역할별 메뉴 템플릿, 필요한 검증과 이 문서다.
+
+기준 리소스는 기존 고정 CDN `krds-uiux@1.1.0`과 Pretendard GOV 400/700이다. [KRDS 디자인 스타일](https://www.krds.go.kr/html/site/style/style_01.html), [레이아웃](https://www.krds.go.kr/html/site/style/style_05.html), [타이포그래피](https://www.krds.go.kr/html/site/style/style_03.html)를 확인했다. 공식 토큰의 본문 17px, 보조 본문 15px, PC 제목 32px·섹션 제목 24px, 모바일 제목 24px·섹션 제목 22px을 사용한다. 메인 배너에는 display-medium(PC 44px/모바일 32px)을 사용한다. 스크린 마진은 PC·태블릿 24px 이상, 모바일 16px 이상으로 유지한다.
+
+Supanova의 독립 HTML·영문 디스플레이 서체·500/600 폰트 추가·Solar 아이콘·임의 강조색·텍스처·스크롤 모션 제안보다 저장소의 KRDS·Thymeleaf·접근성 규칙을 우선한다. 단일 HTML로 전환하거나 새 CDN/라이브러리를 추가하지 않는다. CI·favicon·실제 기관 로고는 미승인이므로 새로 만들지 않는다. 가상의 후기·수치·실존 인물도 추가하지 않는다.
+
+## 진단
+
+| 영역 | 현재 약점 | 정비 방향 |
+| --- | --- | --- |
+| 타이포그래피 | 섹션 제목이 본문과 비슷하고, 한글 본문의 단어 단위 줄바꿈이 일관되지 않음 | KRDS 역할별 글자 크기·400/700 두께·최소 1.5 줄간격, 한글 keep-all 적용 |
+| 메인 | 사진은 있으나 제목 크기가 업무 화면과 같고 단일 로그인 버튼만 강조됨 | 기존 사진 유지, display 토큰과 읽기 폭 조정, 기존 전체 메뉴로 가는 보조 링크, 태블릿·모바일 사진/문구 분리 |
+| 공통 레이아웃 | 짧은 화면의 푸터 아래 큰 빈 공간, 메뉴 nav가 내용 폭보다 좁아질 수 있음 | 화면 높이 기반 본문, 안정적인 콘텐츠 폭과 flex 자식 min-width 처리 |
+| 메뉴 | 동일한 얇은 박스에 링크·준비 상태의 위계가 약함 | 기존 메뉴 배열·링크 유지, 카드 내부 간격·제목·준비 상태·hover/focus 구분 |
+| 로그인 | 입력창·안내가 전체 콘텐츠 폭으로 길게 늘어짐 | 중앙 정렬된 제한 폭과 동일한 폼 간격, 보안·오류·데모 역할 진입 유지 |
+| 조회 조건 | 조회 폼과 결과 표가 같은 바탕에 이어져 구분이 약함 | 토큰 기반의 옅은 조건 영역·테두리·안쪽 여백·버튼 정렬 |
+| 입력 폼 | 긴 입력과 작은 그룹이 같은 세로 흐름, 반복 항목·생년월 그룹의 레이아웃이 빠짐 | 기존 필드·레이블 유지, 그룹과 반복 입력 간격·textarea 높이·반응형 정렬 |
+| 표·숫자 | 넓은 표는 스크롤되나 제목·정렬·페이지 정보의 위계가 약함 | 접근 가능한 스크롤 영역 유지, caption·헤더·striped/hover·숫자 자릿수 정렬 |
+| 상태·대화상자 | 안내·조회 결과·상세 필드가 평문처럼 이어짐 | 기존 안내 영역의 배경·테두리와 상세 필드 정렬 개선, live region·Swal의 버튼·초점 유지 |
+| 색상·서체 | 기존 KRDS 기본 색상과 Pretendard GOV는 적절함 | 임의 테마·팔레트·폰트 교체 없이 유지 |
+| 인터랙션 | 기존 KRDS 버튼 상태와 JS 로딩·취소 처리는 이미 존재 | 업무 동작 유지, 의미 없는 모션이나 요청을 새로 추가하지 않음 |
+
+## 완료 조건과 검증
+
+공통 스타일을 사용하는 전체 화면에 같은 규칙을 적용하고, 실제 Spring/Thymeleaf 미리보기의 홈·로그인·내 정보·사이트맵·세 역할 메뉴·동의·아이·수요·검색·프로필·증빙·달력·통계·심사 목록을 1440/820/390/320px에서 확인한다. 브라우저 검증은 `tools/design-layout.browser.py`로 수행한다. 조건 영역 구분, 로그인 입력 폭, 메뉴 폭, 섹션 제목 계층, textarea 높이, 문서 가로 넘침, 키보드 접근 가능한 표·본문 바로가기, pageerror를 확인한다.
+
+이 작업은 KRDS 적용을 개선하는 체크포인트이며 공단 CI 승인, 전체 지원 브라우저, 스크린리더, 실제 데이터의 모든 오류 흐름에 대한 공식 검수를 대신하지 않는다. 공유 이슈 전체를 이 체크포인트만으로 Done 처리하지 않는다.
+
+## 구현·검증 기록
+
+- 변경 파일: `src/main/resources/static/assets/site.css`, `home.html`, `login.html`, `account.html`, `caregiver-search.html`, `tools/design-layout.browser.py`, 이 문서. Spring/Java 업무 구현과 API·데이터는 변경하지 않았다. 병행 작업의 코드 표시·생년월 입력 변경과 기존 프로필 그룹 스타일은 보존했다.
+- RED: `tools/design-layout.browser.py --url http://127.0.0.1:63477 --output /tmp/gcare-design-red --widths 1440` → 대표 16개 화면에서 14개 실패. 로그인 입력 폭 1200px, 역할 메뉴 폭, 조회 조건 구분과 푸터 위치를 재현했다. 실행기는 `/tmp/gcare-cg-venv/bin/python`이다.
+- 추가 RED: 긴 화면에서 본문이 줄어들며 푸터와 겹치는 회귀를 시각적으로 발견하고 `footer stays below all main content` 검증을 추가했다. 9개 화면에서 실패한 뒤 `main`의 flex 축소를 막아 해결했다. 태블릿에서 KRDS 콘텐츠 패딩이 달라 로그인 입력 폭이 576px이 되는 문제는 PC·태블릿 24px/모바일 16px 토큰 마진을 명시해 해결했다.
+- GREEN: `PLAYWRIGHT_CHROMIUM_EXECUTABLE="$HOME/Library/Caches/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-mac-arm64/chrome-headless-shell" /tmp/gcare-cg-venv/bin/python tools/design-layout.browser.py --url http://127.0.0.1:63477 --output /tmp/gcare-design-final` → 대표 16개 화면 × 1440/820/390/320px, 64회 방문. 실패 0. 템플릿은 실제 Spring/Thymeleaf, 데이터는 별도 합성 H2다. 본문 바로가기·기존 버튼 상태, 모션 감소 설정도 유지했다. 본문 바로가기는 KRDS 링크 전환을 덮어써 초점 표시가 즉시 바뀌게 했다.
+- 실제 데이터 읽기 검수: `/tmp/gcare-cg-venv/bin/python /tmp/gcare-design-live-check.py` → 로컬 Tomcat에서 세 역할의 7개 화면 × PC/모바일, 14회 방문. 로그인 세션으로 기존 데이터를 조회하고 브라우저에서만 최신 CSS를 주입했다. 검색 16행·증빙 3행·일정 3행·심사 제출 20행·바우처 청구 4행과 통계 분포 22행을 확인했다. 문서 가로 넘침·푸터 겹침·pageerror·API 오류 0, 모바일 표의 키보드 가로 스크롤 통과. 업무 데이터 쓰기나 앱 재배포는 하지 않았다. 사진·이름·프로필·증빙은 기존 가상 데이터다.
+- `JAVA_HOME=/Library/Java/JavaVirtualMachines/zulu-8.jdk/Contents/Home ./mvnw -B -q -Dtest=WebBoundaryTest,LoginFlowTest test` → Java 41건 실패/오류/스킵 0. `node --test tools/*.test.mjs` → 292건 실패 0. 중간 실행에서 병행 수정 중인 코드 한글 표시 테스트 2건이 실패했으며 해당 담당자 변경이 반영된 뒤 전체 통과를 확인했다. 다른 담당자의 JS·테스트를 수정하지 않았다.
+- WAR: 실행 중인 Tomcat에 마운트된 `target/gcare.war`를 바꾸지 않도록 `pom.xml`·`src/`만 `/tmp/gcare-design-package-7xzx8a2y`에 복사해 `./mvnw -f /tmp/gcare-design-package-7xzx8a2y/pom.xml -B -q -DskipTests package`로 별도 빌드했다. WAR에 이미지·홈/로그인 템플릿·공통 CSS 포함을 확인했다. 로그는 `/tmp/gcare-design-package.log`다.
+- `git diff --check`와 검증 스크립트 구문 검사 통과. 화면·브라우저 결과는 `/tmp/gcare-design-final/`, 실제 데이터 화면은 `/tmp/gcare-design-live/`에 보관한다. 임시 검증 포트와 파일은 환경별로 달라질 수 있다.
+
+화면 구현 검증 후 사용자의 커밋·배포 요청에 따라 위 7개 파일을 `main`에 커밋하고 `demo-2026.10.15.6` 태그로 배포한다. `main`을 먼저 push한 뒤 태그를 push하여 기존 Forgejo→Portainer 배포 절차를 사용한다. 공개 응답과 CSS 일치는 별도로 확인해 Plane에 기록한다. 공단 CI 승인·전체 지원 브라우저·스크린리더·모든 업무 오류 대화상자 검수는 남아 있다. ICARE-6은 In Progress를 유지한다.

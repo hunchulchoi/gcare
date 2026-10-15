@@ -6,7 +6,7 @@
 <main id="main" class="inner page-content" tabindex="-1">
   <h1>내 정보</h1>
   <p><span th:text="${memberName}">회원</span>님, 반갑습니다.</p>
-  <nav aria-label="역할별 서비스">
+  <nav aria-label="역할별 서비스" class="account-actions">
     <a th:each="workspace : ${workspaces}" th:href="@{${workspace.path}}" th:text="${workspace.label} + ' 서비스'" class="krds-btn medium secondary">서비스</a>
   </nav>
   <a th:if="${roles.contains(T(kr.gcare.security.MemberRole).USER) or roles.contains(T(kr.gcare.security.MemberRole).CAREGIVER)}"

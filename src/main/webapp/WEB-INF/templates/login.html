@@ -3,7 +3,7 @@
 <head th:replace="fragments :: head('로그인')"></head>
 <body>
 <header th:replace="fragments :: header"></header>
-<main id="main" class="inner page-content" tabindex="-1">
+<main id="main" class="inner page-content login-page" tabindex="-1">
   <h1>로그인</h1>
   <div th:unless="${loginAvailable}" class="consent-notice" role="status">
     <p>지금은 로그인을 사용할 수 없습니다. 잠시 후 다시 이용해 주세요.</p>
