@@ -482,7 +482,7 @@ export function registerCaregiverSearch(doc, dialog) {
       for (const snapshot of latest.filter(Boolean)) {
         const option = doc.createElement('option');
         option.value = snapshot.demandSnapshotId;
-        option.textContent = `${snapshot.careType || '돌봄'} · ${formatTime(snapshot.careStartAt)} ~ ${formatTime(snapshot.careEndAt)} (사본 ${snapshot.snapshotNo})`;
+        option.textContent = `${snapshot.careType ? codeLabel('careType', snapshot.careType) : '돌봄'} · ${formatTime(snapshot.careStartAt)} ~ ${formatTime(snapshot.careEndAt)} (사본 ${snapshot.snapshotNo})`;
         snapshotSelect.append(option);
       }
     } catch (error) {

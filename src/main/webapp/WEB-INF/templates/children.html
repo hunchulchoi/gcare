@@ -32,8 +32,10 @@
           <select id="child-gender" name="gender" class="krds-form-select"><option value="">선택해 주세요</option></select></div>
         <div class="table-filter"><label for="child-relation">관계 <span data-required-for="relation"></span></label>
           <input id="child-relation" name="relation" class="krds-input" maxlength="64" autocomplete="off"></div>
-        <div class="table-filter"><label for="child-birth">생년월 <span data-required-for="birthYearMonth"></span></label>
-          <input id="child-birth" name="birthYearMonth" type="month" class="krds-input" min="0001-01" max="9999-12" autocomplete="off"></div>
+        <fieldset class="profile-group"><legend>생년월 <span data-required-for="birthYearMonth"></span></legend>
+          <input type="hidden" name="birthYearMonth">
+          <div class="profile-inline"><label for="child-birth-year" class="sr-only">출생 연도</label><select id="child-birth-year" data-birth-year class="krds-form-select"><option value="">연도</option></select>
+          <label for="child-birth-month" class="sr-only">출생 월</label><select id="child-birth-month" data-birth-month class="krds-form-select"><option value="">월</option></select></div></fieldset>
       </fieldset>
       <p data-child-sensitive-notice>민감정보를 입력하려면 해당 동의가 필요합니다.</p>
       <fieldset data-child-sensitive class="child-fields" disabled><legend>돌봄에 필요한 민감정보</legend>

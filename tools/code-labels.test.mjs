@@ -27,3 +27,12 @@ test('options list every code of a group for select and checkbox inputs', () => 
   assert.deepEqual(codeOptions('gender').map(o => o.value), ['FEMALE', 'MALE']);
   assert.deepEqual(codeOptions('nope'), []);
 });
+
+test('server-rendered code cells are relabelled from their data-code attribute', async () => {
+  const { applyCodeLabels } = await import('../src/main/frontend/code-labels.js');
+  const cells = [{ dataset: { codeGroup: 'region', code: 'SEOUL-MP' }, textContent: 'SEOUL-MP' },
+    { dataset: { codeGroup: 'careType', code: '' }, textContent: '유형 미입력' }];
+  applyCodeLabels({ querySelectorAll: selector => (selector === '[data-code-group]' ? cells : []) });
+  assert.equal(cells[0].textContent, '서울 마포구');
+  assert.equal(cells[1].textContent, '유형 미입력');
+});

@@ -44,3 +44,20 @@ test('the hidden attribute wins over KRDS button display rules',()=>{
   const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
   assert.match(css,/(^|\n)\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
 });
+
+test('birth year-month inputs use Korean year and month selects instead of the locale-rendered month input',()=>{
+  const directory=new URL('../src/main/webapp/WEB-INF/templates/',import.meta.url);
+  for(const file of ['children.html','caregiver-profile.html']) {
+    const html=readFileSync(new URL(file,directory),'utf8');
+    assert.doesNotMatch(html,/name="birthYearMonth"[^>]*type="month"|type="month"[^>]*name="birthYearMonth"/,`${file}: birthYearMonth must not be <input type=month>`);
+  }
+  const children=readFileSync(new URL('children.html',directory),'utf8');
+  assert.match(children,/<select[^>]*data-birth-year/);
+  assert.match(children,/<select[^>]*data-birth-month/);
+});
+
+test('server-rendered region and care type values are marked for Korean relabelling',()=>{
+  const html=readFileSync(new URL('../src/main/webapp/WEB-INF/templates/care-demand-snapshots.html',import.meta.url),'utf8');
+  for(const match of html.matchAll(/<[^>]*th:text="\$\{[a-z]+\.(careType|regionCode)[^"]*"[^>]*>/g)) assert.match(match[0],/data-code-group/,match[0]);
+  assert.doesNotMatch(html,/지역 코드/);
+});

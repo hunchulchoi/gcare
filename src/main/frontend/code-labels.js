@@ -46,3 +46,10 @@ export function codeLabel(group, code) {
 export function codeOptions(group) {
   return Object.entries(groups[group] || {}).map(([value, label]) => ({ value, label }));
 }
+
+/** Relabels server-rendered elements marked with data-code-group and data-code; empty codes keep their fallback text. */
+export function applyCodeLabels(root) {
+  for (const element of root.querySelectorAll('[data-code-group]')) {
+    if (element.dataset.code) element.textContent = codeLabel(element.dataset.codeGroup, element.dataset.code);
+  }
+}

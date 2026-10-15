@@ -1,5 +1,6 @@
 /** Care-demand snapshot history: TanStack core table with server search/filter/sort and a read-only detail view. */
 import { cellText } from './table-cell.js';
+import { applyCodeLabels, codeLabel } from './code-labels.js';
 const genders = { M: '남아', F: '여아' };
 
 export function yesNo(value) {
@@ -48,8 +49,8 @@ export function snapshotErrorMessage(status) {
 const columns = [
   { accessorKey: 'snapshotNo', header: '사본 번호', meta: { format: value => `#${value}` } },
   { accessorKey: 'capturedAt', header: '동결 일시', meta: { format: formatTime } },
-  { accessorKey: 'careType', header: '돌봄 유형', enableSorting: false },
-  { accessorKey: 'regionCode', header: '지역 코드', enableSorting: false },
+  { accessorKey: 'careType', header: '돌봄 유형', enableSorting: false, meta: { format: value => codeLabel('careType', value) } },
+  { accessorKey: 'regionCode', header: '지역', enableSorting: false, meta: { format: value => codeLabel('region', value) } },
   { accessorKey: 'preferredPool', header: '희망 인력풀', enableSorting: false },
   { accessorKey: 'multiChildCare', header: '동시돌봄', enableSorting: false, meta: { format: yesNo } },
   { accessorKey: 'cctvPresent', header: 'CCTV', enableSorting: false, meta: { format: yesNo } },
@@ -57,8 +58,8 @@ const columns = [
   { id: 'detail', header: '상세', enableSorting: false },
 ];
 const detailFields = {
-  demandSnapshotId: value => value ?? '-', capturedAt: formatTime, careType: value => value ?? '-',
-  regionCode: value => value ?? '-', preferredPool: value => value ?? '-', contactableTime: value => value ?? '-',
+  demandSnapshotId: value => value ?? '-', capturedAt: formatTime, careType: value => codeLabel('careType', value),
+  regionCode: value => codeLabel('region', value), preferredPool: value => value ?? '-', contactableTime: value => value ?? '-',
   careStartAt: formatTime, careEndAt: formatTime, multiChildCare: yesNo, cctvPresent: yesNo,
   childCount: value => `${value || 0}명`, snapshotNo: value => (value == null ? '-' : `#${value}`),
 };
@@ -66,6 +67,7 @@ const detailFields = {
 export function registerDemandSnapshots(doc, dialog) {
   const root = doc.querySelector('[data-demand-snapshots]');
   if (!root) return () => {};
+  applyCodeLabels(doc);
   const view = doc.defaultView || window;
   const status = root.querySelector('[data-table-status]');
   const retry = root.querySelector('[data-table-retry]');
