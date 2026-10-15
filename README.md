@@ -33,7 +33,7 @@ node --test tools/*.test.mjs
 - 공통 Thymeleaf fragment와 KRDS 스타일의 홈·로그인 안내·내 정보 페이지.
 - 미인증 페이지 접근은 로그인으로 이동하고 JSON API는 401을 반환한다. htmx 요청은 401과 `HX-Redirect`를 반환한다.
 - Spring Security의 CSRF, 세션 기반 보안 컨텍스트 및 POST 로그아웃을 적용한다. 사용자 이름은 HTML 이스케이프하여 렌더링한다.
-- 실제 SSO 인증 제공자는 아직 연결되지 않았다. `/login`은 503 안내를 반환하며, 개발용 로그인·하드코딩 계정·헤더 신뢰 인증을 제공하지 않는다.
+- 실제 SSO 명세가 없어 인증 원천을 `MemberAuthenticator`로 추상화하고 임시 로컬 ID/비밀번호 로그인(`/login`, BCrypt, `persistence` profile 필요)을 제공한다. 하드코딩 계정·기본 비밀번호·헤더 신뢰 인증은 없다. 계정 등록 절차와 잔여 위험은 [로컬 로그인과 인증 추상화](docs/access-control.md#로컬-로그인과-인증-추상화--icare-1)를 참고한다. SSO 명세가 확보되면 SSO 어댑터로 대체한다.
 - 역할별 권한·동의 기능과 관리자 동의 TanStack Table을 후속 체크포인트에서 추가했다. 실제 DB/SSO 연결·다른 업무 CRUD·알림 발송은 아직 구현하지 않았다.
 
 ## 권한 체크포인트 — ICARE-2
@@ -68,7 +68,7 @@ JPA 의존성·EntityManagerFactory·트랜잭션 설정을 연결했다. `persi
 
 ### SSO
 
-ICARE-1 완료에는 기존 소스·회원 식별 규칙, SSO 프로토콜/검증 키·성공/실패/로그아웃 흐름, 세션 만료 정책과 운영 환경이 필요하다. 이미 인증된 플랫폼 세션의 Spring Security 컨텍스트 또는 검증된 인증 제공자와 연결하며, 요청 파라미터·일반 HTTP 헤더로 회원/역할을 신뢰하지 않는다.
+ICARE-1 완료에는 기존 소스·회원 식별 규칙, SSO 프로토콜/검증 키·성공/실패/로그아웃 흐름, 세션 만료 정책과 운영 환경이 필요하다. 이미 인증된 플랫폼 세션의 Spring Security 컨텍스트 또는 검증된 인증 제공자와 연결하며, 요청 파라미터·일반 HTTP 헤더로 회원/역할을 신뢰하지 않는다. 현재는 임시 로컬 로그인이 같은 `MemberAuthenticator` 경계를 사용하며, SSO 어댑터가 같은 `MemberPrincipal`을 만들도록 연결하면 업무 서비스는 변경하지 않는다.
 
 KRDS 기준은 [공식 개발자 가이드](https://www.krds.go.kr/html/site/outline/outline_03.html), Spring 4 연계는 [Thymeleaf 공식 가이드](https://www.thymeleaf.org/doc/tutorials/3.0/thymeleafspring.html)를 참고한다. Bootstrap은 사용하지 않는다.
 

@@ -12,7 +12,7 @@
 
 | 경로 | 접근 | 설명 |
 | --- | --- | --- |
-| `/`, `/login`, `/assets/**` | 공개 | 홈·SSO 준비 안내·공개 정적 자산. 민감 증빙을 assets에 저장하지 않는다. |
+| `/`, `/login`, `/assets/**` | 공개 | 홈·로그인 폼(`GET /login`)과 로그인 처리(`POST /login`, CSRF 필수)·공개 정적 자산. 민감 증빙을 assets에 저장하지 않는다. |
 | `/account` | 검증된 회원 | 본인 표시 이름과 승인된 역할의 서비스 진입 |
 | `/user/**`, `/api/user/**`, `/files/user/**` | USER | 이용자 경로 경계 |
 | `/api/care-demands/**` | USER | 돌봄 수요 및 사본 REST. `/api/user/**` 밖이지만 `SecurityConfig` USER URL ACL과 서비스 계층 소유권 검사를 함께 적용한다. |
@@ -108,6 +108,33 @@
 3. 비활성화는 `enabled=false`, 비밀번호 변경은 새 해시로 `password_hash`와 `updated_at`을 갱신한다. 이미 로그인한 세션은 만료·로그아웃 전까지 유지된다.
 
 `LocalAuthenticatorTest`는 위 SQL 템플릿과 같은 컬럼으로 합성 계정을 넣어 검증한다.
+
+### 로그인·로그아웃 흐름
+
+- `GET /login`: KRDS 입력 폼(아이디·비밀번호 레이블, `autocomplete="username"`/`"current-password"`, 아이디 자동 초점, Thymeleaf가 넣는 CSRF hidden 필드). 인증 원천 빈이 없으면(`persistence` profile 미활성) 503과 "로그인을 사용할 수 없습니다" 안내만 표시하고 폼을 렌더링하지 않는다. 페이지에 SSO 연계 시 대체된다는 안내를 둔다.
+- `POST /login`(`loginId`, `password`, `_csrf`): Spring Security form login. CSRF가 없으면 403.
+  - 성공: 세션 ID를 교체(`changeSessionId`, 세션 고정 방지)하고, 로그인 전에 요청한 전체 페이지 GET이 있으면 그 URL로, 없으면 `/account`(역할별 서비스 진입)로 302 이동한다. `/api/**`와 `HX-Request` 요청은 저장·재실행하지 않는다.
+  - 실패: 없는 ID·틀린 비밀번호·비활성/무역할 계정·빈 입력 모두 `/login?error`로 302 이동하고 같은 문구("아이디 또는 비밀번호가 올바르지 않습니다.")를 `role="alert"`로 표시한다. 입력 필드는 `aria-invalid`·`aria-describedby`로 오류 안내와 연결한다. 실패 원인·입력한 아이디를 화면에 되돌려 보내지 않는다.
+- 로그아웃: 기존 `POST /logout`(CSRF, `/`로 302)과 `DELETE /api/session`(CSRF, 204)이 세션을 무효화하고 `JSESSIONID`를 삭제한다.
+- 미인증 요청의 기존 응답은 유지한다: 페이지 302 → `/login`, JSON API 401 `AUTHENTICATION_REQUIRED`, htmx 401 + `HX-Redirect: /login`(컨텍스트 경로 포함).
+
+### TDD 기록
+
+| 체크포인트 | RED | GREEN |
+| --- | --- | --- |
+| 1. 인증 추상화·로컬 계정 | `./mvnw -B -q -Dtest=LocalAuthenticatorTest test` → 신규 타입 부재로 컴파일 실패 | 7/7 통과 |
+| 2. 로그인·로그아웃 웹 흐름 | `-Dtest=LoginFlowTest` → 8건 중 7건 실패(`POST /login` 405, `GET /login` 503) | `LoginFlowTest` 8/8, `WebBoundaryTest.loginWithoutAuthenticatorFailsClosedWithoutForm` 통과 |
+
+회귀: `./mvnw -B verify` 360건 중 1건 실패(이번 변경과 무관한 기존 `WebBoundaryTest.adminSitemapIncludesImplementedAdminRoutesAndPendingFunctions`, 별도 담당), `npm run -s test:ui` 102/102.
+
+### 잔여 위험·미검증
+
+- 로그인 시도 횟수 제한·계정 잠금·지연이 없다. 무차별 대입 방어는 정책 합의 후 계정 잠금 또는 WAF/프록시 제한으로 보완해야 한다.
+- 비밀번호 강도·만료·변경 화면, 계정 관리 화면이 없다(빈 값만 거부). 등록은 위 수동 SQL 절차에 의존한다.
+- 세션 만료 시간은 서블릿 컨테이너 기본값을 따른다. 운영 세션 정책은 미확정이다.
+- 실제 브라우저(PC·모바일)·스크린리더 검수, 해시 도구의 대화형 입력 실행은 미검증이다. MockMvc로만 검증했다.
+- 운영 DB DDL·마이그레이션(ICARE-54)과 Hibernate 5.2(유지보수 종료) 조합의 운영 승인은 남아 있다.
+- SSO 어댑터 연결: 명세(프로토콜·검증 키·회원 ID 매핑·로그아웃 연동) 확보 후 `MemberAuthenticator` 구현 또는 `MemberAuthenticationProvider.authenticated(...)`를 사용하는 별도 필터로 연결하고, 로컬 로그인 비활성화 여부를 결정한다.
 
 ## 남은 검수
 

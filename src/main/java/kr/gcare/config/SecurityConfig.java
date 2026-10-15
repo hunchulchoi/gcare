@@ -10,6 +10,15 @@ import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configuration.WebSecurityConfigurerAdapter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestHeaderRequestMatcher;
+import kr.gcare.security.MemberAuthenticationProvider;
+import kr.gcare.security.MemberAuthenticator;
 
 @Configuration
 @EnableWebSecurity
@@ -20,9 +29,31 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
         return request.getRequestURI().startsWith(request.getContextPath() + "/api/");
     }
 
+    // Local ID/password today; a platform SSO adapter implements the same MemberAuthenticator boundary later.
+    @Autowired private ObjectProvider<MemberAuthenticator> memberAuthenticators;
+
+    @Override
+    protected void configure(AuthenticationManagerBuilder auth) {
+        auth.authenticationProvider(new MemberAuthenticationProvider(memberAuthenticators::getIfAvailable));
+    }
+
+    private void configureLogin(HttpSecurity http) throws Exception {
+        http.formLogin().loginPage("/login").usernameParameter("loginId").passwordParameter("password")
+            .defaultSuccessUrl("/account").failureUrl("/login?error");
+        http.sessionManagement().sessionFixation().changeSessionId();
+        // Only full-page GET navigations are replayed after login; API and htmx requests are not.
+        HttpSessionRequestCache requestCache = new HttpSessionRequestCache();
+        requestCache.setRequestMatcher(new AndRequestMatcher(
+            new AntPathRequestMatcher("/**", "GET"),
+            new NegatedRequestMatcher(new AntPathRequestMatcher("/api/**")),
+            new NegatedRequestMatcher(new RequestHeaderRequestMatcher("HX-Request"))));
+        http.requestCache().requestCache(requestCache);
+    }
+
     @Override
     protected void configure(HttpSecurity http) throws Exception {
         http.headers().addHeaderWriter(new StaticHeadersWriter("Referrer-Policy", "no-referrer"));
+        configureLogin(http);
         http.authorizeRequests()
             .antMatchers("/", "/login", "/assets/**").permitAll()
             .antMatchers("/admin/**", "/api/admin/**", "/files/admin/**")

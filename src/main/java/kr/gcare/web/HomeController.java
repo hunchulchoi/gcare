@@ -1,17 +1,24 @@
 package kr.gcare.web;
 
+import kr.gcare.security.MemberAuthenticator;
 import kr.gcare.security.MemberPrincipal;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.Authentication;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @Controller
 public class HomeController {
     private final NavigationCatalog navigation;
-    @Autowired public HomeController(NavigationCatalog navigation) { this.navigation = navigation; }
+    private final ObjectProvider<MemberAuthenticator> authenticators;
+    @Autowired public HomeController(NavigationCatalog navigation, ObjectProvider<MemberAuthenticator> authenticators) {
+        this.navigation = navigation;
+        this.authenticators = authenticators;
+    }
     @GetMapping("/")
     public String home() {
         return "home";
@@ -25,8 +32,12 @@ public class HomeController {
     }
 
     @GetMapping("/login")
-    public String login(HttpServletResponse response) {
-        response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+    public String login(@RequestParam(name = "error", required = false) String error,
+                        HttpServletResponse response, Model model) {
+        boolean available = authenticators.getIfAvailable() != null;
+        if (!available) response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        model.addAttribute("loginAvailable", available);
+        model.addAttribute("loginFailed", error != null);
         return "login";
     }
 

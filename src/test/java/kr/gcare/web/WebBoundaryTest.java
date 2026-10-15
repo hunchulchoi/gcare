@@ -152,9 +152,13 @@ public class WebBoundaryTest {
         assertTrue("Authenticated session must be invalidated", session.isInvalid());
     }
 
-    @Test public void loginDoesNotPretendSsoIsConnected() throws Exception {
+    @Test public void loginWithoutAuthenticatorFailsClosedWithoutForm() throws Exception {
         mvc.perform(get("/login")).andExpect(status().isServiceUnavailable())
-            .andExpect(content().string(containsString("통합 로그인 연계 준비 중")));
+            .andExpect(content().string(containsString("로그인을 사용할 수 없습니다")))
+            .andExpect(content().string(not(containsString("name=\"password\""))));
+        mvc.perform(post("/login").param("loginId", "member").param("password", "synthetic").with(csrf()))
+            .andExpect(status().isFound()).andExpect(redirectedUrl("/login?error"))
+            .andExpect(org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated());
     }
 
     @Test public void childPageWithoutPersistenceShowsUnavailableInsteadOfWorkingForm() throws Exception {
