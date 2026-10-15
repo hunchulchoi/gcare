@@ -1,6 +1,6 @@
 package kr.gcare.persistence.review;
 
-import java.util.List;
+import java.util.*;
 import javax.persistence.*;
 import javax.persistence.criteria.*;
 import org.springframework.stereotype.Repository;
@@ -20,5 +20,16 @@ public class ReviewExpiryRepository {
     public long count(ReviewExpirySearch search) {
         CriteriaBuilder b=entityManager.getCriteriaBuilder();CriteriaQuery<Long> q=b.createQuery(Long.class);Root<ReviewDecision> r=q.from(ReviewDecision.class);
         q.select(b.count(r)).where(search.conditions(b,q,r));return entityManager.createQuery(q).getSingleResult();
+    }
+    /** Whether the caregiver has a current (latest per item) approval ending on {@code validTo}. */
+    public boolean hasCurrentExpiry(String memberId,String validTo){return count(ReviewExpirySearch.forMember(memberId,validTo))>0;}
+    /** Dispatch statuses per notice business key. A key whose event has no dispatch maps to an empty set; an unknown key is absent. */
+    public Map<String,Set<String>> noticeStatuses(Collection<String> keys) {
+        Map<String,Set<String>> result=new HashMap<>();if(keys.isEmpty())return result;
+        for(String key:entityManager.createQuery("select e.businessSendKey from NotificationEvent e where e.businessSendKey in :k",String.class).setParameter("k",keys).getResultList())
+            result.put(key,new HashSet<String>());
+        for(Object[] row:entityManager.createQuery("select d.event.businessSendKey,d.status from NotificationDispatch d where d.event.businessSendKey in :k",Object[].class).setParameter("k",keys).getResultList())
+            result.get((String)row[0]).add((String)row[1]);
+        return result;
     }
 }
