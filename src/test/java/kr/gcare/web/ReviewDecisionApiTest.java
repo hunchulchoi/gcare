@@ -362,7 +362,7 @@ public class ReviewDecisionApiTest {
     }
     @Test public void replayOfLegacyDecisionDoesNotInventAnUnrecordedNotificationEvent() throws Exception {
         String id=UUID.randomUUID().toString();ObjectNode n=input("REJECT",null);JsonNode original=write(id,n,201);
-        jdbc.update("delete from gcare_notification_event where review_decision_id=?",id);
+        jdbc.update("delete from gcare_notification_attempt");jdbc.update("delete from gcare_notification_dispatch");jdbc.update("delete from gcare_notification_event where review_decision_id=?",id);
         assertEquals(original,write(id,n,200));assertEquals(0,notificationEvents("").get("total").asInt());
         write(UUID.randomUUID().toString(),input("SUPPLEMENT",id),201);assertEquals(1,notificationEvents("").get("total").asInt());
     }

@@ -886,38 +886,22 @@ RED는 API404였다. 구현 중 Java8 Criteria from의 서로 다른 Class 조�
 
 최신 JDK8 clean verify Java150건 실패/오류/스킵0·WAR, 기존 JS54건 통과. WAR 작성본/사본/컨트롤러 포함·H2/fixture/테스트 제외를 확인했다. 합성 H2/MVC/Security/JPA 검증이고 운영 DB/잠금/마이그레이션·관리자 작성 UI/브라우저·기관/업체 승인·변수/본문 렌더링·불변 적용 템플릿·Dispatch/Attempt/연락처/업체/재시도·실제 발송은 남아 있다. 작성본을 실제 발송 템플릿으로 참조하지 않는다. 운영 자동 DDL·`.env`/운영 DB 접속·실제 발송은 수행하지 않았다.
 
-#### NotificationDispatch (업무 발송 단위, 멱등·후속 설계)
+#### 키 규약: Event · Dispatch · Attempt (ICARE-42 구현)
 
-| 속성 | PK/FK | 필수 | 논리 타입 | 설명 |
-| --- | --- | --- | --- | --- |
-| dispatchId | PK | Y | string | |
-| businessSendKey | UK | Y | string | 멱등 키. 예: `MATCH_APPROVED:{matchRequestId}`. 동일 업무 발송 1건 |
-| businessEventId | | Y | string | 유발 업무 이벤트 ID(MatchEvent.eventId 또는 동등 업무 키) |
-| channel | | Y | string | 알림톡/SMS 등 |
-| templateCode | | Y | string | |
-| templateVersion | | Y | int | 템플릿 버전 |
-| recipientMemberId | FK→Member | Y | string | |
-| matchRequestId | FK→MatchRequest | C | string | 매칭 연관 시 |
-| sendMode | | Y | string | `AUTO` \| `ADMIN` |
-| createdAt | | Y | timestamptz | 업무 발송 레코드 생성 |
+- **Event** = 업무 발생 1건. `gcare_notification_event.business_send_key`(UK)는 이벤트 단위 멱등 키이며 수신자·채널을 구분하지 않는다. 예: `REVIEW_ITEM_DECIDED:{decisionId}`.
+- **Dispatch** = (event, 수신자, 채널)당 1건의 전달. `gcare_notification_dispatch`의 유일 제약 `uk_notification_dispatch_target(event_id, recipient_member_id, channel)`가 Dispatch 단위 멱등 키다. 같은 이벤트·수신자·채널의 두 번째 Dispatch는 DB가 막는다. 재시도·재처리는 새 Dispatch를 만들지 않는다.
+- **Attempt** = Dispatch의 시도 1회. `gcare_notification_attempt`는 append-only이며 `uk_notification_attempt_no(dispatch_id, attempt_no)`로 순번을 보장하고 `parent_attempt_id`로 직전 시도를 잇는다.
+- **SMS 대체발송** = 실패한 ALIMTALK Dispatch를 `fallback_of_dispatch_id`로 가리키는, 채널 SMS의 새 Dispatch. 같은 (event, 수신자, SMS)는 유일 제약으로 1건뿐이다.
 
-동일 `businessSendKey`로 두 번째 Dispatch를 만들지 않는다(멱등).
+위 규약에 따라 앞서 이 문서와 [알림 발송 정책 초안](notification-dispatch.md)이 Dispatch에 둔다고 적은 `businessSendKey` UK는 Event의 UK(이벤트 단위)와 Dispatch의 복합 UK(전달 단위)로 나누어 해석한다.
 
-#### NotificationAttempt (개별 시도·재처리)
+**NotificationDispatch** 컬럼: dispatch_id(PK), event_id(FK, 불변), channel(`ALIMTALK`\|`SMS`, 불변), recipient_member_id(회원 참조만, 연락처 미저장, 불변), fallback_of_dispatch_id(FK, 선택), status(`PENDING`\|`SENDING`\|`SENT`\|`FAILED`\|`GIVEN_UP`), attempt_count(업체에 실제로 보낸 횟수), next_attempt_at, claimed_at, last_result_code, last_result_message, version(낙관적 잠금), created_at, updated_at.
 
-| 속성 | PK/FK | 필수 | 논리 타입 | 설명 |
-| --- | --- | --- | --- | --- |
-| attemptId | PK | Y | string | 시도마다 새 행 |
-| dispatchId | FK→NotificationDispatch | Y | string | |
-| parentAttemptId | FK→NotificationAttempt | C | string | 원발송은 NULL. 재처리는 직전(또는 루트) 시도 FK |
-| attemptNo | | Y | int | dispatch 내 1..N. UK(dispatchId, attemptNo) |
-| result | | Y | string | 후보: `PENDING` \| `SUCCESS` \| `FAILURE` |
-| errorDetail | | N | string | |
-| providerResponseRef | | N | string | 업체 응답 참조 |
-| requestedAt | | Y | timestamptz | |
-| finishedAt | | C | timestamptz | |
+- `PENDING` 미시도 또는 발송기 비활성 대기, `SENDING` 작업자가 선점, `FAILED` 실패 후 재시도 대기, `SENT` 종료(성공), `GIVEN_UP` 종료(영구 실패·최대 횟수 초과·연락처 없음).
 
-재시도 정책: 새 Attempt 행을 append하고 `parentAttemptId`로 체인을 잇는다. Dispatch의 `businessSendKey`는 그대로 두고 시도만 증가시킨다. “성공 후 동일 키 재발송” 허용 여부는 운영 정책 **미확정**(실패 재처리와 구분).
+**NotificationDispatchAttempt** 컬럼: attempt_id(PK), dispatch_id(FK), attempt_no, parent_attempt_id, result(`SENT`\|`FAILED`\|`NOT_SENT`), result_code, result_message(번호열·이메일 마스킹 후 200자), vendor_ref, requested_at, finished_at. `NOT_SENT`는 업체 미설정으로 아무것도 보내지 않은 기록이며 재시도 횟수에 포함하지 않는다. 연락처·메시지 본문은 어떤 컬럼에도 저장하지 않는다.
+
+Dispatch는 이벤트와 같은 트랜잭션에서 생성한다(outbox, `NotificationEventRepository.insert`). 이벤트가 롤백되면 Dispatch도 롤백된다. 발송은 이 트랜잭션 밖의 `NotificationDispatchService.processDue`가 수행한다. 동작·설정·가정은 [발송 정책 초안 6절](notification-dispatch.md#6-구현-체크포인트-icare-42-dispatch-attempt-발송기)을 따른다.
 
 #### AdminAuditLog
 

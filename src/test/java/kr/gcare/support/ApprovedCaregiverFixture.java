@@ -66,7 +66,7 @@ public final class ApprovedCaregiverFixture {
     }
     public void cleanup(){clearData();environment.getPropertySources().remove(POLICY);}
     public void clearData() {
-        for(String table:Arrays.asList("gcare_notification_event","gcare_review_decision","gcare_profile_submission_credential","gcare_profile_revision",
+        for(String table:Arrays.asList("gcare_notification_attempt","gcare_notification_dispatch","gcare_notification_event","gcare_review_decision","gcare_profile_submission_credential","gcare_profile_revision",
                 "gcare_profile_working","gcare_review_category_event","gcare_review_category_pub","gcare_review_category"))
             if(!jdbc.queryForList("select table_name from information_schema.tables where table_name=?",table.toUpperCase(Locale.ROOT)).isEmpty())jdbc.update("delete from "+table);
     }
