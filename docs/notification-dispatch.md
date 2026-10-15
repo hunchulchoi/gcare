@@ -177,4 +177,6 @@
 | 한쪽 확정 | `MATCH_CONFIRMED` | 상대 당사자 | `MATCH_CONFIRMED:{matchEventId}` | 상대방용 |
 | 마지막 확정(양측 확정 완료) | `MATCH_CONFIRMED` | 확정한 본인 | `MATCH_CONFIRMED:{matchEventId}:FINAL` | 없음 |
 
+승인 만료 안내(ICARE-15)는 관리자가 `POST /api/admin/review-expiries/notices`로 기록하며 `REVIEW_EXPIRY_NOTICE` 이벤트의 업무 키는 `REVIEW_EXPIRY_NOTICE:{memberId}:{validTo}`(수신자 돌보미, 같은 만료일 1회, 응답 미리보기는 배치당 1건)이다. 자동(예약) 발송은 스케줄러가 없어 제외한다.
+
 취소·자동취소·확정 후 취소 알림은 아직 만들지 않는다(정책 미합의, 2절 후보 표 참조). `NotificationEvent`의 `review_decision_id`는 심사 이벤트에만 값이 있고(null 허용, 유니크는 업무 키가 담당), 매칭 이벤트는 `match_request_id`, `match_event_id`를 가진다. 이벤트 목록 API는 심사 결정을 외부 조인하여 매칭 이벤트도 함께 조회한다(`businessEventId`는 결정 id 또는 매칭 이벤트 id). 운영 스키마는 DB 확정 후 승인된 마이그레이션으로 만든다.

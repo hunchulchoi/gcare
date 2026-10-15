@@ -142,7 +142,17 @@ Orca WebKit 합성 fixture에서 미설정 정책의 페이지/목록503·표 �
 
 ## 승인 만료자 조회 — ICARE-15 A
 
-`GET /api/admin/review-expiries`로 현재 항목 승인(`APPROVE` + `validTo` 존재)의 만료일 범위 조회를 제공한다. 최신 decision만 집계하며 덮어쓴 과거 승인은 제외한다. `noticeStatus`는 발송 미연결로 항상 `NONE`이다. 이름·생년월 회원 디렉터리 검색, 재승인 안내 실발송, 검색/요청 자격 반영, 관리자 HTML 메뉴(`/admin` 심사 만료자) 연결은 이번 슬라이스에 포함하지 않는다.
+`GET /api/admin/review-expiries`로 현재 항목 승인(`APPROVE` + `validTo` 존재)의 만료일 범위 조회를 제공한다. 최신 decision만 집계하며 덮어쓴 과거 승인은 제외한다. 이름·생년월 회원 디렉터리 검색은 회원 디렉터리가 없어 포함하지 않는다.
+
+### 만료 안내·D-day (ICARE-15 B)
+
+- **D-day**: 각 행에 `daysUntilExpiry`(Asia/Seoul 달력 기준 `validTo - 오늘`, 만료 후는 음수)를 반환하고 화면에 `D-n`/`D-day`/`D+n`으로 표시한다. `sort=daysUntilExpiry,asc|desc`는 `validTo` 정렬과 같다. `expiryStatus`도 같은 Asia/Seoul 오늘로 판정한다.
+- **안내 기록**: `POST /api/admin/review-expiries/notices`(ADMIN, CSRF)가 선택한 돌보미·만료일마다 `REVIEW_EXPIRY_NOTICE` 업무 이벤트를 아웃박스로 남긴다(수신자 돌보미, 알림톡 후 SMS 대체 등 발송 경로는 ICARE-42 파이프라인). 대상이 현재(최신 decision) 승인이며 `validTo`가 일치하는지 서버가 확인하고, 아니면 `NOT_CURRENT`로 건너뛴다.
+- **중복 차단 (개발 가정)**: 업무 키는 `REVIEW_EXPIRY_NOTICE:{memberId}:{validTo}`이고 유니크다. 같은 만료일에는 안내를 한 번만 기록하고 이후 요청은 `ALREADY_NOTIFIED`로 건너뛰므로 재제출·재시도가 중복을 만들지 않는다. 별도 시간 기반 쿨다운은 두지 않으며, 재승인으로 만료일이 바뀌면 새 키로 다시 안내할 수 있다. 발송 실패 재시도는 발송 이력(dispatch)의 재시도가 맡고 안내를 새로 만들지 않는다. 동시 요청이 겹치면 유니크 위반을 409 `REVIEW_EXPIRY_NOTICE_CONFLICT`로 돌려준다.
+- **안내 상태**: `noticeStatus`는 이벤트·dispatch에서 계산한다. `NONE`(이벤트 없음), `NOTIFIED`(`SENT` 또는 `DEMO_SENT` dispatch 존재), `FAILED`(발송 성공 없이 `FAILED`/`GIVEN_UP` 존재), `PENDING`(그 외 발송 대기). `noticeStatus` 필터를 제공한다.
+- **데모 미리보기**: 응답의 `notificationPreviews`는 새로 기록한 안내가 있고 발송기가 데모일 때 1건(내용이 같아 배치 대표)이며, 화면은 SweetAlert2 확인 뒤 `showDemoNotification`으로 보여준다.
+- **검색·요청 제한**: 만료된 돌보미는 `CaregiverApprovalService`가 승인으로 보지 않아 돌보미 검색과 신규 요청 대상에서 제외된다(`MatchRequestApiTest`의 만료 돌보미 요청 거절, `ReviewExpiryApiTest`의 `expiredDaysAreNegativeAndExpiredCaregiverIsNoLongerApproved`가 검증).
+- **제외·잔여**: 자동(예약) 만료 안내는 스케줄러가 없어 구현하지 않았다. 안내를 기록한 관리자 식별은 이벤트에 남지 않는다(필요 시 후속). 이름·생년월 검색은 회원 디렉터리 구현 후 연결한다.
 
 TDD: `ReviewExpiryApiTest` RED는 경로 404, GREEN은 범위·q·supersede 제외·비ADMIN 403·미인증 401·필수 필터 누락 400을 확인했다. 로그 `/tmp/gcare-review-expiry-red.log`, `/tmp/gcare-review-expiry-green.log`.
 
