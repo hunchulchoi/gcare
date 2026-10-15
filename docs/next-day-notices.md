@@ -101,7 +101,30 @@ WHERE mr.status = 'CONFIRMED'
 
 ---
 
-## 5. 관련 문서 및 교차 참조
+## 5. 구현 현황 (ICARE-33 v0)
+
+아래는 개발 가정에 따른 구현이며 공단 정책 합의 사항이 아니다. 4.1절의 `NEXT_DAY_*` 키 이름은 초안이고 구현은 알림 이벤트 키 형식(`{종류}:{matchRequestId}:NEXT_DAY`)을 쓴다.
+
+| 항목 | 구현 |
+| --- | --- |
+| 익일 처리 | `POST /api/admin/next-day-notices/process?date=yyyy-MM-dd`(ADMIN, 기본 오늘 Asia/Seoul). 전날 달력일에 돌봄이 끝난 `CONFIRMED` 매칭을 조회하고 매칭마다 현재 상태를 다시 읽어 확인한 뒤 이벤트를 만든다 |
+| 대상 | 실적 기록이 없으면 `ACTIVITY_REPORT_REMINDER`(돌보미), 후기가 완료되지 않았으면 `SATISFACTION_REVIEW_REMINDER`(이용자) |
+| 업무 키 | `ACTIVITY_REPORT_REMINDER:{matchRequestId}:NEXT_DAY`, `SATISFACTION_REVIEW_REMINDER:{matchRequestId}:NEXT_DAY`. 유니크라 재실행은 새 이벤트를 만들지 않는다 |
+| 응답 | 생성·건너뜀 건수(사유별), 종류별 데모 미리보기 |
+| 수동 독려 | [관리자 실적·후기 조회](admin-activity-reviews.md)의 "독려 발송"이 `POST /api/admin/next-day-notices/reminders`를 호출. 키 `...:MANUAL:{yyyyMMdd}`로 매칭·종류별 하루 1회 |
+| 실발송 | 데모 발송기만 있으며 실제 문자·알림톡은 보내지 않는다. 링크는 `/caregiver/match-requests`, `/user/match-requests` 목록으로 안내 |
+
+정책·운영 결정 대기 (구현하지 않음):
+- **발송 시각**: 실행 시점에 바로 이벤트를 만든다. 익일 10:00 같은 고정 시각, `careEndAt + 24시간` 중 무엇인지는 미합의다.
+- **야간 발송 제한**: 20:00~08:00 제한과 주말·공휴일 유예는 구현하지 않았다.
+- **복수일 기준**: `careEndAt` 날짜를 종료일로 보는 것은 개발 가정이다. 일별 발송과 최종 종료일 발송 중 선택은 미합의다.
+- **스케줄러**: 이 빌드에는 스케줄러가 없다. 하루 한 번 위 API를 호출하는 cron은 운영 결정 사항이며 호출 시각·계정·재시도는 정하지 않았다. 호출이 누락되면 `date`를 지정해 다시 호출하면 된다(중복 없음).
+- **N차 독려(3일·7일)와 최종 마감**: 원문에 없는 범위 외 후보로 남기고 구현하지 않았다.
+- **채널 대체 발송, 템플릿 문안**: ICARE-42/템플릿 관리 범위다.
+
+---
+
+## 6. 관련 문서 및 교차 참조
 
 - [돌보미 활동·미활동 실적 정책 초안 (ICARE-31)](activity-reports.md)
 - [사용자 이용·만족도·후기 정책 초안 (ICARE-32)](satisfaction-reviews.md)
