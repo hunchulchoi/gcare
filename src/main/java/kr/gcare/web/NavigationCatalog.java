@@ -41,6 +41,7 @@ public class NavigationCatalog {
             links.put("동의 관리","/account/consents");links.put("프로필·심사","/caregiver/profile");
             links.put("증빙 관리","/caregiver/credentials");links.put("일정 캘린더","/caregiver/calendar");
             links.put("받은 신청","/caregiver/match-requests");
+            links.put("활동 실적","/caregiver/activity-reports");
         }else if(role==MemberRole.USER){
             links.put("동의 관리","/account/consents");
             links.put("아이정보 관리","/user/children");
