@@ -1142,3 +1142,11 @@ ICARE-14의 [공개 범위 작성본 REST](review-categories.md#프로필-공개
 ## ImageDerivative 이미지 파생본 — ICARE-59
 
 `gcare_image_derivative`: derivative_id(UUID), owner_kind(현재 `CREDENTIAL`, 이후 업무 메모 첨부 등), owner_ref(원본 파일 식별자. 증빙은 버전별 `credential_id`), variant(`DISPLAY`·`THUMBNAIL`), media_type, width, height, byte_size, content_checksum(SHA-256), content_enc(원본과 같은 AES-GCM 암호문), created_at. 고유 제약 `uk_image_derivative_variant(owner_kind, owner_ref, variant)`가 동시 생성의 중복을 막는다. 소유 파일 FK는 여러 원본 테이블을 공유하기 위해 두지 않았으며 조회 권한은 원본 파일의 서비스 검사를 먼저 통과해야 한다. 원본은 변경하지 않는다. 스키마 자동 생성은 테스트 전용이고 운영 DB는 승인된 마이그레이션이 필요하다(미확정). 자세한 규칙은 [증빙 문서](credentials.md#이미지-표시용-리사이즈본섬네일--icare-59)를 따른다.
+
+## VoucherClaim · VoucherClaimItem 구현 매핑 — ICARE-39
+
+`gcare_voucher_claim`(헤더, 제출 시 스냅샷): claim_id(UUID PK), member_id, request_key(Idempotency-Key)와 `uk_voucher_claim_request(member_id, request_key)`, request_fingerprint(정렬한 이용내역 ID의 SHA-256, 같은 키 재전송 검증), status(현재 `SUBMITTED`), submitted_at, category_code·eligible_valid_from·eligible_valid_to·eligible_checked_on(제출 시 지원 대상자 스냅샷), account_version_id(제출 시 `VoucherAccount` 현재 버전 ID), total_amount, item_count. 헤더에 단일 금액 버전은 두지 않는다.
+
+`gcare_voucher_claim_item`(명세): claim_item_id(UUID PK), claim_id, **match_request_id `uk_voucher_claim_item_usage` 전역 UNIQUE**(동일 이용내역 중복 청구의 최종 DB 방어선), caregiver_id, care_start_at, care_end_at(돌봄 기간 스냅샷), category_code, amount_rule_id, amount_version, line_amount(제출 시 금액 스냅샷). 이후 금액 규칙·지원 분류가 바뀌어도 기존 명세는 변하지 않는다.
+
+논리 모델의 `VoucherAccountSnapshot`은 만들지 않았다. 입금계좌 버전(`gcare_voucher_account_version`)이 이미 불변이므로 헤더가 그 버전 ID를 참조한다(개발 가정, 계좌 증빙 참조 정책 합의 시 재검토). FK 제약과 운영 DDL은 DB 확정 후 마이그레이션에서 정한다.

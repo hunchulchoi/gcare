@@ -6,7 +6,7 @@
 | 이슈 | [ICARE-39](https://plane.devfor.link/zodiac/projects/9f792987-5f4e-4e1c-88de-3c86fe4c0fe5/issues/45d5c967-64e9-4dba-aed0-f9afec5fb06a/) |
 | 원문 | SFR-16 |
 | 논리 모델 | [data-model — VoucherClaim / ClaimItem](data-model.md#voucherclaim-헤더) |
-| 상태 | 미합의 쟁점 포함. 공단 최종 합의·운영 검수·Java/HTML 구현을 단정하지 않음 |
+| 상태 | 미합의 쟁점 포함. 공단 최종 합의·운영 검수를 단정하지 않음. 본인 청구 API v0은 [§8](#8-구현-결과--icare-39)과 같이 구현함 |
 | 기준 HEAD | `084458a` |
 
 ## 1. 목적과 범위
@@ -201,3 +201,37 @@
 4. ICARE-40/41과 상태·지급·관리자 조회 계약 맞춤.
 
 이 문서만으로 ICARE-39 Done·운영 배포·합의 완료를 주장하지 않는다.
+
+---
+
+## 8. 구현 결과 — ICARE-39
+
+본인 다건 청구 API v0을 구현했다. 계약은 [rest-api — 다건 바우처 청구](rest-api.md#다건-바우처-청구--icare-39-구현-v0), 저장 구조는 [data-model — VoucherClaim 구현 매핑](data-model.md#voucherclaim--voucherclaimitem-구현-매핑--icare-39)에 있다. §4.5의 가칭 경로는 `/api/user/voucher-claims`로 확정했다. 공단 합의·운영 검수·ICARE-40/41은 완료되지 않았다.
+
+### 8.1 게이트 순서와 중복 청구 보장
+
+1. USER 역할 → 요청 형식 → 필수 동의 → 같은 Idempotency-Key 재전송이면 기존 결과 반환.
+2. 지원 대상자(`VoucherEligibleUserService.isEligible`, Asia/Seoul 오늘) 아니면 403 `VOUCHER_CLAIM_NOT_ELIGIBLE`.
+3. 입금계좌 없음 409 `VOUCHER_ACCOUNT_REQUIRED`, 현재 계좌 버전의 최신 사본이 CLEAN이 아니면 409 `VOUCHER_ACCOUNT_PROOF_REQUIRED`. 청구 가능 목록 조회는 계좌 미준비에도 200이며 `account.reason`으로 안내한다.
+4. 분류 금액 규칙 없음 409 `VOUCHER_AMOUNT_RULE_MISSING`.
+5. 선택한 본인 `MatchRequest` 행을 ID 순서로 `PESSIMISTIC_WRITE` 잠근 뒤 청구 조건(`CONFIRMED`·양측 확정·돌봄 종료·본인 완료 `USED` 후기)과 기존 명세를 다시 확인한다. 한 건이라도 실패하면 전체 거절한다.
+6. 헤더와 명세를 한 트랜잭션에 저장한다.
+
+중복 청구 방어는 3중이다. (a) 서비스의 행 잠금 후 재확인, (b) `gcare_voucher_claim_item.match_request_id` 전역 UNIQUE(최종 방어선), (c) 같은 회원·같은 키의 `uk_voucher_claim_request`. 유니크 위반이 나면 컨트롤러가 새 트랜잭션에서 같은 키의 기존 청구를 찾아 200으로 재생하고, 없으면 409 `VOUCHER_USAGE_ALREADY_CLAIMED`를 반환한다. 동시 제출 테스트에서 같은 이용내역을 4개 스레드가 다른 키로 제출해도 청구 1건·명세 2건만 남고 나머지는 409이며, 같은 키 3개 동시 재전송은 청구 1건과 같은 `claimId`를 반환한다.
+
+### 8.2 금액·스냅샷 규칙 (개발 가정)
+
+- 명세 금액은 **제출 시점**에 청구자의 지원 분류에서 가장 높은 버전의 미보관(`archivedAt` 없음) `VoucherAmountRule`로 정해 `amountRuleId`·`amountVersion`·`lineAmount`로 저장한다. 이용일 기준 버전 선택은 적용기간 정책이 없어 하지 않았다. 한 이용내역당 규칙 금액 1회(고정 금액, 시간·자녀 수 산식 없음)이며 헤더 `totalAmount`는 합계다.
+- 지원 대상자 분류 코드와 유효기간, 확인한 날짜, 입금계좌 버전 ID, 돌봄 기간·돌보미 식별자를 제출 시점 값으로 보존해 이후 변경과 무관하게 청구 조건을 재현한다.
+- 한 청구는 최대 50건이다.
+- 이용(`usageFlag=USED`) 후기만 청구할 수 있다. 미이용은 제외한다(§5.1 활동/이용 불일치 판정과 §5.2 실적 필수 여부는 정책대기라 비교하지 않는다).
+- 계좌 동의 철회 시 청구 차단, 계좌사본 재검사 만료는 정책대기라 제출 시 재검사하지 않는다.
+- 청구 상태는 `SUBMITTED` 하나뿐이다. 취소·재청구(§5.3), 관리자 조회·심사(ICARE-40), 지급(ICARE-41)은 제공하지 않으며 정책대기다.
+
+### 8.3 후기 연계
+
+후기 응답의 `voucherClaimEligible`은 지원 대상자(오늘)·완료 `USED` 후기·미청구를 모두 만족할 때 true다. 계좌 준비 여부는 이용내역 단위 사실이 아니므로 반영하지 않는다.
+
+### 8.4 미검증
+
+운영 DB 제품·DDL, 실제 DB에서의 잠금·유니크 동작(테스트는 H2), 브라우저 실제 조작, 공단 정책 합의는 검증하지 않았다.

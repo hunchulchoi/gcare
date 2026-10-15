@@ -1,9 +1,11 @@
 package kr.gcare.service;
 
+import java.time.LocalDate;
 import java.util.*;
 import java.nio.charset.StandardCharsets;
 import kr.gcare.persistence.satisfaction.*;
 import kr.gcare.persistence.match.MatchRequest;
+import kr.gcare.persistence.voucher.VoucherClaimRepository;
 import kr.gcare.security.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -17,8 +19,10 @@ public class SatisfactionReviewService {
     private static final String TEXT_FIELD="satisfactionReviewText";
     private final SatisfactionReviewRepository repository;private final AccessPolicy access;
     private final ConsentService consents;private final SensitiveFieldCipher cipher;
-    public SatisfactionReviewService(SatisfactionReviewRepository repository,AccessPolicy access,ConsentService consents,SensitiveFieldCipher cipher){
-        this.repository=repository;this.access=access;this.consents=consents;this.cipher=cipher;
+    private final VoucherEligibleUserService voucherUsers;private final VoucherClaimRepository claims;
+    public SatisfactionReviewService(SatisfactionReviewRepository repository,AccessPolicy access,ConsentService consents,SensitiveFieldCipher cipher,
+            VoucherEligibleUserService voucherUsers,VoucherClaimRepository claims){
+        this.repository=repository;this.access=access;this.consents=consents;this.cipher=cipher;this.voucherUsers=voucherUsers;this.claims=claims;
     }
     @Transactional public Map<String,Object> create(Authentication auth,String id,SatisfactionReviewInput input) {
         String actor=actor(auth);identifier(id);consents.requireRequiredConsents(auth);
@@ -67,12 +71,17 @@ public class SatisfactionReviewService {
                 if(Character.isISOControl(character)&&character!='\n'&&character!='\r'&&character!='\t')throw new SatisfactionReviewFailure(400,"INVALID_REVIEW_TEXT");}
         }
     }
+    /** Same rule as the claimable usage list (ICARE-39): approved voucher user today, completed USED review, not yet claimed. Account readiness is not part of it. */
+    private boolean claimable(SatisfactionReview review) {
+        return review.isCompleted()&&"USED".equals(review.getUsageFlag())&&voucherUsers.isEligible(review.getReviewerMemberId(),LocalDate.now(VoucherClaimService.ZONE))
+            &&!claims.isClaimed(review.getMatchRequestId());
+    }
     private Map<String,Object> view(SatisfactionReview review) {
         Map<String,Object> view=new LinkedHashMap<>();view.put("matchRequestId",review.getMatchRequestId());view.put("reviewerMemberId",review.getReviewerMemberId());
         view.put("caregiverId",review.getCaregiverId());view.put("usageFlag",review.getUsageFlag());view.put("unusedReasonCode",review.getUnusedReasonCode());view.put("score",review.getScore());
         view.put("reviewText",cipher.decrypt(review.getReviewText(),review.getMatchRequestId(),review.getReviewerMemberId(),TEXT_FIELD));
         view.put("completed",review.isCompleted());view.put("reviewedAt",review.getReviewedAt());view.put("completedAt",review.getCompletedAt());
         view.put("createdAt",review.getCreatedAt());view.put("updatedAt",review.getUpdatedAt());view.put("editable",false);view.put("policyFinal",false);
-        view.put("voucherClaimEligible",false);view.put("voucherPolicyConnected",false);return view;
+        view.put("voucherClaimEligible",claimable(review));view.put("voucherPolicyConnected",true);return view;
     }
 }
