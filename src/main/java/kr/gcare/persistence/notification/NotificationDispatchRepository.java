@@ -35,6 +35,12 @@ public class NotificationDispatchRepository {
         NotificationDispatch created=new NotificationDispatch(entityManager.getReference(NotificationEvent.class,eventId),recipientMemberId,channel,fallbackOf,now);
         entityManager.persist(created);entityManager.flush();return created;
     }
+    /** The primary (first by channel name) dispatch of an event, or null. Used to build the demo preview for an action response. */
+    public NotificationDispatch firstOf(String eventId) {
+        List<NotificationDispatch> rows=entityManager.createQuery("select d from NotificationDispatch d where d.event.eventId=:e order by d.channel, d.dispatchId",NotificationDispatch.class)
+            .setParameter("e",eventId).setMaxResults(1).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
     public NotificationDispatch find(String dispatchId){return entityManager.find(NotificationDispatch.class,dispatchId);}
     public List<String> dueIds(Date now,int limit) {
         return entityManager.createQuery("select d.dispatchId from NotificationDispatch d where d.status in ('PENDING','FAILED') and d.nextAttemptAt<=:now order by d.nextAttemptAt, d.dispatchId",String.class)

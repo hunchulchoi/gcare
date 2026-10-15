@@ -83,3 +83,7 @@ test('app registers the work-note module through the page lifecycle',()=>{
   const app=readFileSync(new URL('../src/main/frontend/app.js',import.meta.url),'utf8');
   assert.match(app,/import \{ registerWorkNotes \} from '\.\/work-notes\.js';/);assert.match(app,/\['\[data-work-notes\]',registerWorkNotes\]/);
 });
+test('match transition stages have Korean labels',()=>{
+  const labels={MATCH_REQUESTED:/돌봄 신청/,MATCH_CANCELLED:/신청 취소/,MATCH_APPROVED:/돌보미 승인/,MATCH_DECLINED:/돌보미 거절/,MATCH_CONFIRMED_USER:/이용자 확정/,MATCH_CONFIRMED_CAREGIVER:/돌보미 확정/};
+  for(const [stage,pattern] of Object.entries(labels))assert.match(workNoteMeta(note({stage})),pattern);
+});

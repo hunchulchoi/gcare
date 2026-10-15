@@ -26,8 +26,9 @@ public class ReviewDecisionService {
     private final NotificationEventRepository notifications;
     private final WorkNoteService notes;
     private final CaregiverPublicProfileService publicProfiles;
-    public ReviewDecisionService(ReviewDecisionRepository repository,ReviewCategoryRepository categories,AccessPolicy access,SensitiveFieldCipher cipher,Environment environment,NotificationEventRepository notifications,WorkNoteService notes,CaregiverPublicProfileService publicProfiles) {
-        this.publicProfiles=publicProfiles;this.repository=repository;this.categories=categories;this.access=access;this.cipher=cipher;this.environment=environment;
+    private final ActionNotifier notifier;
+    public ReviewDecisionService(ReviewDecisionRepository repository,ReviewCategoryRepository categories,AccessPolicy access,SensitiveFieldCipher cipher,Environment environment,NotificationEventRepository notifications,WorkNoteService notes,CaregiverPublicProfileService publicProfiles,ActionNotifier notifier) {
+        this.notifier=notifier;this.publicProfiles=publicProfiles;this.repository=repository;this.categories=categories;this.access=access;this.cipher=cipher;this.environment=environment;
         this.notifications=notifications;this.notes=notes;
     }
     public static final class Saved {
@@ -98,7 +99,7 @@ public class ReviewDecisionService {
         if(replay!=null) {
             if(!source.equals(replay.getSubmission().getSubmissionId())||!actor.equals(replay.getReviewerMemberId())||!matches(replay,i)
                     ||!notes.matchesLinked(WorkNoteSubjectType.REVIEW_DECISION,id,id,i.note))throw failure(409,"REVIEW_DECISION_KEY_CONFLICT");
-            return new Saved(view(replay),false);
+            Map<String,Object> again=view(replay);again.put("notificationPreviews",Collections.emptyList());return new Saved(again,false);
         }
         String policy=policyVersion(),mode=validityMode();
         if(policy==null||mode==null)throw failure(503,"REVIEW_DECISION_POLICY_UNAVAILABLE");
@@ -123,10 +124,14 @@ public class ReviewDecisionService {
         long number=previous==null?1:Math.addExact(previous.getDecisionNo(),1);
         byte[] reason=cipher.encrypt(i.reason,id,submitted.getMemberId(),"reviewDecisionReason");
         ReviewDecision decision=new ReviewDecision(id,submitted,criteria,target,previous,item,number,i.result,reason,policy,actor,i.validFrom,i.validTo);
-        repository.insert(decision);notifications.insert(new NotificationEvent(decision));
+        repository.insert(decision);NotificationEvent event=new NotificationEvent(decision);notifications.insert(event);
         publicProfiles.publishIfApproved(submitted.getMemberId());
         notes.appendLinked(actor,"ADMIN",WorkNoteSubjectType.REVIEW_DECISION,id,ProfileSubmissionNoteSubjects.caseKey(source),"REVIEW_"+i.result,id,i.note);
-        return new Saved(view(decision),true);
+        Map<String,Object> saved=view(decision);
+        // Demo only: the content of the notice the caregiver will receive, so the reviewer can see what it says. No contact or recipient id.
+        Map<String,Object> preview=notifier.preview(event.getEventId(),event.getEventKind(),"CAREGIVER");
+        saved.put("notificationPreviews",preview==null?Collections.emptyList():Collections.singletonList(preview));
+        return new Saved(saved,true);
     }
     private boolean matches(ReviewDecision d,ReviewDecisionInput i) {
         return d.getPublication().getCode().equals(i.categoryCode)&&d.getPublication().getPublicationId().equals(i.categoryPublicationId)

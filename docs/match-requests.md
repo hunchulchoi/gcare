@@ -75,3 +75,10 @@
 - GREEN(화면): `npm run -s test:ui` 119건 실패 0(기준선 107건 + 신규 12건).
 - 회귀: JDK8 `./mvnw -B verify` 373건 실패/오류/스킵 0(기준선 371건 + 신규 2건), BUILD SUCCESS. 첫 전체 실행 한 번은 다른 작업과 겹친 환경에서 테스트 JVM이 응답 없이 멈춰 중단했고, 같은 트리에서 재실행해 통과했다.
 - 미검증: 실제 TanStack table-core 번들·실제 브라우저·htmx 교체에서의 동작, 운영 DB의 `lower(...) like` 인덱스·성능은 확인하지 않았다. 화면 테스트는 DOM과 table-core를 대역으로 사용한다.
+
+## 업무 기록 메모와 데모 알림 — ICARE-58 체크포인트 2 · ICARE-42
+
+- 신청(`POST /api/match-requests`)은 본문에 선택 `note`를 받고, `cancel`, `approve`, `decline`, `confirm`(이용자·돌보미)은 본문 없이 또는 `{ "note": {"body","visibility"} }`로 호출한다. 메모는 전이가 만든 MatchEvent에 연결되어 같은 트랜잭션에 저장된다. 상세와 단계 코드, 확정 재전송 규칙은 [업무 기록](work-notes.md#체크포인트-2--매칭-단계-연결-icare-58)을 따른다.
+- 오류: 400 `INVALID_MATCH_NOTE`(메모 본문·공개 범위 오류), 409 `MATCH_NOTE_CONFLICT`(확정 재전송 메모가 원 메모와 다름), 메모 저장 실패 시 전이 롤백 409 `MATCH_WRITE_CONFLICT`.
+- 응답에 `notificationPreviews`가 추가된다(데모 발송기일 때 상대방용 미리보기, 아니면 빈 배열). 이벤트 종류·업무 키는 [알림 발송 경로 8절](notification-dispatch.md#8-데모-알림-표시와-매칭-이벤트-icare-42)을 따른다.
+- 화면: 두 목록의 확인창에 선택 메모와 공개 범위, 행별 "업무 기록" 링크, 성공 뒤 데모 알림 대화상자.

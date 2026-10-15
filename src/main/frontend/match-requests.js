@@ -1,5 +1,7 @@
 /** Match request lists for users (own applications) and caregivers (received applications): TanStack core table with server filters, search, sort and decision/confirm actions. */
 import { formatTime } from './care-demand-snapshots.js';
+import { WORK_NOTE_MAX, WORK_NOTE_VISIBILITY, workNoteInputError } from './work-notes.js';
+import { showDemoNotification } from './demo-notification.js';
 
 export const stateLabels = { REQUESTED: '요청 중', APPROVED: '승인', CONFIRMED: '확정', CANCELLED: '취소' };
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -8,7 +10,66 @@ const errorCodes = {
   MATCH_ALREADY_CONFIRMED: '같은 아이와 일정으로 이미 확정된 매칭이 있어 확정할 수 없습니다.',
   MATCH_NOT_CONFIRMABLE: '현재 상태에서는 확정할 수 없습니다. 목록을 다시 확인해 주세요.',
   MATCH_NOT_CANCELLABLE: '요청 중인 신청만 취소할 수 있습니다. 목록을 다시 확인해 주세요.',
+  INVALID_MATCH_NOTE: '메모 내용과 공개 범위를 확인해 주세요.',
+  MATCH_NOTE_CONFLICT: '이미 같은 단계에 다른 내용의 메모가 기록되어 있습니다. 업무 기록을 확인해 주세요.',
 };
+
+/**
+ * Optional memo fields shown in the confirmation dialog. Built from text nodes only. An empty memo means no note is sent.
+ * Sensitive-content patterns are deliberately not blocked (policy undecided); the dialog only warns.
+ */
+export function buildNoteForm(doc, prefix) {
+  const root = doc.createElement('div');
+  root.className = 'match-note-form';
+  root.style.textAlign = 'left';
+  const label = doc.createElement('label');
+  label.htmlFor = `${prefix}-body`;
+  label.textContent = '업무 기록 메모 (선택)';
+  const body = doc.createElement('textarea');
+  body.id = `${prefix}-body`;
+  body.name = 'body';
+  body.rows = 4;
+  body.maxLength = WORK_NOTE_MAX;
+  body.className = 'krds-input';
+  body.style.width = '100%';
+  body.setAttribute('aria-describedby', `${prefix}-warning`);
+  const group = doc.createElement('fieldset');
+  const legend = doc.createElement('legend');
+  legend.textContent = '공개 범위';
+  group.append(legend);
+  const radios = {};
+  for (const [value, text] of Object.entries(WORK_NOTE_VISIBILITY)) {
+    const wrap = doc.createElement('div');
+    const radio = doc.createElement('input');
+    radio.type = 'radio';
+    radio.name = `${prefix}-visibility`;
+    radio.id = `${prefix}-${value}`;
+    radio.value = value;
+    radio.checked = value === 'PUBLIC';
+    const radioLabel = doc.createElement('label');
+    radioLabel.htmlFor = radio.id;
+    radioLabel.textContent = text;
+    wrap.append(radio, radioLabel);
+    group.append(wrap);
+    radios[value] = radio;
+  }
+  const warning = doc.createElement('p');
+  warning.id = `${prefix}-warning`;
+  warning.textContent = '공개 메모는 상대 당사자에게 보입니다. 연락처·상세주소·아이 민감정보 등 개인정보를 적지 마세요. 저장 후에는 수정·삭제할 수 없습니다.';
+  root.append(label, body, group, warning);
+  return { element: root, focusTarget: body, read: () => ({ body: body.value, visibility: radios.INTERNAL.checked ? 'INTERNAL' : 'PUBLIC' }) };
+}
+/** The note to send with a transition: null when the memo is empty, an error message when invalid. */
+export function noteFromInput(input) {
+  if (!input || !String(input.body ?? '').trim()) return { note: null };
+  const error = workNoteInputError(input);
+  return error ? { error } : { note: { body: input.body, visibility: input.visibility } };
+}
+/** Demo notification previews of an action response: at most two well-formed objects. */
+export function responsePreviews(value) {
+  return Array.isArray(value?.notificationPreviews)
+    ? value.notificationPreviews.filter(preview => preview && typeof preview === 'object' && typeof preview.title === 'string').slice(0, 2) : [];
+}
 
 function localDay(value, offset) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
@@ -124,6 +185,7 @@ function register(config, doc, dialog) {
   let writeController;
   let debounce;
   let popup = null;
+  let demoOpen = false;
 
   const table = core.createTable({
     columns, data: [], state: {}, rowCount: 0, getCoreRowModel: core.getCoreRowModel(),
@@ -184,7 +246,7 @@ function register(config, doc, dialog) {
         else if (column.id === 'actions') {
           const td = doc.createElement('td');
           const available = config.actions.filter(action => action.eligible(row));
-          if (!available.length) td.textContent = '—';
+          if (!available.length && !root.dataset.notesUrl) td.textContent = '—';
           for (const action of available) {
             const button = doc.createElement('button');
             button.type = 'button';
@@ -194,6 +256,14 @@ function register(config, doc, dialog) {
             button.textContent = action.label;
             button.setAttribute('aria-label', `${row.caregiverId} ${formatTime(row.careStartAt)} 신청 ${action.label}`);
             td.append(button);
+          }
+          if (root.dataset.notesUrl) {
+            const link = doc.createElement('a');
+            link.className = 'krds-btn small secondary';
+            link.href = `${root.dataset.notesUrl}/${encodeURIComponent(row.matchRequestId)}/work-notes`;
+            link.textContent = '업무 기록';
+            link.setAttribute('aria-label', `${row.caregiverId} ${formatTime(row.careStartAt)} 신청 업무 기록`);
+            td.append(link);
           }
           tr.append(td);
         } else {
@@ -303,19 +373,36 @@ function register(config, doc, dialog) {
     try {
       const headers = csrfHeaders();
       let decision;
+      const form = buildNoteForm(doc, `match-note-${action.key}`);
+      const content = doc.createElement('div');
+      const summary = doc.createElement('p');
+      summary.textContent = `${formatTime(row.careStartAt)} ~ ${formatTime(row.careEndAt)}${action.text ? ` · ${action.text}` : ''}`;
+      content.append(summary, form.element);
       try {
         decision = await dialog.fire({
-          title: action.title, text: `${formatTime(row.careStartAt)} ~ ${formatTime(row.careEndAt)}${action.text ? ` · ${action.text}` : ''}`,
-          showCancelButton: true, returnFocus: false, didOpen: node => { popup = node; },
+          title: action.title, html: content, showCancelButton: true, returnFocus: false,
+          didOpen: node => { popup = node; form.focusTarget.focus?.(); },
+          // The memo is validated while the dialog is open so a mistake keeps the text instead of sending a failing request.
+          preConfirm: () => {
+            const checked = noteFromInput(form.read());
+            if (checked.error) {
+              dialog.showValidationMessage?.(checked.error);
+              return false;
+            }
+            return checked;
+          },
         });
       } finally {
         popup = null;
       }
       if (!active || locked || decision?.isConfirmed !== true) return;
+      const note = decision.value?.note ?? null;
       confirmed = true;
       sent = true;
+      const writeHeaders = note ? { ...headers, 'Content-Type': 'application/json' } : headers;
       const response = await fetch(`${root.dataset.apiUrl}/${encodeURIComponent(id)}/${action.path}`, {
-        method: 'POST', credentials: 'same-origin', headers, signal: writeController.signal,
+        method: 'POST', credentials: 'same-origin', headers: writeHeaders, signal: writeController.signal,
+        ...(note ? { body: JSON.stringify({ note }) } : {}),
       });
       if (!active) return;
       if (response.status === 401 || response.status === 403) {
@@ -328,6 +415,16 @@ function register(config, doc, dialog) {
       if (!value || value.matchRequestId !== id || !Object.prototype.hasOwnProperty.call(stateLabels, value.status)
           || (action.expect && value.status !== action.expect)) throw new Error('RESPONSE');
       const loaded = await load();
+      // Demo build: show what the counterpart would be notified; nothing is actually sent.
+      for (const preview of responsePreviews(value)) {
+        if (!active || locked) break;
+        demoOpen = true;
+        try {
+          await showDemoNotification(preview, dialog, doc);
+        } finally {
+          demoOpen = false;
+        }
+      }
       if (active && !locked) say(action.done(value) + (loaded ? '' : ' 목록 조회는 실패했습니다. 다시 조회해 주세요.'));
     } catch (error) {
       if (!active || locked || error.name === 'AbortError') return;
@@ -414,6 +511,7 @@ function register(config, doc, dialog) {
     writeController?.abort();
     clearTimeout(debounce);
     closePopup();
+    if (demoOpen) dialog.close?.();
     form.removeEventListener('submit', submit);
     form.removeEventListener('input', input);
     form.removeEventListener('change', change);

@@ -96,9 +96,12 @@ public class ReviewDecisionApiTest {
         JsonNode saved=write(first,approve,201);assertEquals("decision-admin",saved.get("reviewerMemberId").asText());
         assertEquals(publication,saved.get("categoryPublicationId").asText());assertEquals(submission,saved.get("submissionId").asText());
         assertEquals("합성 사유 <literal>",saved.get("reason").asText());assertEquals(1,saved.get("decisionNo").asInt());
-        assertEquals(saved,write(first,approve,200));
+        assertEquals(1,saved.get("notificationPreviews").size());assertTrue(saved.get("notificationPreviews").get(0).get("demo").asBoolean());
+        assertFalse(saved.get("notificationPreviews").toString().contains("decision-applicant"));
+        saved=withoutPreviews(saved);
+        assertEquals(saved,withoutPreviews(write(first,approve,200)));
         policy.put("gcare.review.decision-policy-version","decision-test-v2");
-        assertEquals(saved,write(first,approve,200));policy.put("gcare.review.decision-policy-version","decision-test-v1");
+        assertEquals(saved,withoutPreviews(write(first,approve,200)));policy.put("gcare.review.decision-policy-version","decision-test-v1");
         write(first,input("REJECT",null),409);write(UUID.randomUUID().toString(),input("SUPPLEMENT",null),409);
         JsonNode second=write(UUID.randomUUID().toString(),input("SUPPLEMENT",first),201);assertEquals(2,second.get("decisionNo").asInt());
         jdbc.update("update gcare_review_category set name='edited current definition' where category_code='profile-check'");
@@ -360,10 +363,12 @@ public class ReviewDecisionApiTest {
         jdbc.execute("alter table gcare_notification_event drop constraint synthetic_fail_event");
         assertEquals(2,write(second,input("SUPPLEMENT",first),201).get("decisionNo").asInt());assertEquals(2,notificationEvents("").get("total").asInt());
     }
+    /** Replays create no notification, so they carry an empty preview list; compare the business fields only. */
+    private JsonNode withoutPreviews(JsonNode value){return ((ObjectNode)value.deepCopy()).without("notificationPreviews");}
     @Test public void replayOfLegacyDecisionDoesNotInventAnUnrecordedNotificationEvent() throws Exception {
         String id=UUID.randomUUID().toString();ObjectNode n=input("REJECT",null);JsonNode original=write(id,n,201);
         jdbc.update("delete from gcare_notification_attempt");jdbc.update("delete from gcare_notification_dispatch");jdbc.update("delete from gcare_notification_event where review_decision_id=?",id);
-        assertEquals(original,write(id,n,200));assertEquals(0,notificationEvents("").get("total").asInt());
+        assertEquals(withoutPreviews(original),withoutPreviews(write(id,n,200)));assertEquals(0,notificationEvents("").get("total").asInt());
         write(UUID.randomUUID().toString(),input("SUPPLEMENT",id),201);assertEquals(1,notificationEvents("").get("total").asInt());
     }
     @Test public void notificationEventPageIsReadOnlyAdministrativeCdnViewAndLinkedFromWorkspace() throws Exception {

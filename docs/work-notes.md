@@ -66,3 +66,15 @@
 
 - 실제 브라우저 검수, 키보드·스크린리더, 운영 DB의 잠금·인덱스·LOB 매핑은 미검증이다.
 - 체크포인트 2: 매칭 단계 연결(ICARE-48·49 통합 후). 3: 첨부(ICARE-50 통합 후, 기존 증빙 업로드 규칙 재사용). 4: 바우처 청구·관리자 정정.
+
+## 체크포인트 2 — 매칭 단계 연결 (ICARE-58)
+
+`MATCH_REQUEST` 대상을 연결했다. `VOUCHER_CLAIM`, `ADMIN_CORRECTION`은 여전히 예약만 되어 있고 400이다.
+
+- **당사자·열람**: 신청한 이용자(memberId, 역할 USER)와 대상 돌보미(caregiverId, 역할 CAREGIVER), 관리자. 당사자별 역할을 가지므로 `WorkNoteSubjectResolver.Subject`가 당사자별 역할 맵을 지원한다. 그 외 회원과 없는 요청은 404 `WORK_NOTE_SUBJECT_NOT_FOUND`다. `case_key = MATCH_REQUEST:{matchRequestId}`이며 요청 하나가 타임라인 하나다. 공개 범위 규칙(PUBLIC은 당사자·관리자, INTERNAL은 관리자·작성자)은 체크포인트 1과 같다. 독립 메모(`POST /api/work-notes`)는 두 당사자 모두 쓸 수 있다.
+- **전이 연결 메모**: 신청 생성 `POST /api/match-requests`는 본문 `note`로, 취소·승인·거절·확정은 선택 JSON 본문 `{ "note": { "body", "visibility" } }`로 메모를 함께 받는다. 본문이 없는 기존 호출은 그대로 동작한다. 메모는 전이와 같은 트랜잭션에서 그 전이가 만든 MatchEvent id(`linked_event_id`)에 연결되어 저장되며, 메모 저장이 실패하면 전이·알림 이벤트까지 롤백된다(409 `MATCH_WRITE_CONFLICT`). 메모가 잘못되면 400 `INVALID_MATCH_NOTE`이고 아무것도 쓰지 않는다.
+- **단계 코드**: `MATCH_REQUESTED`, `MATCH_CANCELLED`, `MATCH_APPROVED`, `MATCH_DECLINED`, `MATCH_CONFIRMED_USER`, `MATCH_CONFIRMED_CAREGIVER`. 작성자 역할은 USER/CAREGIVER다.
+- **재전송**: 확정 전이가 이미 반영된 뒤 같은 쪽이 다시 확정하면 새 전이·메모를 만들지 않는다. 재전송에 메모를 실으면 원 확정에 연결된 메모와 같아야 하며(`matchesLinked`) 다르면 409 `MATCH_NOTE_CONFLICT`다. 메모 없이 재전송하는 것은 허용한다. 취소·승인·거절은 전이 자체가 멱등이 아니므로 재전송은 기존대로 409다.
+- **화면**: 신청 내역(`/user/match-requests`)과 받은 신청(`/caregiver/match-requests`)의 취소·승인·거절·확정 SweetAlert2 확인창에 선택 메모(`textarea`)와 공개 범위(당사자·관리자 공개 / 관리자 전용(내부))를 두었다. 공개 메모에 연락처·상세주소·아이 민감정보를 적지 말라는 안내만 표시하고 차단하지 않는다(정책 미결). 입력이 잘못되면 대화상자 안에서 안내하고 요청하지 않는다. 메모를 비우면 본문 없이 보낸다. 행마다 "업무 기록" 링크가 있고 `/user/match-requests/{id}/work-notes`, `/caregiver/match-requests/{id}/work-notes` 페이지가 같은 타임라인 조각(`work-note-fragments :: timeline('MATCH_REQUEST', …)`)을 보여준다. 페이지는 당사자가 아니면 404이고 API가 다시 검사한다.
+- **TDD 기록(체크포인트 2)**: RED `MatchRequestApiTest` 51건 중 5건 실패(`note` 본문 400, 연결 메모 없음 등) 후 구현으로 GREEN. 화면 모듈 테스트는 구현 후 작성했다(JS 모듈과 테스트를 같은 단계에서 작성). 결과는 이슈 댓글에 기록한다.
+- **남은 작업**: 체크포인트 3 첨부(ICARE-50 통합 후), 4 바우처 청구·관리자 정정. 실제 브라우저·키보드·스크린리더 검수는 미검증이다.

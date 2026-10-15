@@ -259,3 +259,10 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 응답 `{items, total, page, size, sortBasis, filterableFields, sortableFields, period?, demandSlots?}`. `items[]`는 `{caregiverId, publishedAt, fields, approval:{validUntil}, availability(NOT_REQUESTED|DECLARED|NOT_DECLARED), alreadyRequested?}`이며 `fields`는 공개 프로필 API와 같은 공개 필드뿐이다. `validUntil`은 현재 승인 결정의 가장 이른 종료일(yyyy-MM-dd)이거나 null이다. `demandSlots`는 `{demandSnapshotId, max:3, activeCount, remainingSlots, alreadyConfirmed}`로 매칭 요청 생성과 같은 계산이다.
 - 오류: 400 `INVALID_CAREGIVER_FILTER|INVALID_CAREGIVER_SORT|INVALID_CAREGIVER_PAGE|INVALID_CAREGIVER_PERIOD`, 403 `ACCESS_DENIED|REQUIRED_CONSENT_MISSING`, 404 `DEMAND_SNAPSHOT_NOT_FOUND`, 503 `CAREGIVER_SEARCH_POOL_LIMIT|MATCH_SNAPSHOT_UNAVAILABLE|PUBLIC_PROFILE_STORAGE_UNAVAILABLE|CAREGIVER_SEARCH_UNAVAILABLE`.
 - 정렬·필터 규칙, 풀 상한과 개발 가정은 [돌보미 검색](caregiver-search-readiness.md#6-구현-결과--승인-돌보미-검색-icare-19)에 기록한다.
+
+### 매칭 전이의 업무 기록 메모와 데모 알림 미리보기 (ICARE-58 체크포인트 2 · ICARE-42)
+
+- `POST /api/match-requests`: 선택 필드 `note: {body, visibility}`. `POST /api/match-requests/{id}/cancel`, `/confirm`, `POST /api/caregiver/match-requests/{id}/approve`, `/decline`, `/confirm`: 본문은 선택이며 `{ "note": {body, visibility} }`를 받을 수 있다. 본문 없는 호출은 그대로 동작한다. `visibility`는 `PUBLIC` 또는 `INTERNAL`, `body`는 1~2,000자. 잘못된 메모는 400 `INVALID_MATCH_NOTE`, 확정 재전송 시 다른 메모는 409 `MATCH_NOTE_CONFLICT`.
+- 위 전이 응답과 관리자 심사 결정 생성 응답(`PUT /api/admin/profile-submissions/{submissionId}/decisions/{id}`)에 `notificationPreviews: []`가 포함된다. 데모 발송기일 때 해당 행동이 만든 알림의 표시용 내용(`demo, template, title, body, values, message`)이 들어가며 수신자 식별값·연락처는 없다.
+- `GET /api/work-notes`와 `POST /api/work-notes`는 `subjectType=MATCH_REQUEST`, `subjectId={matchRequestId}`를 지원한다(당사자 이용자·돌보미와 관리자, 그 외 404).
+- 화면: `GET /user/match-requests/{id}/work-notes`, `GET /caregiver/match-requests/{id}/work-notes`(당사자가 아니면 404).

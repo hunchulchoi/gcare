@@ -7,7 +7,7 @@
   <p>본인에게 온 돌봄 신청을 확인합니다. 요청 중인 신청은 승인하거나 거절할 수 있고, 요청 중이거나 승인한 신청은 돌보미 확정을 할 수 있습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
   <section th:if="${unavailableMessage == null}" data-caregiver-match-requests class="admin-consents"
-    th:attr="data-api-url=@{/api/caregiver/match-requests},data-login-url=@{/login}">
+    th:attr="data-api-url=@{/api/caregiver/match-requests},data-notes-url=@{/caregiver/match-requests},data-login-url=@{/login}">
     <h2>받은 신청 목록</h2>
     <form data-table-filters class="table-filters">
       <div class="table-filter"><label for="match-query">신청 번호 검색</label>

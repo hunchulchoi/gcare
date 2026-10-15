@@ -8,6 +8,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import org.springframework.dao.DataIntegrityViolationException;
 import kr.gcare.persistence.child.ChildRepository;
 import kr.gcare.persistence.match.*;
+import kr.gcare.persistence.worknote.WorkNoteSubjectType;
 import kr.gcare.security.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -19,8 +20,24 @@ public class MatchRequestService {
     private final AccessPolicy access; private final ConsentService consents;
     @PersistenceContext private EntityManager entityManager;
     @org.springframework.beans.factory.annotation.Autowired private CaregiverApprovalService approval;
-    public MatchRequestService(MatchRequestRepository repository,ChildRepository children,AccessPolicy access,ConsentService consents) {
-        this.repository=repository;this.children=children;this.access=access;this.consents=consents;
+    private final WorkNoteService notes; private final ActionNotifier notifier;
+    public MatchRequestService(MatchRequestRepository repository,ChildRepository children,AccessPolicy access,ConsentService consents,WorkNoteService notes,ActionNotifier notifier) {
+        this.repository=repository;this.children=children;this.access=access;this.consents=consents;this.notes=notes;this.notifier=notifier;
+    }
+    public static String caseKey(String matchRequestId){return "MATCH_REQUEST:"+matchRequestId;}
+    private void checkNote(WorkNoteDraft note){if(!notes.validDraft(note))throw new MatchRequestFailure(400,"INVALID_MATCH_NOTE");}
+    private void note(String author,String role,MatchEvent event,String stage,WorkNoteDraft draft) {
+        String id=event.getRequest().getMatchRequestId();
+        notes.appendLinked(author,role,WorkNoteSubjectType.MATCH_REQUEST,id,caseKey(id),stage,event.getEventId(),draft);
+    }
+    @SafeVarargs private static List<Map<String,Object>> previews(Map<String,Object>... preview) {
+        List<Map<String,Object>> result=new ArrayList<>();for(Map<String,Object> p:preview)if(p!=null)result.add(p);return result;
+    }
+    /** True when the member is the owner (role USER) or the target caregiver (role CAREGIVER) of the request; used by the work-note page. */
+    public boolean isParty(Authentication auth,String id,String role) {
+        if(!access.hasRole(auth,role)||id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))return false;
+        String member=((MemberPrincipal)auth.getPrincipal()).getMemberId();Object[] parties=repository.parties(id);
+        return parties!=null&&member.equals(parties["USER".equals(role)?0:1]);
     }
     @Transactional public Map<String,Object> create(Authentication auth,MatchRequestInput input) {
         String owner=owner(auth);validate(input,owner);consents.requireRequiredConsents(auth);
@@ -43,14 +60,19 @@ public class MatchRequestService {
         int maxCount=0;for(Set<String> caregivers:active.values())maxCount=Math.max(maxCount,caregivers.size());
         if(maxCount>=3)throw new MatchRequestFailure(409,"MATCH_LIMIT_REACHED");
         if(repository.hasConfirmedSchedule(input.caregiverId,schedule[0],schedule[1]))throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
-        MatchRequest request=repository.insert(owner,(String)source.get(0)[2],input.demandSnapshotId,input.caregiverId,schedule[0],schedule[1],copies);
+        MatchEvent created=repository.insert(owner,(String)source.get(0)[2],input.demandSnapshotId,input.caregiverId,schedule[0],schedule[1],copies);
+        MatchRequest request=created.getRequest();
+        note(owner,"USER",created,"MATCH_REQUESTED",input.note);
+        Map<String,Object> preview=notifier.match("MATCH_REQUESTED","",input.caregiverId,"CAREGIVER",request.getMatchRequestId(),created.getEventId(),true);
         Map<String,Object> result=view(new Object[]{request.getMatchRequestId(),input.demandSnapshotId,input.caregiverId,"REQUESTED",schedule[0],schedule[1],request.getCreatedAt(),source.get(0)[2],request.getCreatedAt(),null});
-        result.put("activeCount",maxCount+1);result.put("remainingSlots",2-maxCount);return result;
+        result.put("activeCount",maxCount+1);result.put("remainingSlots",2-maxCount);result.put("notificationPreviews",previews(preview));return result;
     }
-    @Transactional public Map<String,Object> cancel(Authentication auth,String id) {
+    @Transactional public Map<String,Object> cancel(Authentication auth,String id){return cancel(auth,id,null);}
+    @Transactional public Map<String,Object> cancel(Authentication auth,String id,WorkNoteDraft note) {
         String owner=owner(auth);
         if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
             throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
+        checkNote(note);
         if(repository.ownedView(id,owner).isEmpty())throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
         consents.requireRequiredConsents(auth);
         List<String> childIds=repository.requestChildIds(id,owner);
@@ -61,15 +83,18 @@ public class MatchRequestService {
         MatchRequest request=repository.lockOwned(id,owner);
         if(request==null)throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
         if(!request.cancelRequested())throw new MatchRequestFailure(409,"MATCH_NOT_CANCELLABLE");
-        repository.appendCancellation(request,owner);
+        note(owner,"USER",repository.appendCancellation(request,owner),"MATCH_CANCELLED",note);
         return withSlots(owner,repository.ownedView(id,owner)).get(0);
     }
-    @Transactional public Map<String,Object> approve(Authentication auth,String id){return caregiverDecision(auth,id,true);}
-    @Transactional public Map<String,Object> decline(Authentication auth,String id){return caregiverDecision(auth,id,false);}
-    private Map<String,Object> caregiverDecision(Authentication auth,String id,boolean approve) {
+    @Transactional public Map<String,Object> approve(Authentication auth,String id){return caregiverDecision(auth,id,true,null);}
+    @Transactional public Map<String,Object> decline(Authentication auth,String id){return caregiverDecision(auth,id,false,null);}
+    @Transactional public Map<String,Object> approve(Authentication auth,String id,WorkNoteDraft note){return caregiverDecision(auth,id,true,note);}
+    @Transactional public Map<String,Object> decline(Authentication auth,String id,WorkNoteDraft note){return caregiverDecision(auth,id,false,note);}
+    private Map<String,Object> caregiverDecision(Authentication auth,String id,boolean approve,WorkNoteDraft note) {
         String actor=member(auth,"CAREGIVER");
         if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
             throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
+        checkNote(note);
         List<Object[]> source=repository.caregiverView(id,actor);
         if(source.isEmpty())throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
         consents.requireRequiredConsents(auth);Object[] row=source.get(0);String owner=(String)row[10];
@@ -83,15 +108,20 @@ public class MatchRequestService {
         if(approve&&repository.hasConfirmedSchedule(actor,((Number)row[4]).longValue(),((Number)row[5]).longValue()))
             throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
         if(approve)request.approveRequested();else request.declineRequested();
-        repository.appendCaregiverDecision(request,actor);
-        return withSlots(owner,repository.caregiverView(id,actor)).get(0);
+        MatchEvent decided=repository.appendCaregiverDecision(request,actor);
+        note(actor,"CAREGIVER",decided,approve?"MATCH_APPROVED":"MATCH_DECLINED",note);
+        Map<String,Object> preview=notifier.match(approve?"MATCH_APPROVED":"MATCH_DECLINED","",owner,"USER",id,decided.getEventId(),true);
+        Map<String,Object> result=withSlots(owner,repository.caregiverView(id,actor)).get(0);result.put("notificationPreviews",previews(preview));return result;
     }
-    @Transactional public Map<String,Object> confirmUser(Authentication auth,String id){return confirm(auth,id,false);}
-    @Transactional public Map<String,Object> confirmCaregiver(Authentication auth,String id){return confirm(auth,id,true);}
-    private Map<String,Object> confirm(Authentication auth,String id,boolean caregiverSide) {
+    @Transactional public Map<String,Object> confirmUser(Authentication auth,String id){return confirm(auth,id,false,null);}
+    @Transactional public Map<String,Object> confirmCaregiver(Authentication auth,String id){return confirm(auth,id,true,null);}
+    @Transactional public Map<String,Object> confirmUser(Authentication auth,String id,WorkNoteDraft note){return confirm(auth,id,false,note);}
+    @Transactional public Map<String,Object> confirmCaregiver(Authentication auth,String id,WorkNoteDraft note){return confirm(auth,id,true,note);}
+    private Map<String,Object> confirm(Authentication auth,String id,boolean caregiverSide,WorkNoteDraft note) {
         String role=caregiverSide?"CAREGIVER":"USER",actor=member(auth,role);
         if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
             throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
+        checkNote(note);List<Map<String,Object>> previews=new ArrayList<>();
         List<Object[]> source=caregiverSide?repository.caregiverView(id,actor):repository.ownedView(id,actor);
         if(source.isEmpty())throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
         consents.requireRequiredConsents(auth);String owner=caregiverSide?(String)source.get(0)[10]:actor;
@@ -121,11 +151,20 @@ public class MatchRequestService {
             Map<String,Object> evidence=confirmationEvidence(request);evidence.put("demandSnapshotId",source.get(0)[1]);
             String payload;try{payload=new ObjectMapper().writeValueAsString(evidence);}
             catch(JsonProcessingException failure){throw new MatchRequestFailure(503,"MATCH_EVIDENCE_UNAVAILABLE");}
-            repository.appendConfirmation(request,actor,role,previous,payload);
+            MatchEvent confirmedEvent=repository.appendConfirmation(request,actor,role,previous,payload);
+            note(actor,role,confirmedEvent,"MATCH_CONFIRMED_"+role,note);
+            // The counterpart is told about every confirmation; both sides are told when the final confirmation completes the match.
+            String other=caregiverSide?owner:request.getCaregiverId();
+            Map<String,Object> preview=notifier.match("MATCH_CONFIRMED","",other,caregiverSide?"USER":"CAREGIVER",id,confirmedEvent.getEventId(),true);
+            if(preview!=null)previews.add(preview);
+            if(completes)notifier.match("MATCH_CONFIRMED",":FINAL",actor,role,id,confirmedEvent.getEventId(),false);
+        } else if(note!=null&&!notes.matchesLinked(WorkNoteSubjectType.MATCH_REQUEST,id,repository.confirmationEventId(id,actor),note)) {
+            // A replayed confirmation may repeat its memo but must not change it.
+            throw new MatchRequestFailure(409,"MATCH_NOTE_CONFLICT");
         }
         List<Object[]> rows=caregiverSide?repository.caregiverView(id,actor):repository.ownedView(id,actor);
         Map<String,Object> result=withSlots(owner,rows).get(0);result.putAll(confirmationEvidence(request));
-        result.put("sensitiveAccessAvailable",caregiverSide&&allowSensitiveAccess(request,actor));return result;
+        result.put("sensitiveAccessAvailable",caregiverSide&&allowSensitiveAccess(request,actor));result.put("notificationPreviews",previews);return result;
     }
     @Transactional public Map<String,Object> sensitiveAccess(Authentication auth,String id) {
         String actor=member(auth,"CAREGIVER");consents.requireRequiredConsents(auth);
@@ -222,6 +261,7 @@ public class MatchRequestService {
             throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
         if(input.caregiverId==null||!input.caregiverId.matches("[A-Za-z0-9][A-Za-z0-9._@:-]{0,254}")||owner.equals(input.caregiverId))
             throw new MatchRequestFailure(400,"INVALID_MATCH_CAREGIVER");
+        checkNote(input.note);
     }
     /** Uses the shared approval rule (CaregiverApprovalService); one code avoids existence disclosure. */
     private void requireEligibleCaregiver(String caregiver) {

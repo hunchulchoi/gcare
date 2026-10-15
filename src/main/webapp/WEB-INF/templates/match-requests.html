@@ -7,7 +7,7 @@
   <p>본인의 돌봄 신청과 현재 잔여 슬롯을 확인합니다. 요청 중인 신청은 취소할 수 있고, 요청 중이거나 승인된 신청은 이용자 확정을 할 수 있습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
   <section th:if="${unavailableMessage == null}" data-match-requests class="admin-consents"
-    th:attr="data-api-url=@{/api/match-requests},data-login-url=@{/login}">
+    th:attr="data-api-url=@{/api/match-requests},data-notes-url=@{/user/match-requests},data-login-url=@{/login}">
     <h2>나의 신청 목록</h2>
     <form data-table-filters class="table-filters">
       <div class="table-filter"><label for="match-query">돌보미 식별자·신청 번호 검색</label>

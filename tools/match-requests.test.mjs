@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { matchListParams, canConfirm, matchErrorMessage, registerMatchRequests, registerCaregiverMatchRequests } from '../src/main/frontend/match-requests.js';
+import { matchListParams, canConfirm, matchErrorMessage, registerMatchRequests, registerCaregiverMatchRequests, buildNoteForm, noteFromInput, responsePreviews } from '../src/main/frontend/match-requests.js';
+import { DEMO_NOTICE } from '../src/main/frontend/demo-notification.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const userTemplate = read('../src/main/webapp/WEB-INF/templates/match-requests.html');
@@ -111,7 +112,7 @@ function fixture(side) {
   let focused;
   const element = () => {
     const node = {
-      dataset: {}, children: [], textContent: '', disabled: false, hidden: false, isConnected: true, listeners: new Map(), attrs: {},
+      dataset: {}, style: {}, children: [], textContent: '', disabled: false, hidden: false, isConnected: true, listeners: new Map(), attrs: {},
       append(...items) { node.children.push(...items); },
       replaceChildren(...items) { node.children = items; },
       setAttribute(name, value) { node.attrs[name] = value; },
@@ -140,7 +141,8 @@ function fixture(side) {
     '[data-match-table]': table, '[data-table-prev]': element(), '[data-table-next]': element(), '[data-table-page]': element(), '[data-table-search]': element(),
   };
   const root = element();
-  root.dataset = { apiUrl: side === 'user' ? '/gcare/api/match-requests' : '/gcare/api/caregiver/match-requests', loginUrl: '/gcare/login' };
+  root.dataset = { apiUrl: side === 'user' ? '/gcare/api/match-requests' : '/gcare/api/caregiver/match-requests', loginUrl: '/gcare/login',
+    notesUrl: side === 'user' ? '/gcare/user/match-requests' : '/gcare/caregiver/match-requests' };
   root.querySelector = selector => hooks[selector];
   const redirects = [];
   const view = { TableCore: stubTableCore(), location: { assign: url => redirects.push(url), reload() {} } };
@@ -319,4 +321,131 @@ test('cleanup aborts the request and removes listeners; repeated cleanup is harm
     assert.equal(f.form.listeners.has('input'), false);
     assert.equal(f.form.listeners.has('change'), false);
   });
+});
+
+// ---- ICARE-58 checkpoint 2: optional memo on transitions; ICARE-42: demo notification previews ----
+const find = (node, predicate) => {
+  if (predicate(node)) return node;
+  for (const child of node.children || []) { const hit = find(child, predicate); if (hit) return hit; }
+  return null;
+};
+/** A SweetAlert stand-in that fills the memo form from the dialog content, runs preConfirm like the real library, and records every call. */
+function memoDialog(memo, fired = [], messages = []) {
+  return {
+    showValidationMessage: message => messages.push(message),
+    fire: async options => {
+      fired.push(options);
+      if (!options.preConfirm) return { isConfirmed: true };
+      const textarea = find(options.html, node => node.name === 'body');
+      if (memo?.body !== undefined) textarea.value = memo.body;
+      if (memo?.internal) find(options.html, node => node.value === 'INTERNAL').checked = true;
+      const value = await options.preConfirm();
+      return value === false ? { isConfirmed: false } : { isConfirmed: true, value };
+    },
+  };
+}
+const doc = { createElement: () => ({ style: {}, children: [], append(...items) { this.children.push(...items); }, setAttribute() {} }) };
+
+test('memo form uses text nodes only, defaults to public, and warns not to write personal data', () => {
+  const form = buildNoteForm(doc, 'm');
+  assert.equal(form.read().visibility, 'PUBLIC');
+  const radios = []; const collect = node => { if (node.type === 'radio') radios.push(node); (node.children || []).forEach(collect); };
+  collect(form.element);
+  assert.deepEqual(radios.map(radio => radio.value), ['PUBLIC', 'INTERNAL']);
+  const labels = []; const texts = node => { if (node.textContent) labels.push(node.textContent); (node.children || []).forEach(texts); };
+  texts(form.element);
+  assert.ok(labels.includes('당사자·관리자 공개'));
+  assert.ok(labels.some(text => text.startsWith('관리자 전용(내부)')));
+  assert.ok(labels.some(text => /연락처·상세주소/.test(text) && /적지 마세요/.test(text)));
+  assert.equal(JSON.stringify(Object.keys(form.element)).includes('innerHTML'), false);
+});
+
+test('empty memo means no note, invalid memo is rejected, sensitive-looking text is not blocked', () => {
+  assert.deepEqual(noteFromInput({ body: '  ', visibility: 'PUBLIC' }), { note: null });
+  assert.deepEqual(noteFromInput({ body: '010-0000-0000 상세주소', visibility: 'INTERNAL' }), { note: { body: '010-0000-0000 상세주소', visibility: 'INTERNAL' } });
+  assert.ok(noteFromInput({ body: 'a\u0007', visibility: 'PUBLIC' }).error);
+  assert.ok(noteFromInput({ body: 'x'.repeat(2001), visibility: 'PUBLIC' }).error);
+  assert.ok(noteFromInput({ body: 'x', visibility: 'SECRET' }).error);
+});
+
+test('previews of a response are limited to well-formed objects', () => {
+  assert.deepEqual(responsePreviews({}), []);
+  assert.deepEqual(responsePreviews({ notificationPreviews: 'x' }), []);
+  assert.equal(responsePreviews({ notificationPreviews: [null, 3, { title: 1 }, { title: 'a' }, { title: 'b' }, { title: 'c' }] }).length, 2);
+});
+
+test('rows link to the request work-note page and keep the link when no action is available', async () => {
+  const f = fixture('user');
+  await withFetch(async () => page([row(1, { status: 'CANCELLED' })]), async () => {
+    const release = registerMatchRequests(f.doc, dialogOf([]));
+    await tick();
+    const links = f.body.children.flatMap(tr => tr.children.flatMap(td => td.children.filter(child => child.href)));
+    assert.equal(links.length, 1);
+    assert.equal(links[0].href, `/gcare/user/match-requests/${id(1)}/work-notes`);
+    assert.equal(links[0].textContent, '업무 기록');
+    release();
+  });
+});
+
+test('a memo is sent as JSON with the transition and a response preview opens the demo dialog afterwards', async () => {
+  const f = fixture('caregiver');
+  const fired = [];
+  const preview = { demo: true, title: '[데모] 돌보미 수락', body: '<b>본문</b>', values: { eventKind: 'MATCH_APPROVED' } };
+  let list = [row(1)];
+  await withFetch(async (url, options) => {
+    if (options.method === 'POST') { list = [row(1, { status: 'APPROVED' })]; return reply(200, { ...row(1, { status: 'APPROVED' }), notificationPreviews: [preview] }); }
+    return page(list);
+  }, async calls => {
+    const release = registerCaregiverMatchRequests(f.doc, memoDialog({ body: '일정 확인했습니다', internal: true }, fired));
+    await tick();
+    f.click(f.buttons().find(button => button.dataset.matchAction === 'approve'));
+    for (let i = 0; i < 6; i++) await tick();
+    const write = calls.find(call => call.options.method === 'POST');
+    assert.equal(write.url, `/gcare/api/caregiver/match-requests/${id(1)}/approve`);
+    assert.deepEqual(JSON.parse(write.options.body), { note: { body: '일정 확인했습니다', visibility: 'INTERNAL' } });
+    assert.equal(write.options.headers['Content-Type'], 'application/json');
+    assert.equal(write.options.headers['X-CSRF-TOKEN'], 'token-1');
+    assert.equal(fired.length, 2, 'confirmation dialog, then the demo notification dialog');
+    assert.equal(fired[1].title, DEMO_NOTICE);
+    const shown = []; const gather = node => { if (node.textContent) shown.push(node.textContent); (node.children || []).forEach(gather); };
+    gather(fired[1].html);
+    assert.ok(shown.includes('[데모] 돌보미 수락'));
+    assert.ok(shown.includes('<b>본문</b>'), 'preview text stays literal');
+    assert.match(f.hooks['[data-table-feedback]'].textContent, /승인했습니다/);
+    release();
+  });
+});
+
+test('without a memo no body or content type is sent, and an invalid memo keeps the dialog open', async () => {
+  const f = fixture('user');
+  const fired = []; const messages = [];
+  await withFetch(async (url, options) => (options.method === 'POST' ? reply(200, row(1, { status: 'CANCELLED' })) : page([row(1)])), async calls => {
+    const release = registerMatchRequests(f.doc, memoDialog(null, fired, messages));
+    await tick();
+    f.click(f.buttons().find(button => button.dataset.matchAction === 'cancel'));
+    for (let i = 0; i < 6; i++) await tick();
+    const write = calls.find(call => call.options.method === 'POST');
+    assert.equal(write.options.body, undefined);
+    assert.equal(write.options.headers['Content-Type'], undefined);
+    assert.equal(fired.length, 1, 'no preview in the response means no demo dialog');
+    release();
+  });
+  const g = fixture('user');
+  await withFetch(async () => page([row(1)]), async calls => {
+    const release = registerMatchRequests(g.doc, memoDialog({ body: 'bad\u0007' }, [], messages));
+    await tick();
+    g.click(g.buttons().find(button => button.dataset.matchAction === 'cancel'));
+    for (let i = 0; i < 6; i++) await tick();
+    assert.equal(calls.filter(call => call.options.method === 'POST').length, 0);
+    assert.equal(messages.length, 1);
+    release();
+  });
+});
+
+test('templates give both lists the work-note link base and the work-note page embeds the MATCH_REQUEST timeline', () => {
+  assert.ok(userTemplate.includes('data-notes-url=@{/user/match-requests}'));
+  assert.ok(caregiverTemplate.includes('data-notes-url=@{/caregiver/match-requests}'));
+  const notes = read('../src/main/webapp/WEB-INF/templates/match-request-work-notes.html');
+  assert.match(notes, /timeline\('MATCH_REQUEST',\$\{matchRequestId\}/);
+  assert.doesNotMatch(notes, /innerHTML|alert\(|confirm\(/);
 });

@@ -65,7 +65,7 @@ public class WorkNoteService {
             return new Saved(view(replay,actor),false);
         }
         String id=UUID.randomUUID().toString();
-        WorkNote note=new WorkNote(id,kind,input.subjectId,subject.caseKey,"NOTE",null,actor.id,actor.admin?"ADMIN":subject.partyRole,
+        WorkNote note=new WorkNote(id,kind,input.subjectId,subject.caseKey,"NOTE",null,actor.id,actor.admin?"ADMIN":subject.roleOf(actor.id),
             visibility,cipher.encrypt(input.body,id,input.subjectId,FIELD),key);
         repository.insert(note);return new Saved(view(note,actor),true);
     }
@@ -111,7 +111,7 @@ public class WorkNoteService {
         if(id==null||!id.matches(UUID_PATTERN))throw failure(400,"INVALID_WORK_NOTE_SUBJECT");
         WorkNoteSubjectResolver.Subject subject=resolvers.get(kind).find(id);
         // Non-parties receive the same 404 as a missing subject so that existence is not disclosed.
-        if(subject==null||!actor.admin&&(!subject.parties.contains(actor.id)||!access.hasRole(auth,subject.partyRole)))throw failure(404,"WORK_NOTE_SUBJECT_NOT_FOUND");
+        if(subject==null||!actor.admin&&(!subject.parties.contains(actor.id)||!access.hasRole(auth,subject.roleOf(actor.id))))throw failure(404,"WORK_NOTE_SUBJECT_NOT_FOUND");
         return subject;
     }
     private WorkNoteVisibility visibility(String value) {

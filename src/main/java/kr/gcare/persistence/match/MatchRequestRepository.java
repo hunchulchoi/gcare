@@ -31,11 +31,11 @@ public class MatchRequestRepository {
             +"and peer.status in ('REQUESTED','APPROVED','CONFIRMED')",Object[].class)
             .setParameter("member",member).setParameter("ids",requestIds).getResultList();
     }
-    public MatchRequest insert(String owner,String demandId,String snapshot,String caregiver,long start,long end,List<Object[]> childRows) {
+    public MatchEvent insert(String owner,String demandId,String snapshot,String caregiver,long start,long end,List<Object[]> childRows) {
         List<DemandChildSnapshot> children=new ArrayList<>();
         for(Object[] row:childRows)children.add(entityManager.getReference(DemandChildSnapshot.class,(String)row[0]));
         MatchRequest request=new MatchRequest(owner,entityManager.getReference(CareDemand.class,demandId),entityManager.getReference(CareDemandSnapshot.class,snapshot),caregiver,start,end,children);
-        entityManager.persist(request);entityManager.persist(new MatchEvent(request,owner));entityManager.flush();return request;
+        MatchEvent event=new MatchEvent(request,owner);entityManager.persist(request);entityManager.persist(event);entityManager.flush();return event;
     }
     public List<Object[]> ownedView(String id,String owner) {
         return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause from MatchRequest r where r.matchRequestId=:id and r.memberId=:owner",Object[].class)
@@ -50,8 +50,8 @@ public class MatchRequestRepository {
             .setParameter("id",id).setParameter("owner",owner).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         return rows.isEmpty()?null:rows.get(0);
     }
-    public void appendCancellation(MatchRequest request,String owner) {
-        entityManager.persist(new MatchEvent(request,owner,"REQUESTED","CANCELLED",request.getUpdatedAt()));entityManager.flush();
+    public MatchEvent appendCancellation(MatchRequest request,String owner) {
+        MatchEvent event=new MatchEvent(request,owner,"REQUESTED","CANCELLED",request.getUpdatedAt());entityManager.persist(event);entityManager.flush();return event;
     }
     public List<Object[]> caregiverView(String id,String caregiver) {
         return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause,r.memberId from MatchRequest r where r.matchRequestId=:id and r.caregiverId=:caregiver",Object[].class)
@@ -72,14 +72,29 @@ public class MatchRequestRepository {
         entityManager.createQuery("select r from MatchRequest r where r.caregiverId=:caregiver and r.status in ('REQUESTED','APPROVED','CONFIRMED') and r.careStartAt<:end and r.careEndAt>:start order by r.matchRequestId",MatchRequest.class)
             .setParameter("caregiver",caregiver).setParameter("start",start).setParameter("end",end).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
-    public void appendCaregiverDecision(MatchRequest request,String caregiver) {
-        entityManager.persist(new MatchEvent(request,caregiver,"CAREGIVER","REQUESTED",request.getStatus(),request.getUpdatedAt()));entityManager.flush();
+    public MatchEvent appendCaregiverDecision(MatchRequest request,String caregiver) {
+        MatchEvent event=new MatchEvent(request,caregiver,"CAREGIVER","REQUESTED",request.getStatus(),request.getUpdatedAt());entityManager.persist(event);entityManager.flush();return event;
     }
     public void claimConfirmedSchedule(MatchRequest request) {
         entityManager.persist(new MatchConfirmedSchedule(request));entityManager.flush();
     }
-    public void appendConfirmation(MatchRequest request,String actor,String role,String previous,String evidence) {
-        entityManager.persist(new MatchEvent(request,actor,role,previous,request.getStatus(),request.getUpdatedAt(),evidence));entityManager.flush();
+    public MatchEvent appendConfirmation(MatchRequest request,String actor,String role,String previous,String evidence) {
+        MatchEvent event=new MatchEvent(request,actor,role,previous,request.getStatus(),request.getUpdatedAt(),evidence);entityManager.persist(event);entityManager.flush();return event;
+    }
+    /**
+     * Id of the actor's own confirmation event, or null. A confirmation carries evidence and starts from REQUESTED or APPROVED;
+     * the sensitive-access audit event starts from CONFIRMED. Used to compare a replayed confirmation memo.
+     */
+    public String confirmationEventId(String requestId,String actor) {
+        List<String> ids=entityManager.createQuery("select e.eventId from MatchEvent e where e.request.matchRequestId=:id and e.actorMemberId=:actor and e.evidenceSnapshot is not null "
+            +"and e.fromStatus in ('REQUESTED','APPROVED') order by e.occurredAt desc, e.eventId",String.class)
+            .setParameter("id",requestId).setParameter("actor",actor).setMaxResults(1).getResultList();
+        return ids.isEmpty()?null:ids.get(0);
+    }
+    /** The two parties of a request as {memberId, caregiverId}, or null when it does not exist. */
+    public Object[] parties(String id) {
+        List<Object[]> rows=entityManager.createQuery("select r.memberId,r.caregiverId from MatchRequest r where r.matchRequestId=:id",Object[].class).setParameter("id",id).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
     }
     private static final String LIST_COLUMNS="select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause,r.userConfirmed,r.caregiverConfirmed from MatchRequest r where ";
     public long countForCaregiver(String caregiver,MatchRequestFilter filter){return count("r.caregiverId=:member",caregiver,filter,false);}

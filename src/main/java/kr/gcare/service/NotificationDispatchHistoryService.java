@@ -57,12 +57,26 @@ public class NotificationDispatchHistoryService {
     public Map<String,Object> preview(Authentication auth,String id) {
         admin(auth);
         List<Object[]> rows=repository.detail(id);if(rows.isEmpty())throw new ReviewDecisionFailure(404,"NOTIFICATION_DISPATCH_NOT_FOUND");
-        String kind=(String)rows.get(0)[3],channel=(String)rows.get(0)[4];
+        Map<String,Object> result=content((String)rows.get(0)[3],(String)rows.get(0)[4],null);result.put("dispatchId",id);return result;
+    }
+
+    /**
+     * Demo notification content for an event kind and channel, shared by the admin preview and by the previews returned from business actions.
+     * Contains no recipient identity or contact; {@code recipientRole} only selects the business link for kinds sent to either side.
+     */
+    public Map<String,Object> content(String kind,String channel,String recipientRole) {
         Map<String,Object> values=new LinkedHashMap<>();values.put("eventKind",kind);values.put("channel",channel);
-        String label="알림";
-        if("REVIEW_ITEM_DECIDED".equals(kind)){label="프로필 항목 심사 결과";values.put("recipientRole","CAREGIVER");values.put("linkPath","/caregiver/profile");}
+        String label="알림",role=null,link=null;
+        if("REVIEW_ITEM_DECIDED".equals(kind)){label="프로필 항목 심사 결과";role="CAREGIVER";link="/caregiver/profile";}
+        else if("MATCH_REQUESTED".equals(kind)){label="돌봄 신청 도착";role="CAREGIVER";}
+        else if("MATCH_APPROVED".equals(kind)){label="돌보미 수락";role="USER";}
+        else if("MATCH_DECLINED".equals(kind)){label="돌보미 거절";role="USER";}
+        else if("MATCH_CONFIRMED".equals(kind)){label="매칭 확정";role=recipientRole;}
+        if(kind.startsWith("MATCH_")&&("USER".equals(role)||"CAREGIVER".equals(role)))link="USER".equals(role)?"/user/match-requests":"/caregiver/match-requests";
+        if(role!=null)values.put("recipientRole",role);
+        if(link!=null)values.put("linkPath",link);
         NotificationTemplateDraft template=repository.latestTemplate(kind,channel);
-        Map<String,Object> result=new LinkedHashMap<>();result.put("demo",true);result.put("dispatchId",id);
+        Map<String,Object> result=new LinkedHashMap<>();result.put("demo",true);
         if(template==null) {
             result.put("template",null);result.put("title","[데모] "+label);result.put("body","등록된 발송 템플릿이 없어 기본 안내로 표시합니다. 자세한 내용은 서비스에서 확인해 주세요.");
         } else {
