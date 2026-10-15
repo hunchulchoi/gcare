@@ -1,5 +1,6 @@
 /** Admin notification dispatch history: TanStack core table with server search/filter/sort, stats cards, attempt timeline and demo preview. */
 import { DEMO_NOTICE, showDemoNotification, fetchDemoPreview } from './demo-notification.js';
+import { cellText } from './table-cell.js';
 
 const statusLabels = {
   PENDING: '발송 대기', SENDING: '처리 중', SENT: '발송 성공', FAILED: '재시도 대기', GIVEN_UP: '발송 포기', DEMO_SENT: '데모 완료(미발송)',
@@ -68,12 +69,12 @@ export function processSummary(result) {
 }
 
 const columns = [
-  { accessorKey: 'createdAt', header: '생성 시각', cell: formatTime },
+  { accessorKey: 'createdAt', header: '생성 시각', meta: { format: formatTime } },
   { accessorKey: 'businessSendKey', header: '업무 발송 키', enableSorting: false },
   { accessorKey: 'eventKind', header: '이벤트 종류', enableSorting: false },
-  { accessorKey: 'channel', header: '채널', cell: channelLabel },
+  { accessorKey: 'channel', header: '채널', meta: { format: channelLabel } },
   { accessorKey: 'recipientMemberId', header: '수신자 식별값', enableSorting: false },
-  { accessorKey: 'status', header: '상태', cell: statusLabel },
+  { accessorKey: 'status', header: '상태', meta: { format: statusLabel } },
   { accessorKey: 'attemptCount', header: '시도 횟수' },
   { accessorKey: 'lastResultCode', header: '최근 결과 코드', enableSorting: false },
   { id: 'actions', header: '작업', enableSorting: false, accessorFn: row => row.dispatchId },
@@ -170,7 +171,7 @@ export function registerAdminNotificationDispatches(doc, dialog) {
         }
         const td = doc.createElement('td');
         const value = cell.getValue();
-        td.textContent = cell.column.columnDef.cell ? cell.column.columnDef.cell(value) : value == null || value === '' ? '-' : String(value);
+        td.textContent = cellText(cell);
         tr.append(td);
       }
       body.append(tr);

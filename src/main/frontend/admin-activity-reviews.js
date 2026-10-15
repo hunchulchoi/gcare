@@ -1,4 +1,5 @@
 import { showDemoNotification } from './demo-notification.js';
+import { cellText } from './table-cell.js';
 
 /** Admin activity-report and satisfaction-review registration view: TanStack core table with server search/filter/sort and a manual reminder action. */
 const statusLabels = {
@@ -82,12 +83,12 @@ const columns = [
   { accessorKey: 'matchRequestId', header: '신청 식별자', enableSorting: false },
   { accessorKey: 'memberId', header: '이용자 식별자', enableSorting: false },
   { accessorKey: 'caregiverId', header: '돌보미 식별자', enableSorting: false },
-  { accessorKey: 'careStartAt', header: '돌봄 시작', cell: formatTime },
-  { accessorKey: 'careEndAt', header: '돌봄 종료', cell: formatTime },
+  { accessorKey: 'careStartAt', header: '돌봄 시작', meta: { format: formatTime } },
+  { accessorKey: 'careEndAt', header: '돌봄 종료', meta: { format: formatTime } },
   { id: 'activityReport', header: '돌보미 실적', enableSorting: false, accessorFn: row => activityLabel(row.activityReport) },
   { id: 'satisfactionReview', header: '이용자 후기', enableSorting: false, accessorFn: row => reviewLabel(row.satisfactionReview) },
-  { accessorKey: 'reportingStatus', header: '통합 상태', enableSorting: false, cell: reportingStatusLabel },
-  { accessorKey: 'mismatch', header: '진술 불일치', enableSorting: false, cell: value => (value === true ? '불일치' : '-') },
+  { accessorKey: 'reportingStatus', header: '통합 상태', enableSorting: false, meta: { format: reportingStatusLabel } },
+  { accessorKey: 'mismatch', header: '진술 불일치', enableSorting: false, meta: { format: value => (value === true ? '불일치' : '-') } },
 ];
 
 export function registerAdminActivityReviews(doc, swal) {
@@ -178,7 +179,7 @@ export function registerAdminActivityReviews(doc, swal) {
           tr.append(td);
           continue;
         }
-        td.textContent = cell.column.columnDef.cell ? cell.column.columnDef.cell(value) : value == null || value === '' ? '-' : String(value);
+        td.textContent = cellText(cell);
         tr.append(td);
       }
       body.append(tr);

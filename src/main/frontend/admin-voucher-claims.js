@@ -1,5 +1,6 @@
 import { downloadResponse } from './file-transfer.js';
 import { showDemoNotification } from './demo-notification.js';
+import { cellText } from './table-cell.js';
 
 /**
  * Administrator voucher claim view: TanStack core table with server filters, a detail panel, proof download and a CSV export of the same filters,
@@ -125,11 +126,11 @@ export function exportErrorMessage(status) {
 const columns = [
   { accessorKey: 'claimId', header: '청구 번호', enableSorting: false },
   { accessorKey: 'memberId', header: '청구자 식별값', enableSorting: false },
-  { accessorKey: 'submittedAt', header: '제출 시각', cell: formatTime },
+  { accessorKey: 'submittedAt', header: '제출 시각', meta: { format: formatTime } },
   { accessorKey: 'categoryCode', header: '지원 분류', enableSorting: false },
   { accessorKey: 'itemCount', header: '명세 건수' },
-  { accessorKey: 'totalAmount', header: '청구 금액', cell: formatMoney },
-  { accessorKey: 'status', header: '상태', enableSorting: false, cell: statusLabel },
+  { accessorKey: 'totalAmount', header: '청구 금액', meta: { format: formatMoney } },
+  { accessorKey: 'status', header: '상태', enableSorting: false, meta: { format: statusLabel } },
 ];
 
 export function registerAdminVoucherClaims(doc, swal) {
@@ -237,8 +238,7 @@ export function registerAdminVoucherClaims(doc, swal) {
       open.append(button);
       tr.append(open);
       for (const c of row.getVisibleCells()) {
-        const value = c.getValue();
-        tr.append(cell(c.column.columnDef.cell ? c.column.columnDef.cell(value) : value));
+        tr.append(cell(cellText(c)));
       }
       body.append(tr);
     }
