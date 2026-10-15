@@ -266,3 +266,12 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 위 전이 응답과 관리자 심사 결정 생성 응답(`PUT /api/admin/profile-submissions/{submissionId}/decisions/{id}`)에 `notificationPreviews: []`가 포함된다. 데모 발송기일 때 해당 행동이 만든 알림의 표시용 내용(`demo, template, title, body, values, message`)이 들어가며 수신자 식별값·연락처는 없다.
 - `GET /api/work-notes`와 `POST /api/work-notes`는 `subjectType=MATCH_REQUEST`, `subjectId={matchRequestId}`를 지원한다(당사자 이용자·돌보미와 관리자, 그 외 404).
 - 화면: `GET /user/match-requests/{id}/work-notes`, `GET /caregiver/match-requests/{id}/work-notes`(당사자가 아니면 404).
+
+## 입금계좌·계좌사본 — ICARE-38
+
+- 본인(USER, 지원 대상자만): `GET /api/user/voucher-account`, `PUT /api/user/voucher-account`(JSON `{bankCode, accountNumber, holderName, expectedRevision}`; 계좌가 없으면 -1, 같은 값 재전송은 새 버전 없이 현재 값, 낡은 revision은 409). 응답 `{revision, account:null | {versionNo, bankCode, maskedAccountNumber, maskedHolderName, consentDocVersion, updatedAt, proof:null | {proofId, proofNo, scanStatus, mediaType, byteSize, createdAt, image}, proofReady}}`. 전체 계좌번호·예금주는 어떤 응답에도 없다.
+- 계좌사본: `POST /api/user/voucher-account/proofs`(multipart `file` 1개, CSRF, 같은 파일 재전송은 기존 사본 반환), `POST .../proofs/{proofId}/inspection`(ClamAV 동기 검사, CLEAN 또는 REJECTED), `GET .../proofs/{proofId}/content[?variant=thumbnail|display]`(CLEAN만, 아니면 423 `VOUCHER_PROOF_QUARANTINED|VOUCHER_PROOF_REJECTED`).
+- ADMIN 읽기 전용: `GET /api/admin/voucher-accounts/{memberId}`(마스킹 값), `GET /api/admin/voucher-accounts/{memberId}/proofs/{proofId}/content[?variant=]`. 본인 소유가 아닌 사본은 404.
+- 모든 응답 `Cache-Control: no-store`. 게이트 순서: USER 역할(403 `ACCESS_DENIED`) → 지원 대상자 `isEligible`(403 `VOUCHER_ACCOUNT_NOT_ELIGIBLE`) → 필수 동의(403 `REQUIRED_CONSENT_MISSING`) → 계좌 동의(403 `VOUCHER_ACCOUNT_CONSENT_REQUIRED`, 항목 코드 `gcare.consent.voucher-account-item-code` 미설정·미등록은 503 `VOUCHER_ACCOUNT_CONSENT_POLICY_UNAVAILABLE`).
+- 오류: 400 `INVALID_VOUCHER_BANK_CODE|INVALID_VOUCHER_ACCOUNT_NUMBER|INVALID_VOUCHER_HOLDER_NAME|INVALID_VOUCHER_ACCOUNT_REQUEST|INVALID_VOUCHER_PROOF_MULTIPART|INVALID_VOUCHER_PROOF_VARIANT`와 업로드 검증 코드(`INVALID_CREDENTIAL_FORMAT` 등 자격 증빙과 같음), 409 `VOUCHER_ACCOUNT_REVISION_CONFLICT|VOUCHER_ACCOUNT_REQUIRED|VOUCHER_PROOF_INSPECTION_CLOSED`, 413, 429 `CREDENTIAL_SCANNER_BUSY`, 503 `VOUCHER_PROOF_STORAGE_POLICY_UNAVAILABLE|CREDENTIAL_SCANNER_*|SENSITIVE_DATA_UNAVAILABLE|VOUCHER_ACCOUNT_STORAGE_UNAVAILABLE`.
+- 화면: `/user/voucher-account`(USER), `/admin/voucher-accounts`(ADMIN, 회원 식별값 단건 조회). 상세는 [입금계좌 계약 §10](bank-accounts.md#10-구현-결과--icare-38).
