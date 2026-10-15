@@ -5,10 +5,10 @@ import java.util.UUID;
 import javax.persistence.*;
 
 @Entity
-@Table(name="gcare_profile_working")
+@Table(name="gcare_profile_working",uniqueConstraints=@UniqueConstraint(name="uk_profile_working_profile",columnNames="profile_id"))
 public class CaregiverProfileWorking {
     @Id @Column(name="member_id",length=255) private String memberId;
-    @Column(name="profile_id",nullable=false,length=36,unique=true) private String profileId;
+    @Column(name="profile_id",nullable=false,length=36) private String profileId;
     @Lob @Column(name="payload_enc") private byte[] payload;
     @Version @Column(nullable=false) private Long revision;
     @Column(name="evidence_revision",nullable=false) private long evidenceRevision;
