@@ -85,6 +85,7 @@ fieldset > legend:not(.sr-only) { position: static !important; width: auto !impo
 .table-sort { font: inherit; font-weight: 700; color: inherit; text-align: left; cursor: pointer; }
 .table-pagination { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--krds-gap-4); padding-block: var(--krds-padding-5); font-variant-numeric: tabular-nums; }
 .child-manager, .child-form { width: 100%; display: flex; flex-direction: column; gap: var(--krds-gap-5); }
+.child-manager > .krds-btn, .child-form > .krds-btn { align-self: flex-start; }
 .child-list { display: flex; flex-wrap: wrap; gap: var(--krds-gap-4); }
 .child-fields { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--krds-gap-7); padding: var(--krds-padding-8); border: 1px solid var(--krds-light-color-border-gray-light); border-radius: var(--krds-radius-large2); }
 .child-fields legend { font-size: var(--krds-pc-font-size-heading-small); font-weight: 700; }

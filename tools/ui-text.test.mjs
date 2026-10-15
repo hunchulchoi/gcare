@@ -61,3 +61,8 @@ test('server-rendered region and care type values are marked for Korean relabell
   for(const match of html.matchAll(/<[^>]*th:text="\$\{[a-z]+\.(careType|regionCode)[^"]*"[^>]*>/g)) assert.match(match[0],/data-code-group/,match[0]);
   assert.doesNotMatch(html,/지역 코드/);
 });
+
+test('buttons placed directly in a form manager column keep their natural width',()=>{
+  const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
+  assert.match(css,/\.child-manager\s*>\s*\.krds-btn[^{]*\{[^}]*align-self:\s*flex-start/);
+});
