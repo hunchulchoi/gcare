@@ -50,9 +50,23 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
         http.requestCache().requestCache(requestCache);
     }
 
+    // ICARE-53: script/style 'unsafe-inline' covers current inline page modules and htmx indicator styles,
+    // 'unsafe-eval' covers the standard Alpine.js build. See docs/access-control.md for the trade-off.
+    static final String CONTENT_SECURITY_POLICY = "default-src 'self'; "
+        + "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
+        + "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        + "font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self'; "
+        + "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+    private void configureHeaders(HttpSecurity http) throws Exception {
+        http.headers().addHeaderWriter(new StaticHeadersWriter("Referrer-Policy", "no-referrer"))
+            .contentSecurityPolicy(CONTENT_SECURITY_POLICY).and()
+            .httpStrictTransportSecurity().maxAgeInSeconds(31536000).includeSubDomains(false);
+    }
+
     @Override
     protected void configure(HttpSecurity http) throws Exception {
-        http.headers().addHeaderWriter(new StaticHeadersWriter("Referrer-Policy", "no-referrer"));
+        configureHeaders(http);
         configureLogin(http);
         http.authorizeRequests()
             .antMatchers("/", "/login", "/assets/**").permitAll()
