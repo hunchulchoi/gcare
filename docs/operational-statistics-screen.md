@@ -27,7 +27,7 @@
 | CSV 버튼 | 현재 조건으로 `GET /api/admin/statistics/export.csv`를 호출해 내려받는다. 처리 중 중복 클릭을 막고 완료·실패를 안내한다 |
 | 화면 = CSV | 화면 API와 CSV가 같은 `OperationalStatisticsService`의 같은 필터·지표·분포 행을 쓴다. 숫자는 반올림 규칙까지 같다(비율 소수 4자리, 평균 소수 2자리; 화면 표시만 비율을 % 소수 1자리로 보인다) |
 
-CSV 파일: 한 파일, 열 `section,key,value,demandCount,requestCount`, UTF-8 BOM, 선행 `= + - @`는 `'`를 붙여 수식 주입을 막는다. 구역은 `filter`(조건), `summary`(지표별 한 행, 분모 0 비율은 빈 셀), `region`·`careType`·`timeBucket`(분포, 키별 수요 수·요청 수) 순서다. 파일명은 `operational-statistics-yyyyMMdd.csv`(추출일, Asia/Seoul)이며 개인 정보·상세주소·계좌는 열에 없다. 추출 시각 스냅샷, 시트 분리, 합계 행은 구현하지 않았다(수요 수는 항목 합이 아니라 중복 제거 값이어서 합계 행이 전체 수요 수와 다를 수 있다).
+CSV 파일: 한 파일, 열 `구분,항목,값,수요 수,요청 수,코드`, UTF-8 BOM, 선행 `= + - @`는 `'`를 붙여 수식 주입을 막는다. 구분은 `조회 조건`, `지표`(지표별 한 행, 분모 0 비율은 빈 셀), `지역별`·`돌봄 유형별`·`시간대별`(분포, 키별 수요 수·요청 수) 순서다. 항목은 한글 이름이고(지역·돌봄 유형은 `kr.gcare.support.CodeLabels`의 임시 라벨, 목록에 없는 코드는 그대로), 원래 키(`requestCount`, `SEOUL-GN` 등)는 `코드` 열에 둔다(2026-10-15 변경). 파일명은 `operational-statistics-yyyyMMdd.csv`(추출일, Asia/Seoul)이며 개인 정보·상세주소·계좌는 열에 없다. 추출 시각 스냅샷, 시트 분리, 합계 행은 구현하지 않았다(수요 수는 항목 합이 아니라 중복 제거 값이어서 합계 행이 전체 수요 수와 다를 수 있다).
 
 ---
 

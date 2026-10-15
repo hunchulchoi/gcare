@@ -197,20 +197,21 @@ public class AdminStatisticsApiTest {
             .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store"))).andReturn().getResponse().getContentAsByteArray();
         assertEquals(0xEF,bytes[0]&0xff);assertEquals(0xBB,bytes[1]&0xff);assertEquals(0xBF,bytes[2]&0xff);
         List<List<String>> rows=FileTransferResponses.parseExcelCsv(bytes,false);
-        assertEquals(Arrays.asList("section","key","value","demandCount","requestCount"),rows.get(0));
-        Map<String,String> summary=new HashMap<>();int regionRows=0,bucketRows=0;boolean formula=false;
+        assertEquals(Arrays.asList("구분","항목","값","수요 수","요청 수","코드"),rows.get(0));
+        Map<String,String> summary=new HashMap<>(),summaryLabels=new HashMap<>();int regionRows=0,bucketRows=0;boolean formula=false,labelledRegion=false;
         for(List<String> row:rows.subList(1,rows.size())) {
-            if("summary".equals(row.get(0)))summary.put(row.get(1),row.get(2));
-            if("region".equals(row.get(0)))regionRows++;
-            if("timeBucket".equals(row.get(0)))bucketRows++;
+            if("지표".equals(row.get(0))){summary.put(row.get(5),row.get(2));summaryLabels.put(row.get(5),row.get(1));}
+            if("지역별".equals(row.get(0))){regionRows++;if("R1".equals(row.get(5))&&"R1".equals(row.get(1)))labelledRegion=true;}
+            if("시간대별".equals(row.get(0)))bucketRows++;
             for(String cell:row)assertFalse(cell,cell.startsWith("="));
-            if("'=EVIL".equals(row.get(1)))formula=true;
+            if("'=EVIL".equals(row.get(1))&&"'=EVIL".equals(row.get(5)))formula=true;
         }
         assertEquals("7",summary.get("requestCount"));assertEquals("5",summary.get("demandCount"));assertEquals("4.0",summary.get("averageSatisfaction"));
-        assertEquals(3,regionRows);assertEquals(12,bucketRows);assertTrue(formula);
+        assertEquals("요청 수",summaryLabels.get("requestCount"));assertEquals("평균 만족도",summaryLabels.get("averageSatisfaction"));
+        assertEquals(3,regionRows);assertEquals(12,bucketRows);assertTrue(formula);assertTrue("codes outside the label catalog stay readable as stored",labelledRegion);
         List<List<String>> empty=FileTransferResponses.parseExcelCsv(mvc.perform(get(CSV+MARCH+"&regionCode=NONE").with(authentication(admin))).andReturn().getResponse().getContentAsByteArray(),false);
         boolean sawRate=false;
-        for(List<String> row:empty)if("summary".equals(row.get(0))&&row.get(1).endsWith("Rate")){sawRate=true;assertEquals("",row.get(2));}
+        for(List<String> row:empty)if("지표".equals(row.get(0))&&row.get(5).endsWith("Rate")){sawRate=true;assertEquals("",row.get(2));}
         assertTrue(sawRate);
     }
     @Test public void invalidFiltersAreRejected()throws Exception {

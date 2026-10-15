@@ -7,6 +7,7 @@ import java.util.*;
 import kr.gcare.persistence.statistics.OperationalStatisticsFilter;
 import kr.gcare.persistence.statistics.OperationalStatisticsRepository;
 import kr.gcare.security.AccessPolicy;
+import kr.gcare.support.CodeLabels;
 import org.springframework.core.env.Environment;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -27,8 +28,19 @@ public class OperationalStatisticsService {
     public static final int DEFAULT_MAX_BUCKET_ROWS=100000;
     public static final String INVALID_FILTER="INVALID_STATISTICS_FILTER";
     public static final List<String> DIMENSIONS=Collections.unmodifiableList(Arrays.asList("region","careType","timeBucket"));
-    public static final List<String> EXPORT_HEADERS=Collections.unmodifiableList(Arrays.asList("section","key","value","demandCount","requestCount"));
+    public static final List<String> EXPORT_HEADERS=Collections.unmodifiableList(Arrays.asList("구분","항목","값","수요 수","요청 수","코드"));
     private static final int MAX_CODE_LENGTH=64,BUCKET_HOURS=2;
+    /** Korean CSV labels for sections, filter keys and metric keys; the raw key stays in the 코드 column. */
+    private static final Map<String,String> EXPORT_LABELS=new HashMap<>();
+    static {
+        String[] pairs={"from","시작일","to","종료일","regionCode","지역","careType","돌봄 유형",
+            "demandCount","수요 수","requestCount","요청 수","approvedRequestCount","승인된 요청 수","approvalRate","승인율",
+            "confirmedDemandCount","확정된 수요 수","confirmationRate","확정률","autoCancelCount","자동 취소 수",
+            "confirmedRequestCount","확정된 요청 수","activityReportCount","활동 실적 등록 수","activityReportRate","활동 실적 등록률",
+            "reviewCount","후기 수","reviewRate","후기 작성률","satisfactionScoredCount","만족도 응답 수","averageSatisfaction","평균 만족도",
+            "voucherClaimCount","바우처 청구 수","voucherClaimAmount","바우처 청구 금액(원)","voucherPaidAmount","바우처 지급 금액(원)"};
+        for(int i=0;i<pairs.length;i+=2)EXPORT_LABELS.put(pairs[i],pairs[i+1]);
+    }
 
     private final OperationalStatisticsRepository repository;private final AccessPolicy access;private final Environment environment;
     public OperationalStatisticsService(OperationalStatisticsRepository repository,AccessPolicy access,Environment environment){
@@ -64,10 +76,19 @@ public class OperationalStatisticsService {
         requireAdmin(auth);
         OperationalStatisticsFilter filter=filter(from,to,regionCode,careType);
         List<List<String>> rows=new ArrayList<>();
-        for(Map.Entry<String,Object> entry:describe(filter).entrySet())rows.add(row("filter",entry.getKey(),entry.getValue(),null,null));
-        for(Map.Entry<String,Object> entry:metrics(filter).entrySet())rows.add(row("summary",entry.getKey(),entry.getValue(),null,null));
+        for(Map.Entry<String,Object> entry:describe(filter).entrySet()) {
+            Object value=entry.getValue();
+            if(value!=null&&"regionCode".equals(entry.getKey()))value=CodeLabels.label("region",(String)value);
+            if(value!=null&&"careType".equals(entry.getKey()))value=CodeLabels.label("careType",(String)value);
+            rows.add(row("조회 조건",EXPORT_LABELS.get(entry.getKey()),value,null,null,entry.getKey()));
+        }
+        for(Map.Entry<String,Object> entry:metrics(filter).entrySet())rows.add(row("지표",EXPORT_LABELS.get(entry.getKey()),entry.getValue(),null,null,entry.getKey()));
         for(String dimension:DIMENSIONS)
-            for(Map<String,Object> item:distribution(filter,dimension))rows.add(row(dimension,item.get("key")==null?"(미지정)":item.get("key"),null,item.get("demandCount"),item.get("requestCount")));
+            for(Map<String,Object> item:distribution(filter,dimension)) {
+                String key=(String)item.get("key");
+                String label="timeBucket".equals(dimension)?key:CodeLabels.label(dimension,key);
+                rows.add(row("region".equals(dimension)?"지역별":"careType".equals(dimension)?"돌봄 유형별":"시간대별",label,null,item.get("demandCount"),item.get("requestCount"),key==null?"":key));
+            }
         return rows;
     }
 
@@ -126,8 +147,8 @@ public class OperationalStatisticsService {
         value.put("regionCode",filter.regionCode);value.put("careType",filter.careType);
         return value;
     }
-    private static List<String> row(String section,Object key,Object value,Object demands,Object requests) {
-        return Arrays.asList(OperationalStatisticsService.cell(section),cell(key),cell(value),cell(demands),cell(requests));
+    private static List<String> row(String section,Object label,Object value,Object demands,Object requests,String code) {
+        return Arrays.asList(cell(section),cell(label),cell(value),cell(demands),cell(requests),cell(code));
     }
     /** Text cell; a leading formula character gets an apostrophe (same rule as the other CSV exports). */
     private static String cell(Object value){return value==null?"":AdminVoucherClaimService.spreadsheetSafe(String.valueOf(value));}
