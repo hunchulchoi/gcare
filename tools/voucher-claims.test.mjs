@@ -395,3 +395,12 @@ test('the claim detail offers cancellation for a SUBMITTED claim and refreshes a
     release();
   } finally { globalThis.fetch = old; }
 });
+
+test('own claim detail shows the rejection reason and the effective payout date and amount as text only', async () => {
+  const { processingLines } = await import('../src/main/frontend/voucher-claims.js');
+  assert.deepEqual(processingLines({ status: 'REJECTED', rejectReason: '<b>사본 불일치</b>' }), ['반려 사유: <b>사본 불일치</b>']);
+  assert.deepEqual(processingLines({ status: 'PAID', payout: { paidOn: '2026-10-15', amount: 28000 } }), ['지급일 2026-10-15 · 지급액 28,000원']);
+  assert.deepEqual(processingLines({ status: 'APPROVED', rejectReason: null, payout: null }), []);
+  assert.deepEqual(processingLines({ status: 'PAID', payout: { paidOn: 5, amount: 'x' } }), []);
+  assert.deepEqual(processingLines(null), []);
+});
