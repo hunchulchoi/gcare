@@ -53,7 +53,7 @@ public class CalendarSlotApiTest {
     }
     @Test public void createUpdateReplayArchivePreservesEncryptedHistory()throws Exception{
         String id=UUID.randomUUID().toString();JsonNode first=save(id,input(-1,"BLOCKED",start,end),201);
-        assertEquals(0,first.get("revision").asLong());assertFalse(first.get("effectiveForMatching").asBoolean());
+        assertEquals(0,first.get("revision").asLong());assertTrue("stored slots are applied by caregiver search",first.get("effectiveForMatching").asBoolean());
         save(id,input(-1,"BLOCKED",start,end),200);
         JsonNode next=save(id,input(0,"BLOCKED",start+1000,end),200);assertEquals(1,next.get("revision").asLong());
         save(id,input(0,"BLOCKED",start+1000,end),200);
@@ -205,6 +205,8 @@ public class CalendarSlotApiTest {
         String archived=UUID.randomUUID().toString();save(archived,input(-1,"BLOCKED",start,middle),201);
         mvc.perform(delete(root+"/"+archived).with(authentication(owner)).with(csrf()).header("If-Match","\"0\""))
             .andExpect(status().isNoContent());
+        JsonNode archivedView=json.readTree(mvc.perform(get(root+"/"+archived).with(authentication(owner))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals("ARCHIVED",archivedView.get("status").asText());assertFalse("archived slots are not applied",archivedView.get("effectiveForMatching").asBoolean());
         jdbc.update("update gcare_calendar_slot set reason_enc=? where kind='BLOCKED'",new byte[]{1,2,3});
         String boundaries=start+","+middle+","+end;Authentication admin=member("admin","Test",MemberRole.ADMIN);
         for(String uri:Arrays.asList(root,"/api/admin/calendar-slots")){

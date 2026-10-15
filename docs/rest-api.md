@@ -241,3 +241,11 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 응답 `{caregiverId, publishedAt(epoch ms), fields}`. `fields`는 발행 시점의 공개 규칙에 허용된 필드만이며 검색 요약과 상세가 같은 값을 쓴다. 연락처·이름·주소·증빙은 포함하지 않는다.
 - 현재 승인(모든 최신 항목 결정이 APPROVE이고 유효)이 아니거나 공개 규칙이 없어 발행본이 없으면 404 `PUBLIC_PROFILE_NOT_FOUND`다. ADMIN은 최신 발행본을 승인 여부와 무관하게 볼 수 있고 `active`, `versionNo`, `submissionId`, `ruleRevision`, `rulePolicyVersion`이 추가된다.
 - 오류: 400 `INVALID_CAREGIVER_IDENTIFIER`, 403 `ACCESS_DENIED|REQUIRED_CONSENT_MISSING`, 404, 503 `PUBLIC_PROFILE_STORAGE_UNAVAILABLE`. 쓰기 메서드는 없다. 발행은 심사 결정 저장과 공개 규칙 저장이 내부에서 수행한다. 상세 가정은 [공개 범위 적용](review-categories.md#공개-범위-적용과-승인-공개본--icare-14).
+
+## 승인 돌보미 검색 — ICARE-19
+
+- `GET /api/caregivers`: USER만 허용(CAREGIVER·ADMIN 403, 미인증 401), 필수 동의 확인, no-store, 읽기 전용. 본인 식별자는 결과에서 제외한다.
+- 조건(모두 query parameter, 모두 선택): `regionCode`, `careType`, `qualification`, `ageBand`(각 64자, 공개 프로필 값과 정확 일치), `maxHourlyRate`(0 이상 숫자), `q`(100자, 식별자·자기소개·자격·경력 부분 일치), `careStartAt`·`careEndAt`(epoch ms, 함께 지정, end가 start보다 뒤), `declaredAvailable`(true/false, 기간 필요), `demandSnapshotId`(본인 소유 수요 사본, 기간 미지정 시 사본 일정을 기간으로 사용), `sort`(`publishedAt|hourlyRate|availability` + `,asc|desc`, 기본 `publishedAt,desc`), `page`(0~1000000), `size`(1~100, 기본 20).
+- 응답 `{items, total, page, size, sortBasis, filterableFields, sortableFields, period?, demandSlots?}`. `items[]`는 `{caregiverId, publishedAt, fields, approval:{validUntil}, availability(NOT_REQUESTED|DECLARED|NOT_DECLARED), alreadyRequested?}`이며 `fields`는 공개 프로필 API와 같은 공개 필드뿐이다. `validUntil`은 현재 승인 결정의 가장 이른 종료일(yyyy-MM-dd)이거나 null이다. `demandSlots`는 `{demandSnapshotId, max:3, activeCount, remainingSlots, alreadyConfirmed}`로 매칭 요청 생성과 같은 계산이다.
+- 오류: 400 `INVALID_CAREGIVER_FILTER|INVALID_CAREGIVER_SORT|INVALID_CAREGIVER_PAGE|INVALID_CAREGIVER_PERIOD`, 403 `ACCESS_DENIED|REQUIRED_CONSENT_MISSING`, 404 `DEMAND_SNAPSHOT_NOT_FOUND`, 503 `CAREGIVER_SEARCH_POOL_LIMIT|MATCH_SNAPSHOT_UNAVAILABLE|PUBLIC_PROFILE_STORAGE_UNAVAILABLE|CAREGIVER_SEARCH_UNAVAILABLE`.
+- 정렬·필터 규칙, 풀 상한과 개발 가정은 [돌보미 검색](caregiver-search-readiness.md#6-구현-결과--승인-돌보미-검색-icare-19)에 기록한다.
