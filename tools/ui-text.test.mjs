@@ -11,3 +11,23 @@ test('user-facing activity report messages use the correct Korean object particl
     }
   }
 });
+
+test('checkboxes and radios use the KRDS form-check structure so the control is drawn',()=>{
+  const directory=new URL('../src/main/webapp/WEB-INF/templates/',import.meta.url);
+  for(const file of readdirSync(directory).filter(name=>name.endsWith('.html'))) {
+    const html=readFileSync(new URL(file,directory),'utf8');
+    for(const match of html.matchAll(/<input\b[^>]*type="(?:checkbox|radio)"[^>]*>/g)) {
+      const before=html.slice(Math.max(0,match.index-300),match.index);
+      const wrapper=before.slice(before.lastIndexOf('<div'));
+      assert.match(wrapper,/krds-form-check/,`${file}: ${match[0].slice(0,60)} must sit in div.krds-form-check`);
+    }
+  }
+});
+
+test('section headings inside a filter grid span the whole row',()=>{
+  const html=readFileSync(new URL('../src/main/webapp/WEB-INF/templates/caregiver-search.html',import.meta.url),'utf8');
+  const form=html.slice(html.indexOf('<form data-search-filters'),html.indexOf('</form>',html.indexOf('<form data-search-filters')));
+  for(const heading of form.matchAll(/<h2\b[^>]*>/g)) assert.match(heading[0],/table-filters-heading/,'heading in filter grid needs table-filters-heading');
+  const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
+  assert.match(css,/\.table-filters-heading\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+});
