@@ -25,6 +25,13 @@ public class ReviewDecisionRepository {
     }
     public CredentialDoc credential(String id){return entityManager.find(CredentialDoc.class,id,LockModeType.PESSIMISTIC_WRITE);}
     public void insert(ReviewDecision decision){entityManager.persist(decision);entityManager.flush();}
+    /** Latest decision per item (submissionId, result, validFrom, validTo) on the caregiver's most recently reviewed profile submission. */
+    public List<Object[]> currentDecisions(String caregiver) {
+        return entityManager.createQuery("select d.submission.submissionId,d.result,d.validFrom,d.validTo from ReviewDecision d where d.submission.working.memberId=:caregiver "
+            +"and d.submission.submissionNo=(select max(s.submissionNo) from ReviewDecision x join x.submission s where s.working.memberId=:caregiver) "
+            +"and not exists (select n.decisionId from ReviewDecision n where n.submission=d.submission and n.itemKey=d.itemKey and n.decisionNo>d.decisionNo)",Object[].class)
+            .setParameter("caregiver",caregiver).getResultList();
+    }
     public List<Object[]> list(String submission,ReviewDecisionSearch search,int page,int size) {
         CriteriaBuilder b=entityManager.getCriteriaBuilder();CriteriaQuery<Object[]> q=b.createQuery(Object[].class);Root<ReviewDecision> r=q.from(ReviewDecision.class);
         Path<?> s=r.get("submission"),p=r.get("publication");

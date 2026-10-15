@@ -49,7 +49,7 @@ public class ProfileVisibilityApiTest {
  private JsonNode read(String path)throws Exception{return json.readTree(mvc.perform(get(root+path).with(authentication(admin))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());}
  @Test public void draftsCanonicalizeFieldsPreserveHistoryAndReplayWithoutPublishing()throws Exception{
   mvc.perform(get(root+"/current").with(authentication(admin))).andExpect(status().isNotFound());
-  JsonNode first=save(-1,"synthetic-v1",201,"selfIntroduction","qualifications");assertEquals(0,first.get("revision").asInt());assertFalse(first.get("effectiveForSearch").asBoolean());assertFalse(first.get("effectiveForDetail").asBoolean());
+  JsonNode first=save(-1,"synthetic-v1",201,"selfIntroduction","qualifications");assertEquals(0,first.get("revision").asInt());assertTrue(first.get("effectiveForSearch").asBoolean());assertTrue(first.get("effectiveForDetail").asBoolean());
   assertEquals("qualifications",first.get("visibleFields").get(0).asText());assertEquals(first,save(-1,"synthetic-v1",200,"qualifications","selfIntroduction"));
   save(0,"synthetic-v1",200,"careTypes");save(0,"synthetic-v1",200,"careTypes");save(0,"synthetic-v1",409,"qualifications");
   JsonNode history=read("/history");assertEquals(2,history.get("total").asInt());assertEquals("visibility-admin",history.get("items").get(1).get("actorMemberId").asText());assertEquals(first.get("visibleFields"),history.get("items").get(1).get("visibleFields"));

@@ -25,8 +25,9 @@ public class ReviewDecisionService {
     private final Environment environment;
     private final NotificationEventRepository notifications;
     private final WorkNoteService notes;
-    public ReviewDecisionService(ReviewDecisionRepository repository,ReviewCategoryRepository categories,AccessPolicy access,SensitiveFieldCipher cipher,Environment environment,NotificationEventRepository notifications,WorkNoteService notes) {
-        this.repository=repository;this.categories=categories;this.access=access;this.cipher=cipher;this.environment=environment;
+    private final CaregiverPublicProfileService publicProfiles;
+    public ReviewDecisionService(ReviewDecisionRepository repository,ReviewCategoryRepository categories,AccessPolicy access,SensitiveFieldCipher cipher,Environment environment,NotificationEventRepository notifications,WorkNoteService notes,CaregiverPublicProfileService publicProfiles) {
+        this.publicProfiles=publicProfiles;this.repository=repository;this.categories=categories;this.access=access;this.cipher=cipher;this.environment=environment;
         this.notifications=notifications;this.notes=notes;
     }
     public static final class Saved {
@@ -123,6 +124,7 @@ public class ReviewDecisionService {
         byte[] reason=cipher.encrypt(i.reason,id,submitted.getMemberId(),"reviewDecisionReason");
         ReviewDecision decision=new ReviewDecision(id,submitted,criteria,target,previous,item,number,i.result,reason,policy,actor,i.validFrom,i.validTo);
         repository.insert(decision);notifications.insert(new NotificationEvent(decision));
+        publicProfiles.publishIfApproved(submitted.getMemberId());
         notes.appendLinked(actor,"ADMIN",WorkNoteSubjectType.REVIEW_DECISION,id,ProfileSubmissionNoteSubjects.caseKey(source),"REVIEW_"+i.result,id,i.note);
         return new Saved(view(decision),true);
     }

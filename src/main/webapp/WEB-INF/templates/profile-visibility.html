@@ -4,7 +4,7 @@
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
   <a th:href="@{/admin/review-categories}" class="krds-btn small tertiary">심사 기준으로 돌아가기</a><h1>프로필 공개 범위 작성본</h1>
-  <p>공개 허용 항목의 작성본을 관리합니다. 작성본을 저장해도 현재 검색·상세 공개 정보는 변경되지 않습니다.</p>
+  <p>공개 허용 항목을 관리합니다. 저장하면 현재 승인된 돌보미의 공개 프로필이 새 공개 범위로 다시 생성되며, 이전 공개본은 이력으로 남습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
   <section th:if="${unavailableMessage == null}" data-profile-visibility class="admin-consents" th:attr="data-api-url=@{/api/admin/profile-visibility},data-login-url=@{/login}">
     <h2 class="consent-section-title">현재 작성본</h2><p data-visibility-saved></p><p data-visibility-policy role="status"></p>
