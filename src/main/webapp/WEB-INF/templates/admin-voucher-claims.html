@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('바우처 청구 현황')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
+  <h1>바우처 청구 현황</h1>
+  <p>제출된 바우처 청구를 조회하고 이용내역 명세, 입금계좌 스냅샷(마스킹), 계좌사본, 업무 메모를 확인합니다. 화면의 조회 조건으로 엑셀(CSV)을 내려받을 수 있으며 계좌번호는 마스킹된 값만 포함합니다. 청구 승인·반려와 지급은 이 화면에서 처리하지 않습니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
+    <p th:text="${unavailableMessage}">조회 서비스를 준비 중입니다.</p>
+    <a th:href="@{/admin/voucher-claims}" class="krds-btn medium secondary">다시 불러오기</a>
+  </div>
+  <section th:if="${unavailableMessage == null}" data-admin-voucher-claims class="admin-consents"
+           th:attr="data-api-url=@{/api/admin/voucher-claims},data-notes-url=@{/api/work-notes},data-login-url=@{/login}">
+    <h2 class="consent-section-title">조회 조건</h2>
+    <form data-table-filters class="table-filters">
+      <div class="table-filter"><label for="vc-status">청구 상태</label>
+        <select id="vc-status" name="status" class="krds-form-select"><option value="">전체</option><option value="SUBMITTED">제출됨</option></select></div>
+      <div class="table-filter"><label for="vc-member">청구자 식별값 (정확히 일치)</label>
+        <input id="vc-member" name="memberId" type="search" maxlength="255" class="krds-input" autocomplete="off"></div>
+      <div class="table-filter"><label for="vc-category">지원 분류 코드</label>
+        <input id="vc-category" name="categoryCode" type="search" maxlength="64" class="krds-input" autocomplete="off"></div>
+      <div class="table-filter"><label for="vc-query">청구 번호 검색</label>
+        <input id="vc-query" name="q" type="search" maxlength="36" class="krds-input" placeholder="청구 번호 앞부분" autocomplete="off"></div>
+      <div class="table-filter"><label for="vc-from">제출 시작일</label>
+        <input id="vc-from" name="submittedFrom" type="date" class="krds-input"></div>
+      <div class="table-filter"><label for="vc-to">제출 종료일</label>
+        <input id="vc-to" name="submittedTo" type="date" class="krds-input"></div>
+      <div class="table-filter"><label for="vc-size">페이지당 표시</label>
+        <select id="vc-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
+        <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button>
+        <button type="button" class="krds-btn medium secondary" data-export disabled>엑셀(CSV) 내려받기</button></div>
+    </form>
+    <noscript><p class="consent-notice">목록을 조회하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
+    <p data-table-status role="status" aria-live="polite" tabindex="-1">조회 기능을 준비하고 있습니다.</p>
+    <p data-table-summary role="status" aria-live="polite"></p>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="바우처 청구 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table class="data-table" data-claims-table aria-busy="true"><caption>제출된 바우처 청구 목록</caption><thead></thead><tbody></tbody></table>
+    </div>
+    <nav class="table-pagination" aria-label="목록 페이지">
+      <button type="button" class="krds-btn medium secondary" data-table-prev disabled>이전 페이지</button>
+      <span data-table-page>아직 조회하지 않았습니다.</span>
+      <button type="button" class="krds-btn medium secondary" data-table-next disabled>다음 페이지</button>
+    </nav>
+    <section data-claim-detail tabindex="-1" aria-labelledby="vc-detail-title" hidden>
+      <h2 id="vc-detail-title" class="consent-section-title">청구 상세</h2>
+      <p data-detail-status role="status" aria-live="polite"></p>
+      <dl data-detail-header></dl>
+      <h3>이용내역 명세</h3>
+      <div class="data-table-scroll" tabindex="0" role="region" aria-label="청구 명세 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+        <table class="data-table" data-detail-items><caption>청구에 포함된 이용내역</caption><thead></thead><tbody></tbody></table>
+      </div>
+      <h3>입금계좌 스냅샷 (마스킹)</h3>
+      <dl data-detail-account></dl>
+      <ul data-detail-proofs></ul>
+      <h3>업무 메모</h3>
+      <ol data-detail-notes></ol>
+      <button type="button" class="krds-btn medium secondary" data-detail-close>상세 닫기</button>
+    </section>
+  </section>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js" integrity="sha384-kirKJf/CjHUoz4JUBezJfBvj6UXqOg2hiKVn+9in2eiT9+QZgjh9JPd2Dk9rx0DY" crossorigin="anonymous"></script>
+<footer th:replace="fragments :: footer"></footer>
+</body></html>

@@ -226,3 +226,8 @@ CSP(ICARE-55 이후 `script-src`는 `'unsafe-eval'`만 허용, 스타일은 `'un
 - 세션 만료(401)에서 로그인 화면으로 이동하고 권한 오류(403) 안내가 나오는지 확인한다.
 - Edge, Chrome, Whale, Firefox, Safari에서 같은 항목을 확인하고 PC·태블릿·모바일 폭에서 표 넘침과 키보드 조작을 확인한다.
 - 남은 CSP 허용은 `script-src 'unsafe-eval'`(Alpine 표준 빌드)과 `style-src 'unsafe-inline'`(htmx indicator style)이다. 스타일 위반 경고가 새로 생기는지 함께 본다.
+
+## 관리자 바우처 청구 화면 — ICARE-40
+
+- 구현: `/admin/voucher-claims`(TanStack Table Core 서버 필터·정렬·페이지, 상세 패널, 계좌사본 내려받기, 현재 조회 조건의 CSV 내려받기). 단위 테스트(`tools/admin-voucher-claims.test.mjs`)와 MockMvc 통합 테스트만 수행했다.
+- 미검증(실제 브라우저에서 확인할 것): 필터 변경·검색 debounce 후 표와 합계 갱신, 연속 조회에서 오래된 응답 무시, 정렬 헤더 `aria-sort`, 상세 열기·닫기 시 초점 이동과 복귀, 계좌사본 내려받기, CSV를 Excel로 열었을 때 한글·수식 방지(`'` 접두), 413 안내 문구, 모바일 폭 가로 스크롤, 키보드만으로 조작, 스크린리더 안내, Edge·Chrome·Whale·Firefox·Safari.

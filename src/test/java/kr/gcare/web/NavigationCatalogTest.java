@@ -72,6 +72,7 @@ public class NavigationCatalogTest {
         assertThat(catalog.menusFor(MemberRole.ADMIN), hasItem("매칭 내역"));
         assertThat(catalog.menusFor(MemberRole.ADMIN), not(hasItem("매칭 내역·정정")));
         assertThat(links, hasEntry("지원 대상자 명단", "/admin/voucher-eligible-users"));
+        assertThat(links, hasEntry("바우처 청구 현황", "/admin/voucher-claims"));
         assertThat(catalog.menusFor(MemberRole.ADMIN), hasItem("지원 대상자 명단"));
         assertThat(catalog.menusFor(MemberRole.USER), not(hasItem("지원 대상자 명단")));
         assertThat(catalog.linksFor(MemberRole.USER).containsValue("/admin/voucher-eligible-users"), is(false));
@@ -79,7 +80,9 @@ public class NavigationCatalogTest {
         assertThat(catalog.menusFor(MemberRole.ADMIN), hasItem("활동 실적·만족도·후기"));
         assertThat(catalog.linksFor(MemberRole.USER).containsValue("/admin/activity-reviews"), is(false));
         assertThat(catalog.linksFor(MemberRole.CAREGIVER).containsValue("/admin/activity-reviews"), is(false));
-        assertThat(links.containsKey("바우처 청구 현황"), is(false));
+        assertThat(catalog.menusFor(MemberRole.ADMIN), hasItem("바우처 청구 현황"));
+        assertThat(catalog.linksFor(MemberRole.USER).containsValue("/admin/voucher-claims"), is(false));
+        assertThat(catalog.linksFor(MemberRole.CAREGIVER).containsValue("/admin/voucher-claims"), is(false));
         assertThat(links.containsKey("운영 통계·엑셀"), is(false));
         assertThat(links, hasEntry("알림 발송 이력", "/admin/notification-dispatches"));
         assertThat(catalog.menusFor(MemberRole.ADMIN), hasItem("알림 발송 이력"));
