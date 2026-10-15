@@ -49,6 +49,8 @@ public class ApplicationInitializer extends AbstractAnnotationConfigDispatcherSe
     }
 
     @Override protected Filter[] getServletFilters() {
-        return new Filter[] {new CharacterEncodingFilter("UTF-8", true)};
+        // Force UTF-8 for request decoding only. Forcing the response encoding makes Tomcat append
+        // ";charset=UTF-8" to binary downloads; text responses declare their own charset.
+        return new Filter[] {new CharacterEncodingFilter("UTF-8", true, false)};
     }
 }
