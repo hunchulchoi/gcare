@@ -215,3 +215,11 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 정상 제출은 `completed=true`와 completedAt을 기록한다. 이는 v0 입력 제출 완료이며 매칭 이용완료나 청구 자격 판정이 아니다. `policyFinal=false`, `editable=false`, `voucherClaimEligible=false`, `voucherPolicyConnected=false`를 반환한다. 후기는 비공개 본인 조회만 제공하며 공개 게시·평점 집계·화면·메뉴·발송·수정 API는 추가하지 않는다. 수정 API 미제공은 최종 수정 금지 정책 합의가 아니다.
 - SatisfactionReview는 matchRequestId PK/FK로 최대 1행이다. 요청 행 잠금 후 상태·종료·중복을 검사하며 동일/다른 내용 재등록 모두 409 SATISFACTION_REVIEW_ALREADY_EXISTS다. 미등록 조회는 404 SATISFACTION_REVIEW_NOT_FOUND, 저장소 장애는 503 SATISFACTION_REVIEW_STORAGE_UNAVAILABLE다. 최초 후기·시각을 덮어쓰지 않는다.
 - ActivityReport와 독립된 사실로 저장한다. 상충 보고의 진실값·노쇼·이용완료·청구 적격을 판정하거나 Match 상태·점유·MatchEvent·실적을 변경하지 않는다. H2 TDD 범위는 권한/동의/CSRF·종료·후보 검증·중복/동시성·암호화 저장/바꿔치기/키 누락이다. 운영 DB 잠금·격리·키 운영, 후기 게시/수정·중재·바우처 정책은 미검증 또는 미합의다.
+
+## 관리자 실적·후기 조회 — ICARE-34 (읽기 전용 v0)
+
+`GET /api/admin/activity-reviews`는 persistence 프로필의 ADMIN 전용 읽기 API다. 미인증 401, 비ADMIN/위조 principal 403, 저장소 장애 503 `ACTIVITY_REVIEW_STORAGE_UNAVAILABLE`, 모든 응답 `Cache-Control: no-store`다. 조회 대상은 `CONFIRMED`이며 `careEndAt`이 서버 현재 시각 이전인 매칭이다.
+
+- 조건: `activityReport`·`review`(`REGISTERED`|`MISSING`), `careEndFrom`·`careEndTo`(epoch ms, `[from,to)`), `q`(memberId/caregiverId 앞부분 일치, 이름 검색 아님), `sort`(`careEndAt|careStartAt`,`asc|desc`, 기본 `careEndAt,desc`), `page`, `size`(1~100). 잘못된 값은 400 `INVALID_ADMIN_ACTIVITY_REVIEW_SEARCH`, `name`/`displayName` 파라미터는 400 `INVALID_ADMIN_ACTIVITY_REVIEW_FILTER`다.
+- 응답: `{items,total,page,size,nameSearchAvailable:false}`. 각 item에 매칭 식별자·일정, 실적 등록 여부·활동 구분·사유 코드, 후기 등록 여부·이용 구분·사유 코드·점수·완료 여부, 통합 상태(`reportingStatus`)를 담는다. 후기 본문·암호문·주소·아이 정보는 반환하지 않는다.
+- 독려 발송, 쿨다운, 이름 표시는 미구현이다. 상세는 [관리자 실적·후기 조회 초안](admin-activity-reviews.md#0-구현-현황-icare-34-체크포인트-1-읽기-전용-조회)을 본다.
