@@ -219,6 +219,8 @@
 
 중복 청구 방어는 3중이다. (a) 서비스의 행 잠금 후 재확인, (b) `gcare_voucher_claim_usage_lock.match_request_id` PK(활성 청구 중복의 최종 방어선, §8.6), (c) 같은 회원·같은 키의 `uk_voucher_claim_request`. 유니크 위반이 나면 컨트롤러가 새 트랜잭션에서 같은 키의 기존 청구를 찾아 200으로 재생하고, 없으면 409 `VOUCHER_USAGE_ALREADY_CLAIMED`를 반환한다. 동시 제출 테스트에서 같은 이용내역을 4개 스레드가 다른 키로 제출해도 청구 1건·명세 2건만 남고 나머지는 409이며, 같은 키 3개 동시 재전송은 청구 1건과 같은 `claimId`를 반환한다.
 
+**제출과 다른 변경의 직렬화 (증명됨)**: 청구 제출은 청구자의 `MatchRequest` 행을 id 순으로 `PESSIMISTIC_WRITE` 잠근 뒤 청구 가능 조건과 잠금 테이블을 다시 읽는다. 확정 후 취소(`MatchRequestService`, 관리자 취소)와 실적·후기 수정(`source(id, actor, true)`)도 같은 요청 행을 먼저 잠근 뒤 `isClaimed`/`claimed`를 확인하므로 모두 같은 행에서 직렬화된다. `VoucherClaimConcurrencyTest`가 시작 게이트와 라운드별 시작 지연(양쪽 순서 모두)으로 각 10라운드를 검증한다. (1) 관리자 확정 취소와 제출: 제출 201이면 취소 409 `MATCH_VOUCHER_CLAIMED`, 취소 200이면 제출 409이며 `CANCELLED` 요청에는 명세·잠금이 없다. (2) 만족도 후기 수정과 제출: 제출이 먼저면 수정은 409 `REPORT_EDIT_LOCKED`이고 후기는 `USED` 그대로이며, 수정이 먼저면 제출이 409다. (3) 돌보미 활동 실적을 `INACTIVE`로 수정하는 경우도 같고, `INACTIVE` 실적의 이용내역이 청구 명세에 남지 않는다. 당사자(이용자·돌보미) 확정 취소는 시작 전에만 가능하고 청구는 종료 후에만 가능하므로 기본 정책에서 겹치지 않아 경쟁 대상이 아니다. 이 검증에는 운영 코드 변경이 없었다. 미검증: 운영 DB 제품에서의 잠금 동작(테스트는 H2).
+
 ### 8.2 금액·스냅샷 규칙 (개발 가정)
 
 - 명세 금액은 **제출 시점**에 청구자의 지원 분류에서 가장 높은 버전의 미보관(`archivedAt` 없음) `VoucherAmountRule`로 정해 `amountRuleId`·`amountVersion`·`lineAmount`로 저장한다. 이용일 기준 버전 선택은 적용기간 정책이 없어 하지 않았다. 한 이용내역당 규칙 금액 1회(고정 금액, 시간·자녀 수 산식 없음)이며 헤더 `totalAmount`는 합계다.
