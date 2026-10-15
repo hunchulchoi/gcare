@@ -1,0 +1,208 @@
+# 관리자 청구 상세·계좌사본·엑셀 — ICARE-40 정책·계약 초안
+
+| 항목 | 값 |
+| --- | --- |
+| 문서 종류 | 정책·API/화면 계약 **초안** (구현·검수·다운로드 완료 아님) |
+| 이슈 | ICARE-40 (SFR-16 관리자 청구 조회·증빙·엑셀) |
+| 논리 모델 | [data-model — VoucherClaim / ClaimItem](data-model.md#voucherclaim-헤더) |
+| 제출 계약 | [voucher-claims.md — ICARE-39](voucher-claims.md) |
+| 상태 | 미합의 쟁점 포함. 공단 최종 합의·운영 검수·Java/HTML 구현을 단정하지 않음 |
+| 기준 HEAD | `e997f5c` |
+
+## 1. 목적과 범위
+
+관리자(ADMIN)가 제출된 바우처 청구를 **검색·상세 조회**하고, 청구에 묶인 **이용내역·후기·실적·계좌**를 한 화면(또는 동일 조회 계약)에서 확인하며, **동일 검색 조건**으로 엑셀 호환 CSV를 발췌한다. 계좌사본 다운로드는 **ADMIN만** 허용한다.
+
+이번 문서는 관리자 조회·권한·엑셀 합계 정합·경계만 정리한다. **다운로드·화면·REST 구현 코드는 포함하지 않는다.**
+
+### 수용 기준 (Plane ICARE-40, 검수 전)
+
+1. 청구별로 **이용내역·후기·실적·계좌(스냅샷)** 연결을 조회할 수 있다.
+2. **계좌사본**은 승인된 관리자만 받는다. 일반 회원·돌보미·타 역할은 불가.
+3. 목록/상세에 쓴 **검색·필터 조건과 엑셀 행·합계 범위가 같다**.
+
+### 제외 (이번 문서)
+
+- 이용자 다건 청구 제출 (ICARE-39 — [voucher-claims.md](voucher-claims.md) 링크만)
+- 지급·정정 상태머신 (ICARE-41 — [voucher-payouts.md](voucher-payouts.md) 링크만)
+- 계좌 등록·수정 (ICARE-38 — [bank-accounts.md](bank-accounts.md))
+- 후기·실적 등록 (ICARE-32 / ICARE-31)
+- POI/xlsx, 임의 다운로드 엔드포인트 구현
+- `voucher-claims.md` / `data-model.md` 본문 수정
+
+---
+
+## 2. 선행·경계
+
+| 경계 | 문서 | 관리자 조회에서의 역할 | 넘지 않는 것 |
+| --- | --- | --- | --- |
+| 청구 원천 | [ICARE-39](voucher-claims.md) | `VoucherClaim` 헤더 + `ClaimItem` 명세를 읽기 전용으로 표시 | 청구 제출·중복 UK·취소/재청구 정책 확정 |
+| 논리 필드 | [data-model §3.7](data-model.md#37-voucher) | 헤더·명세·`accountSnapshotId`·금액 스냅샷 필드 해석 | 물리 DDL·산식 확정 |
+| 계좌·사본 | [ICARE-38](bank-accounts.md) | 상세는 `VoucherAccountSnapshot` 메타; 사본 바이트는 ADMIN 전용 | 은행코드·마스킹·보존 합의·이용자 계좌 API |
+| 후기 | [ICARE-32](satisfaction-reviews.md) | 명세 `matchRequestId` → `SatisfactionReview` 연결 표시 | 후기 수정·게시·척도 |
+| 실적 | [ICARE-31](activity-reports.md) | 동일 `matchRequestId` → `ActivityReport` 연결 표시(없으면 미등록으로 표기) | 실적 필수 여부(청구 게이트는 ICARE-39 미합의) |
+| 파일·CSV | [file-transfer.md](file-transfer.md) | 구현 시 `FileTransferResponses.attachment` / `excelCsv`·`file-transfer.js` 재사용 후보 | 이 문서에서 모듈 재작성·다운로드 구현 |
+| 지급 | [ICARE-41](voucher-payouts.md) | 상세에 지급 상태 요약 연결은 후속 합의 | 지급 실행·환수 |
+
+관리자 조회는 typed `ADMIN`을 URL ACL과 서비스에서 모두 검사한다. 메뉴 숨김으로 권한을 대신하지 않는다. 다른 회원의 로그인 세션·동의 토큰을 대입하지 않는다.
+
+---
+
+## 3. 청구별 연결 계약 (읽기)
+
+한 `claimId` 상세는 아래를 **서버에서 조인·권한 검사 후** 구성한다. 클라이언트가 임의 `memberId`로 타 청구를 열지 못한다.
+
+```
+VoucherClaim (header)
+  ├─ memberId                    → 청구자(지원 대상)
+  ├─ accountSnapshotId           → VoucherAccountSnapshot (계좌·evidenceRef)
+  ├─ status / claimedAt
+  └─ ClaimItem[] (lines)
+        └─ matchRequestId
+              ├─ MatchRequest / 수요·일정 요약 (비민감)
+              ├─ SatisfactionReview (이용·후기·completed)
+              └─ ActivityReport (활동/미활동, 없을 수 있음)
+```
+
+### 3.1 표시 후보 필드
+
+| 영역 | 후보 | 비고 |
+| --- | --- | --- |
+| 헤더 | claimId, memberId, claimedAt, status, 명세 건수, 명세 `lineAmount` 합 | status 코드 **미확정** |
+| 계좌 | 은행/예금주/계좌 **마스킹 표시**, evidenceRef 존재 여부, consentDocVersion, capturedAt | 평문 전체·URL 노출 금지. 마스킹 규칙은 [ICARE-38 미합의](bank-accounts.md#53-마스킹) |
+| 명세 행 | matchRequestId, categoryCodeSnapshot, amountVersion, lineAmount | |
+| 이용 | 매칭 상태·일정 구간 등 비민감 요약 | 상세주소·아이 민감정보 제외 |
+| 후기 | usageFlag, score, completed, reviewedAt 후보 | 본문 공개 범위 **미합의** |
+| 실적 | activityFlag, reportedAt, 미등록 | 불일치 시 배지 후보는 §5 |
+
+### 3.2 계좌사본 접근
+
+| 주체 | 메타(마스킹·존재) | 사본 바이트 다운로드 |
+| --- | --- | --- |
+| ADMIN | 허용(업무 화면) | **허용 후보** — typed ADMIN + CSRF(쓰기성 GET 정책은 기존 관리자 패턴과 정합) |
+| 청구 본인 USER | 본인 청구 맥락은 ICARE-39/38 | 관리자 경로로 받지 않음 |
+| 타 USER / CAREGIVER | 거부 | 거부 |
+| 익명 | 401 | 401 |
+
+- 다운로드 URL에 계좌번호·평문 증빙을 넣지 않는다. 리소스 ID만 경로에 둔다.
+- 응답 `Cache-Control: no-store`.
+- 격리·악성검사·보존기간은 [credentials](credentials.md)·[ICARE-38 보존](bank-accounts.md#54-보존기간)과 맞출 것. **이 문서는 다운로드를 구현하지 않는다.**
+
+---
+
+## 4. 검색·목록·엑셀 합계 정합
+
+### 4.1 원칙
+
+**화면 목록에 적용한 검색·필터·기간과 엑셀(CSV) 추출 행 집합·합계가 동일해야 한다.**  
+목록만 좁히고 엑셀은 전체이거나, 엑셀만 다른 필터를 쓰는 계약을 두지 않는다.
+
+### 4.2 검색 조건 후보 (미확정 목록)
+
+| 조건 | 설명 |
+| --- | --- |
+| 기간 | `claimedAt` from–to (타임존·영업일 **미확정**) |
+| 회원 | `memberId` 정확/부분 검색 |
+| 상태 | `VoucherClaim.status` (코드 합의 후) |
+| 분류 | 명세 `categoryCodeSnapshot` |
+| 청구 ID | `claimId` |
+| 이용내역 | `matchRequestId`로 헤더 역조회 |
+
+페이지네이션은 목록 UI용이다. **엑셀은 동일 필터의 전체 결과**를 대상으로 하며, 현재 페이지만 내보내지 않는다(후보). 상한·비동기 대용량은 §5.3.
+
+### 4.3 합계 계약 후보
+
+| 합계 | 정의 후보 |
+| --- | --- |
+| 청구 건수 | 필터에 걸린 `VoucherClaim` 수 |
+| 명세 건수 | 필터에 걸린 헤더에 속한 `ClaimItem` 수 |
+| 금액 합 | 동일 집합의 `lineAmount` 합 |
+
+목록 푸터·엑셀 요약 행·JSON summary 필드가 **같은 필터 스코프**의 같은 산식을 쓴다. 클라이언트에서 페이지 행만 합산하지 않는다.
+
+### 4.4 엑셀(CSV) 형식 후보
+
+구현 시 [file-transfer.md](file-transfer.md)의 UTF-8 BOM + RFC 4180 CSV를 재사용한다. POI/xlsx 없음.
+
+| 열 후보 | 출처 |
+| --- | --- |
+| claimId, claimedAt, memberId, claimStatus | 헤더 |
+| matchRequestId, categoryCodeSnapshot, amountVersion, lineAmount | 명세 |
+| usageFlag, reviewCompleted | 후기(조인) |
+| activityFlag / 미등록 | 실적(조인) |
+
+계좌번호 평문·사본 바이너리는 CSV에 넣지 않는다. 마스킹 값 포함 여부는 §5.2.
+
+---
+
+## 5. 미합의 쟁점
+
+아래는 **합의 완료로 단정하지 않는다**.
+
+### 5.1 상세 민감 노출 범위
+
+- 후기 본문(`reviewText`)·실적 사유 코드를 관리자 상세에 넣을지.
+- 활동/이용 불일치 시 강제 배지·정렬·엑셀 별도 시트 여부.
+- 지급액·청구액 차이 표시는 [ICARE-41](voucher-payouts.md)과 경계.
+
+### 5.2 계좌사본·마스킹
+
+- 관리자 화면 기본 마스킹 자릿수 vs 사본 열람 시 전체 복호화.
+- 다운로드 감사 로그(`AdminAuditLog`) 필수 여부·보존.
+- snapshot `evidenceRef`가 파기된 과거 청구의 404 vs 안내 문구.
+
+### 5.3 엑셀 규모·성능
+
+- 동기 즉시 다운로드 상한 행 수.
+- 초과 시 거부 vs 비동기 작업(범위 밖일 수 있음).
+- 헤더 단위 1행 vs 명세 단위 1행(권장 후보: **명세 단위**, 합계는 §4.3).
+
+### 5.4 정정·반려 UI
+
+- 이 이슈에서 상태 변경(반려/승인) 버튼을 넣을지, ICARE-41 전용인지.
+- 정정 시 엑셀 재발췌와 감사 이력 필수 여부.
+
+---
+
+## 6. API·화면 자리표시 (미구현)
+
+경로·화면은 **확정 명세가 아니다**. 다운로드 핸들러·컨트롤러를 이 체크포인트에서 추가하지 않는다.
+
+| 후보 | 설명 |
+| --- | --- |
+| `GET /api/admin/voucher-claims` | 검색·페이지·summary 합계 |
+| `GET /api/admin/voucher-claims/{claimId}` | 헤더+명세+후기/실적/계좌 메타 |
+| `GET .../account-evidence` (가칭) | ADMIN 전용 사본 — **구현 금지(이번)** |
+| `GET .../export.csv` (가칭) | 동일 쿼리 → CSV — **구현 금지(이번)** |
+| `/admin/voucher-claims` | KRDS·TanStack live fetch·합계 푸터 |
+
+`docs/rest-api.md`에 구현 완료 행을 넣지 않는다.
+
+---
+
+## 7. 교차 링크 (읽기 전용)
+
+| 문서 | 관계 |
+| --- | --- |
+| [voucher-claims.md](voucher-claims.md) | 이용자 제출·중복 차단·게이트 |
+| [data-model — VoucherClaim](data-model.md#voucherclaim-헤더) | 헤더·명세 필드 |
+| [data-model — §5.4](data-model.md#54-중복-청구-차단) | snapshot·명세 생성 순서 |
+| [bank-accounts.md](bank-accounts.md) | 계좌·사본·마스킹 미합의 |
+| [satisfaction-reviews.md](satisfaction-reviews.md) | 후기 연결 |
+| [activity-reports.md](activity-reports.md) | 실적 연결 |
+| [voucher-payouts.md](voucher-payouts.md) | 지급·차이 조회 경계 |
+| [file-transfer.md](file-transfer.md) | CSV·첨부 헤더 재사용 |
+| [operational-statistics.md §2.8](operational-statistics.md#28-바우처voucher-청구-및-집행-지표-후보-icare-3741) | 통계 지표와 혼동 금지 |
+
+이 체크포인트에서 `voucher-claims.md`·`data-model.md`를 수정하지 않는다.
+
+---
+
+## 8. 잔여·다음
+
+1. §5 쟁점 공단/사업 합의.
+2. ICARE-39 제출 데이터·ICARE-38 snapshot이 읽기 가능한 뒤 관리자 조회 TDD(별도 지시).
+3. 구현 시 file-transfer CSV/attachment만 재사용. POI 금지.
+4. ICARE-41 지급 상태와 상세/엑셀 컬럼 맞춤.
+
+이 문서만으로 ICARE-40 Done·다운로드 제공·합의 완료를 주장하지 않는다.
