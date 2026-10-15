@@ -67,4 +67,18 @@ public class AdminVoucherEligibleUserPageTest {
             .andExpect(status().isServiceUnavailable()).andExpect(header().string("Cache-Control","no-store"))
             .andExpect(model().attributeExists("unavailableMessage"));
     }
+
+    @Test public void pageOffersEditAndDeleteThroughSweetAlertAndRevisionHeaders()throws Exception {
+        mvc.perform(get("/admin/voucher-eligible-users").with(authentication(admin)))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("data-eligible-edit-form")))
+            .andExpect(content().string(containsString("name=\"validFrom\"")))
+            .andExpect(content().string(containsString("name=\"validTo\"")))
+            .andExpect(content().string(containsString("name=\"status\"")))
+            .andExpect(content().string(containsString("method:'PUT'")))
+            .andExpect(content().string(containsString("method:'DELETE'")))
+            .andExpect(content().string(containsString("If-Match")))
+            .andExpect(content().string(containsString("data-eligible-action")))
+            .andExpect(content().string(not(containsString("수정·삭제·계좌·청구는 이 화면에서 다루지 않습니다"))));
+    }
 }
