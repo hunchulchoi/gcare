@@ -100,3 +100,20 @@ fieldset > legend:not(.sr-only) { position: static !important; width: auto !impo
   .home-hero-content { min-height: auto; padding-block: var(--krds-padding-8); }
   .home-hero-content h1, .home-hero-content p { max-width: 100%; }
 }
+
+/* Caregiver profile form: sections, code checkbox groups, birth selects and unit suffix. */
+.profile-fields { gap: var(--krds-gap-7); }
+.profile-section { width: 100%; display: flex; flex-direction: column; gap: var(--krds-gap-5); padding-bottom: var(--krds-padding-6); border-bottom: 1px solid var(--krds-light-color-border-gray-light); }
+.profile-section:last-of-type { border-bottom: 0; padding-bottom: 0; }
+.profile-section-title { font-size: var(--krds-pc-font-size-heading-small); font-weight: 700; }
+.profile-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.child-fields .profile-group > legend { font-size: var(--krds-pc-font-size-body-medium); }
+.profile-checks { display: flex; flex-wrap: wrap; gap: var(--krds-gap-3) var(--krds-gap-6); }
+.profile-inline { display: flex; flex-wrap: wrap; gap: var(--krds-gap-3); }
+.profile-inline select { flex: 1 1 12rem; }
+.profile-unit { display: flex; align-items: center; gap: var(--krds-gap-3); }
+.profile-unit input { flex: 1 1 auto; }
+.profile-array { display: flex; flex-direction: column; gap: var(--krds-gap-4); align-items: flex-start; }
+.profile-items { width: 100%; display: flex; flex-direction: column; gap: var(--krds-gap-4); }
+.profile-items > div { display: flex; flex-direction: column; gap: var(--krds-gap-3); align-items: flex-start; }
+.profile-items textarea { width: 100%; }

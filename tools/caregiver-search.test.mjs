@@ -78,6 +78,23 @@ test('satisfaction summary text shows the average with count or a shortage notic
   assert.equal(satisfactionText({average:'<b>',count:1,insufficient:false}),'-');
 });
 
+test('region, care type and age band filters are selects filled from the code catalog',()=>{
+  for(const name of ['regionCode','careType','ageBand']) {
+    assert.match(template,new RegExp(`<select[^>]*name="${name}"`),`${name} must be a select`);
+    assert.doesNotMatch(template,new RegExp(`<input[^>]*name="${name}"`));
+  }
+  const source=readFileSync(new URL('../src/main/frontend/caregiver-search.js',import.meta.url),'utf8');
+  assert.match(source,/fillSelect\(/);
+});
+
+test('result cells show Korean labels for stored codes and keep unknown codes',async()=>{
+  const {fieldText}=await load();
+  assert.equal(fieldText('regionCodes',['SEOUL-GN','ZZ']),'서울 강남구, ZZ');
+  assert.equal(fieldText('careTypes',['AFTER_SCHOOL']),'방과후 돌봄');
+  assert.equal(fieldText('availableAgeBands',['INFANT','TODDLER']),'영아(만 0~2세), 유아(만 3~4세)');
+  assert.equal(fieldText('gender','F'),'여성');
+});
+
 test('favorite toggle accessible name contains its visible text', () => {
   const source = readFileSync(new URL('../src/main/frontend/caregiver-search.js', import.meta.url), 'utf8');
   assert.match(source, /aria-label', `\$\{text\}: \$\{id\}`/);

@@ -12,9 +12,16 @@ const messages = {
 };
 
 import { registerRecordForm } from './record-form.js';
+import { fillSelect } from './code-controls.js';
 
 export function registerChildren(doc, dialog) {
+  const gender = doc.querySelector('[data-child-manager] [name=gender]');
+  if (gender) fillSelect(doc, gender, 'gender', '선택해 주세요');
   return registerRecordForm(doc, dialog, {
+    writeValue(name, control, value) {
+      if (name === 'gender') fillSelect(doc, control, 'gender', '선택해 주세요', value);
+      else control.value = value ?? '';
+    },
     fields, sensitiveFields: fields.slice(3), label: '아이정보', prefix: 'child', idKey: 'childId', messages,
     listLabel: child => `${child.relation || '아이'} · ${child.birthYearMonth || '생년월 미입력'} · ${child.writeStatus === 'COMPLETE' ? '작성완료' : '임시저장'}`,
   });
