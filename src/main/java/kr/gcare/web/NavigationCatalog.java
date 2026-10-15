@@ -35,6 +35,7 @@ public class NavigationCatalog {
             links.put("바우처 지원 분류·금액규칙","/admin/voucher-categories");links.put("지원 대상자 명단","/admin/voucher-eligible-users");links.put("발송 업무 이벤트","/admin/notification-events");
             links.put("발송 템플릿 작성본","/admin/notification-templates");
             links.put("매칭 내역","/admin/match-requests");
+            links.put("활동 실적·만족도·후기","/admin/activity-reviews");
             links.put("심사 만료자","/admin/review-expiries");
             links.put("돌보미 현황","/admin/caregivers");links.put("수요자 현황","/admin/care-users");
         }else if(role==MemberRole.CAREGIVER){

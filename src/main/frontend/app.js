@@ -5,6 +5,7 @@ import {registerCalendarSlots} from './calendar-slots.js';
 import { registerUiFeedback } from './ui-feedback.js';
 import { registerConsents } from './consents.js';
 import { registerAdminConsents } from './admin-consents.js';
+import { registerAdminActivityReviews } from './admin-activity-reviews.js';
 import { registerChildren } from './children.js';
 import { registerCareDemands } from './care-demands.js';
 import { registerDemandSnapshots } from './care-demand-snapshots.js';
@@ -42,6 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['[data-calendar-audit]',registerCalendarAudit],
     ['[data-consent-manager]',registerConsents],
     ['[data-admin-consents]',registerAdminConsents],
+    ['[data-admin-activity-reviews]',registerAdminActivityReviews],
     ['[data-child-manager]',registerChildren],
     ['[data-demand-manager]',registerCareDemands],
     ['[data-demand-snapshots]',registerDemandSnapshots],
