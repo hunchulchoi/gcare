@@ -81,19 +81,37 @@ public class MatchRequestRepository {
     public void appendConfirmation(MatchRequest request,String actor,String role,String previous,String evidence) {
         entityManager.persist(new MatchEvent(request,actor,role,previous,request.getStatus(),request.getUpdatedAt(),evidence));entityManager.flush();
     }
-    public long countForCaregiver(String caregiver) {
-        return entityManager.createQuery("select count(r) from MatchRequest r where r.caregiverId=:caregiver",Long.class)
-            .setParameter("caregiver",caregiver).getSingleResult();
+    private static final String LIST_COLUMNS="select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause,r.userConfirmed,r.caregiverConfirmed from MatchRequest r where ";
+    public long countForCaregiver(String caregiver,MatchRequestFilter filter){return count("r.caregiverId=:member",caregiver,filter,false);}
+    public List<Object[]> listForCaregiver(String caregiver,MatchRequestFilter filter,int page,int size){return list("r.caregiverId=:member",caregiver,filter,false,page,size);}
+    public long count(String owner,MatchRequestFilter filter){return count("r.memberId=:member",owner,filter,true);}
+    public List<Object[]> list(String owner,MatchRequestFilter filter,int page,int size){return list("r.memberId=:member",owner,filter,true,page,size);}
+    private long count(String scope,String member,MatchRequestFilter filter,boolean ownerSide) {
+        TypedQuery<Long> query=entityManager.createQuery("select count(r) from MatchRequest r where "+conditions(scope,filter,ownerSide),Long.class);
+        return bind(query,member,filter).getSingleResult();
     }
-    public List<Object[]> listForCaregiver(String caregiver,int page,int size) {
-        return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause from MatchRequest r where r.caregiverId=:caregiver order by r.createdAt desc,r.matchRequestId desc",Object[].class)
-            .setParameter("caregiver",caregiver).setFirstResult(page*size).setMaxResults(size).getResultList();
+    private List<Object[]> list(String scope,String member,MatchRequestFilter filter,boolean ownerSide,int page,int size) {
+        String direction=filter.isDescending()?" desc":" asc";
+        // The sort attribute comes from the MatchRequestFilter whitelist (createdAt or careStartAt), never from request text.
+        TypedQuery<Object[]> query=entityManager.createQuery(LIST_COLUMNS+conditions(scope,filter,ownerSide)+" order by r."+filter.getSortField()+direction+",r.matchRequestId"+direction,Object[].class);
+        return bind(query,member,filter).setFirstResult(page*size).setMaxResults(size).getResultList();
     }
-    public long count(String owner) {
-        return entityManager.createQuery("select count(r) from MatchRequest r where r.memberId=:owner",Long.class).setParameter("owner",owner).getSingleResult();
+    /** Care period [careStartAt,careEndAt) overlaps the half-open range [from,to). */
+    private String conditions(String scope,MatchRequestFilter filter,boolean ownerSide) {
+        StringBuilder where=new StringBuilder(scope);
+        if(!filter.getStatuses().isEmpty())where.append(" and r.status in :statuses");
+        if(filter.getFrom()!=null)where.append(" and r.careEndAt>:from");
+        if(filter.getTo()!=null)where.append(" and r.careStartAt<:to");
+        if(filter.getQuery()!=null)where.append(ownerSide?" and (lower(r.caregiverId) like :q or lower(r.matchRequestId) like :q)":" and lower(r.matchRequestId) like :q");
+        return where.toString();
     }
-    public List<Object[]> list(String owner,int page,int size) {
-        return entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause from MatchRequest r where r.memberId=:owner order by r.createdAt desc,r.matchRequestId desc",Object[].class)
-            .setParameter("owner",owner).setFirstResult(page*size).setMaxResults(size).getResultList();
+    private <T> TypedQuery<T> bind(TypedQuery<T> query,String member,MatchRequestFilter filter) {
+        query.setParameter("member",member);
+        if(!filter.getStatuses().isEmpty())query.setParameter("statuses",filter.getStatuses());
+        if(filter.getFrom()!=null)query.setParameter("from",filter.getFrom());
+        if(filter.getTo()!=null)query.setParameter("to",filter.getTo());
+        // The service restricts q to identifier characters, so the pattern has no LIKE wildcard other than the ones added here.
+        if(filter.getQuery()!=null)query.setParameter("q","%"+filter.getQuery().toLowerCase(Locale.ROOT)+"%");
+        return query;
     }
 }

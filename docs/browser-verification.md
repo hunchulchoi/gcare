@@ -191,3 +191,7 @@ CSP(`'unsafe-inline'`/`'unsafe-eval'` 허용 포함)와 CDN SRI 해시를 추가
 ## ICARE-43 알림 발송 이력 화면 검증 상태
 
 `/admin/notification-dispatches`(TanStack 표, 서버 필터·정렬·페이지, 통계 카드, 상세 타임라인, 내용 보기, 기한 도래 처리 버튼)를 구현했다. 자동 검증은 Spring MockMvc(권한, 마크업, 메뉴/사이트맵 링크)와 node 단위 테스트(조회 조건, 라벨, 텍스트 노드 전용 대화상자 내용)다. **실제 브라우저 실행은 하지 않았다(미검증)**: TanStack 표 렌더링, 정렬 aria-sort 갱신, 디바운스, 오래된 응답 무시, SweetAlert2 확인·결과·미리보기 표시와 초점 복귀, 중복 클릭 방지, 모바일 넘침, 키보드 조작, 스크린 리더. 데모 배지와 "데모 버전입니다 — 실제로 발송되지 않습니다" 문구가 화면 상단·대화상자 제목에 보이는지도 브라우저에서 확인해야 한다.
+
+## 신청 내역·받은 신청 목록 필터와 확정 버튼 — ICARE-56
+
+`/user/match-requests`, `/caregiver/match-requests`의 필터·검색·정렬·확정 버튼은 Node 단위 테스트(DOM·table-core 대역)와 MockMvc 템플릿 계약으로만 확인했다. 실제 브라우저(Orca/native-container), 실제 TanStack 번들, htmx 루트 교체 후 재등록, 키보드 초점 이동, 태블릿·모바일 넘침은 **미검증**이다. 브라우저 검수 시 확인할 항목: 검색 debounce 후 단일 재조회, 상태·기간 변경의 즉시 재조회, 헤더 `aria-sort` 갱신, 확정 SweetAlert2 취소 시 무요청과 초점 복귀, 409 코드별 안내, 성공 후 표 재조회.
