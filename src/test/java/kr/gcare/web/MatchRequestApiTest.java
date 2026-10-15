@@ -232,7 +232,7 @@ public class MatchRequestApiTest {
     }
     @Test public void cancellationOnlyAllowsRequested() throws Exception {
         for(String state:Arrays.asList("APPROVED","CONFIRMED","CANCELLED")) {
-            String id=create(snapshot(child()),"caregiver-a");
+            String id=create(snapshot(child()),"caregiver-"+state.toLowerCase(Locale.ROOT));
             jdbc.update("update gcare_match_request set status=? where match_request_id=?",state,id);
             code(cancel(user,id,409),"MATCH_NOT_CANCELLABLE");
             assertEquals(state,jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id));
@@ -319,14 +319,24 @@ public class MatchRequestApiTest {
         decide(actor,id,"approve",403);decide(actor,id,"decline",403);
         assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id=?",Integer.class,id).intValue());
     }
-    @Test public void approvalBlocksExactConfirmedScheduleButAllowsApprovedAndPartialOverlap() throws Exception {
+    @Test public void approvalBlocksOverlappingConfirmedScheduleButAllowsApprovedAndAdjacent() throws Exception {
         Authentication actor=caregiver("caregiver-a");String first=create(snapshot(child()),"caregiver-a"),second=create(snapshot(child()),"caregiver-a");
+        String exact=create(snapshot(child()),"caregiver-a"),overlap=create(snapshotAt(1001,2001,child()),"caregiver-a"),
+            adjacent=create(snapshotAt(2000,3000,child()),"caregiver-a");
         decide(actor,first,"approve",200);decide(actor,second,"approve",200);
         jdbc.update("update gcare_match_request set status='CONFIRMED' where match_request_id=?",first);
-        String exact=create(snapshot(child()),"caregiver-a");code(decide(actor,exact,"approve",409),"MATCH_SCHEDULE_CONFLICT");
+        code(decide(actor,exact,"approve",409),"MATCH_SCHEDULE_CONFLICT");
         assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,exact));
-        String overlap=create(snapshotAt(1001,2001,child()),"caregiver-a");decide(actor,overlap,"approve",200);
-        decide(actor,exact,"decline",200);
+        code(decide(actor,overlap,"approve",409),"MATCH_SCHEDULE_CONFLICT");
+        assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,overlap));
+        decide(actor,adjacent,"approve",200);decide(actor,exact,"decline",200);
+    }
+    @Test public void requestCreationRejectsCaregiverWithOverlappingConfirmedSchedule() throws Exception {
+        Authentication actor=caregiver("caregiver-a");String first=create(snapshot(child()),"caregiver-a");
+        confirmMatch(user,first,false,200);confirmMatch(actor,first,true,200);
+        code(request(user,snapshotAt(1500,2500,child()),"caregiver-a",409),"MATCH_SCHEDULE_CONFLICT");
+        create(snapshotAt(1500,2500,child()),"caregiver-b");create(snapshotAt(2000,3000,child()),"caregiver-a");
+        assertEquals(3,jdbc.queryForObject("select count(*) from gcare_match_request",Integer.class).intValue());
     }
     @Test public void failedCaregiverEventInsertRollsBackStatusCauseAndTimestamp() throws Exception {
         Authentication actor=caregiver("caregiver-a");
@@ -502,15 +512,33 @@ public class MatchRequestApiTest {
         consents.changeOwn(user,"terms",1,ConsentState.WITHDRAWN,0L);confirmMatch(user,id,false,403);consents.changeOwn(user,"terms",1,ConsentState.AGREED,1L);
         cancel(user,id,200);code(confirmMatch(user,id,false,409),"MATCH_NOT_CONFIRMABLE");code(confirmMatch(actor,id,true,409),"MATCH_NOT_CONFIRMABLE");
     }
-    @Test public void exactConfirmedConflictRollsBackSecondProofWhilePartialOverlapIsAllowed()throws Exception {
+    @Test public void overlappingConfirmedConflictRollsBackSecondProofWhileAdjacentIsAllowed()throws Exception {
         Authentication actor=caregiver("caregiver-a");String first=create(snapshot(child()),"caregiver-a"),second=create(snapshot(child()),"caregiver-a");
+        String partial=create(snapshotAt(1001,2001,child()),"caregiver-a"),adjacent=create(snapshotAt(2000,3000,child()),"caregiver-a");
         confirmMatch(user,first,false,200);confirmMatch(actor,first,true,200);confirmMatch(user,second,false,200);
         code(confirmMatch(actor,second,true,409),"MATCH_SCHEDULE_CONFLICT");
         assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,second));
         assertTrue(jdbc.queryForObject("select user_confirmed from gcare_match_request where match_request_id=?",Boolean.class,second));
         assertFalse(jdbc.queryForObject("select caregiver_confirmed from gcare_match_request where match_request_id=?",Boolean.class,second));
-        String partial=create(snapshotAt(1001,2001,child()),"caregiver-a");confirmMatch(actor,partial,true,200);confirmMatch(user,partial,false,200);
+        confirmMatch(actor,partial,true,200);code(confirmMatch(user,partial,false,409),"MATCH_SCHEDULE_CONFLICT");
+        assertFalse(jdbc.queryForObject("select user_confirmed from gcare_match_request where match_request_id=?",Boolean.class,partial));
+        confirmMatch(actor,adjacent,true,200);confirmMatch(user,adjacent,false,200);
         assertEquals(2,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());
+    }
+    @Test public void concurrentPartiallyOverlappingConfirmationsHaveOneWinner()throws Exception {
+        Authentication actor=caregiver("caregiver-a");
+        String first=create(snapshotAt(1000,2000,child()),"caregiver-a"),second=create(snapshotAt(1500,2500,child()),"caregiver-a");
+        confirmMatch(user,first,false,200);confirmMatch(user,second,false,200);
+        ExecutorService executor=Executors.newFixedThreadPool(2);CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
+        try {List<Future<MvcResult>> calls=new ArrayList<>();
+            for(String id:Arrays.asList(first,second))calls.add(executor.submit(()->{ready.countDown();if(!start.await(10,TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                return mvc.perform(post("/api/caregiver/match-requests/"+id+"/confirm").with(authentication(actor)).with(csrf())).andReturn();}));
+            assertTrue(ready.await(10,TimeUnit.SECONDS));start.countDown();List<Integer> statuses=new ArrayList<>();
+            for(Future<MvcResult> call:calls){MvcResult result=call.get(20,TimeUnit.SECONDS);int status=result.getResponse().getStatus();statuses.add(status);if(status==409)code(result,"MATCH_SCHEDULE_CONFLICT");}
+            Collections.sort(statuses);assertEquals(Arrays.asList(200,409),statuses);
+            assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_request where status='CONFIRMED'",Integer.class).intValue());
+            assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());
+        }finally{start.countDown();executor.shutdownNow();}
     }
     @Test public void confirmationUsesSavedConditionsAfterCurrentDemandChanges()throws Exception {
         String id=create(snapshot(child()),"caregiver-a");Authentication actor=caregiver("caregiver-a");

@@ -154,21 +154,21 @@ SFR12의 확정 후 취소·변경 문장은 미완이다. 삭제하거나 기�
 ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하지 않는다. [매칭 요청 계약](match-requests.md#돌보미-승인거절--icare-23-a)을 따른다.
 
 - 본인 CAREGIVER·필수 동의·CSRF로 REQUESTED만 승인(APPROVED) 또는 거절(CANCELLED, cancelCause=CAREGIVER_DECLINED)한다. 각 전이에 CAREGIVER MatchEvent를 추가하고 자녀 정렬 잠금 후 요청 행 잠금을 유지한다.
-- 승인 시 동일 caregiverId의 CONFIRMED 중 시작·종료 epoch ms가 모두 정확히 같은 요청이 있으면 MATCH_SCHEDULE_CONFLICT로 거부한다. APPROVED끼리의 겹침과 구간 부분 겹침은 이 가정에서 차단하지 않는다.
+- 승인 시 동일 caregiverId의 CONFIRMED와 구간 `[start,end)`가 겹치면 MATCH_SCHEDULE_CONFLICT로 거부한다(ICARE-47). APPROVED끼리의 겹침은 차단하지 않는다.
 - 이미 처리된 요청은 재처리하지 않는다. 타인/없음은 동일 404이며 비CAREGIVER는 403이다. 거절은 슬롯을 반환한다.
-- 연락처 원천·공개 stub이 없어 승인 응답에 연락처를 넣지 않는다. SMS·외부 발송·구간 점유는 구현하지 않는다. 양측 확정은 아래 ICARE-24 가정 v0를 따르며 구간 겹침 정책은 별도 정해야 한다.
+- 연락처 원천·공개 stub이 없어 승인 응답에 연락처를 넣지 않는다. SMS·외부 발송·캘린더 점유는 구현하지 않는다. 양측 확정은 아래 ICARE-24 가정 v0를 따르며 경계 시각 판정은 합의가 필요하다.
 
 ## 구현 가정 v0 — 양측 확정 (ICARE-24 A, 2026-10-14)
 
-ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하지 않는다. 이번 범위는 양측 증거와 돌보미의 **정확 동등 일정** 충돌 방지까지다.
+ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하지 않는다. 이번 범위는 양측 증거와 돌보미의 **겹치는 일정** 충돌 방지까지다(ICARE-47에서 정확 동등 → 구간 겹침으로 확장).
 
 - `POST /api/match-requests/{id}/confirm`은 본인 USER, `POST /api/caregiver/match-requests/{id}/confirm`은 해당 caregiverId의 본인 CAREGIVER가 호출한다. 본문은 없고 필수 동의·CSRF를 검사한다. 타인/없음은 404 `MATCH_REQUEST_NOT_FOUND`, 비해당 역할은 403, 잘못된 UUID는 400이다.
 - REQUESTED와 APPROVED에서 어느 쪽이 먼저 증거를 제출해도 된다. 첫쪽은 현재 상태를 유지하고 서버 시각의 `userConfirmedAt` 또는 `caregiverConfirmedAt`을 저장한다. 양쪽 증거가 모이면 CONFIRMED와 `confirmedAt`을 저장한다. CANCELLED 등은 409 `MATCH_NOT_CONFIRMABLE`이다.
 - 같은 쪽의 증거 재전송은 저장된 시각·상태를 유지하고 이벤트를 추가하지 않는다. 양측 증거가 보존된 CONFIRMED의 재전송도 같은 계약이다. 서버가 actorMemberId/actorRole을 기록하며 클라이언트가 증거 시각이나 타인의 역할을 지정하지 않는다.
-- 원천 childId 정렬 잠금 후 요청 행을 잠근다. 최종 확정은 `MatchConfirmedSchedule`의 `(caregiverId, careStartAt, careEndAt)` DB unique 제약과 요청 FK로 원자적으로 보호한다. 서로 다른 자녀·수요의 동시 확정도 정확히 같은 돌보미·일정이면 하나만 성공한다. 기존 CONFIRMED도 조회로 검사한다. 충돌은 409 `MATCH_SCHEDULE_CONFLICT`이며 실패한 호출의 추가 증거·상태·일정 기록·이벤트는 모두 롤백한다.
+- 원천 childId 정렬 잠금 후 같은 돌보미의 구간이 겹치는 활성 요청(REQUESTED·APPROVED·CONFIRMED, 자기 자신 포함)을 matchRequestId 순서로 `PESSIMISTIC_WRITE` 잠그고 요청 행을 잠근다. 따라서 겹치는 두 확정은 직렬화되고, 나중 호출은 기존 CONFIRMED와의 구간 겹침 조회에서 거부된다(ICARE-47). `MatchConfirmedSchedule`의 `(caregiverId, careStartAt, careEndAt)` unique 제약은 동일 구간에 대한 마지막 방어선으로 유지한다. 충돌은 409 `MATCH_SCHEDULE_CONFLICT`이며 실패한 호출의 추가 증거·상태·일정 기록·이벤트는 모두 롤백한다.
 - 증거·서버 시각·불변 demandSnapshotId를 MatchEvent.evidenceSnapshot에 append하고 전후 상태와 실제 actor를 보존한다. 한쪽 증거만 추가되면 같은 상태 사이의 증거 이벤트가 기록된다. 현재 수요의 조건·자녀 연결 변경은 확정 기준을 바꾸지 않는다.
 - 성공 200은 기존 비민감 view·슬롯과 양측 증거 플래그/시각·confirmedAt을 반환하며 no-store다. ICARE-10 적용 전까지는 `sensitiveAccessAvailable=false`였으나, ICARE-10에 따라 확정된 돌보미 본인 호출 시 `sensitiveAccessAvailable=true`를 반환한다(이용자 응답은 항상 false). 주소·아이 상세/암호문·소유자 ID·연락처는 복호화하거나 반환하지 않는다.
-- 정확 동등 이외의 구간 겹침, 같은 자녀·일정의 다른 돌보미 최종 선택 제약, 확정 후 취소/일정 해제, 기한, 연락처/민감 공개, CalendarOccupancy, 알림 실발송과 UI 확정 CTA는 이번에 추가하지 않는다. 기존 REQUESTED 취소·거절 계약은 유지되며 취소된 요청의 이미 저장된 증거는 감사 이력으로 남는다.
+- 같은 자녀·일정의 다른 돌보미 최종 선택 제약, 확정 후 취소/일정 해제, 기한, 연락처/민감 공개, CalendarOccupancy, 알림 실발송과 UI 확정 CTA는 이번에 추가하지 않는다. 기존 REQUESTED 취소·거절 계약은 유지되며 취소된 요청의 이미 저장된 증거는 감사 이력으로 남는다.
 - H2 TDD: `/tmp/gcare-mutual-confirm-red.log` 35건/실패8, `/tmp/gcare-mutual-confirm-green.log` 35건/실패0/오류0. 양쪽 순서·REQUESTED/APPROVED·재전송·권한/동의/CSRF·민감 제외·정확 일정 경쟁·양측 동시 호출·감사 삽입 실패 롤백을 포함한다. 운영 DB의 unique/FK·잠금/격리·예외 변환과 기존 CONFIRMED 데이터의 일정 기록 이관은 별도 검증·마이그레이션이 필요하다.
 
 ## 구현 가정 v0 — 민감정보 접근 게이트 (ICARE-10, 2026-10-14)
@@ -228,7 +228,7 @@ ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하
 - 이미 연결된 이용 실적·후기·바우처가 있는 경우 취소 가능 범위와 영향, 중복 취소 요청의 응답 계약을 정해야 한다. 비용·불이익을 임의로 도입하지 않는다.
 
 ### 2. MatchConfirmedSchedule 점유 해제 시점
-- 현재 MatchConfirmedSchedule은 동일 돌보미의 시작·종료 시각이 정확히 같은 CONFIRMED 일정의 중복 확정을 막는 기록이며, 해제 경로는 없다. 일반 캘린더 점유나 구간 겹침 제어 전체를 구현한 것으로 해석하지 않는다.
+- 현재 MatchConfirmedSchedule은 확정 일정 기록이며 해제 경로는 없다. 구간 겹침은 확정 시 돌보미 구간 잠금과 CONFIRMED 조회로 막는다(ICARE-47). 일반 캘린더 점유(CalendarSlot 연계)를 구현한 것으로 해석하지 않는다.
 - 취소 신청, 상대방 동의, ADMIN 승인, 취소 효력 발생 중 언제 일정 제한을 해제할지 결정해야 한다. 해제 후 동일 일정 재요청·재확정 허용 여부와 기존 확정 기록의 보존 방식도 합의 대상이다.
 - 향후 취소 상태 전이·일정 제한 해제·감사 기록을 어떤 트랜잭션으로 묶을지, 재확정과 경쟁할 때 잠금 순서·우선순위를 어떻게 유지할지 정해야 한다. 상태만 바뀌고 일정 제한이 남거나, 취소 효력 전 다른 요청이 확정되는 경우를 검수해야 한다.
 
@@ -249,3 +249,11 @@ ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하
 특히 [ICARE-26(미확정 자동취소 및 기한 처리)](#미확정-자동취소-및-기한-처리-쟁점--icare-26-미합의공단-합의-전) 및 [ICARE-27(확정 후 취소 정책)](#확정-후-취소-정책-쟁점--icare-27-미합의공단-합의-전) 쟁점은 공단 사전 정책 합의가 필수적인 선행 조건이며, 임의의 개발 가정을 운영 기본값으로 단정하거나 가짜 REST 엔드포인트·스케줄러 배치를 사전에 구현하지 않는다. 향후 공단과의 정식 합의 결과에 따라 상태 전이 규칙, 취소 사유 코드, 캘린더 점유 해제 및 민감정보 접근 회수 규약을 확정하여 단계별로 반영한다.
 
 코드·운영 설정·실제 발송·금전 처리에 미합의 값을 운영 기본으로 단정하지 않는다. ICARE-22와 관련 구현 이슈의 완료 기준은 운영 합의 및 해당 동작의 검수까지 포함한다.
+
+## ICARE-47 확정 일정 구간 겹침 차단 (2026-10-15)
+
+- 변경: 요청 생성·돌보미 승인·양측 확정에서 같은 돌보미의 CONFIRMED 일정과 **구간 겹침**을 409 `MATCH_SCHEDULE_CONFLICT`로 거부한다. 기존에는 시작·종료 시각이 정확히 같을 때만 거부했다.
+- 판정: 반열린 구간 `[careStartAt, careEndAt)`. `기존.start < 신규.end and 기존.end > 신규.start`이면 겹침이며 맞닿은 일정(10–12시, 12–14시)은 허용한다. 경계 판정은 ICARE-22 합의 전 개발 가정이다.
+- 동시성: 확정 호출은 자녀 잠금 → 돌보미 겹침 구간 활성 요청 잠금(id 순) → 요청 행 잠금 순서로 진행한다. H2에서 부분 겹침 동시 확정 1건 성공/1건 409를 검증했다. 운영 DB의 잠금·격리 동작은 DB 확정 후 다시 검증해야 한다(ICARE-54).
+- 범위 밖: 요청 3명 제한의 "동일 일정"(정확 동등)과 같은 자녀 이중 확정(ICARE-48)은 바꾸지 않았다.
+- TDD: RED `MatchRequestApiTest` 40건/실패4(부분 겹침 승인 200, 부분 겹침 확정 200, 동시 부분 겹침 [200,200], 겹치는 요청 생성 201). GREEN 40건/실패0을 3회 반복했다.

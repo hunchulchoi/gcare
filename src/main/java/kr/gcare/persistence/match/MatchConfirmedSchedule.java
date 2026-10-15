@@ -2,7 +2,7 @@ package kr.gcare.persistence.match;
 
 import javax.persistence.*;
 
-/** Exact schedule uniqueness for v0 confirmation; not interval occupancy. */
+/** Confirmed schedule record; the unique key is a last guard for identical intervals, overlap is checked under caregiver window locks. */
 @Entity @Table(name="gcare_match_confirmed_schedule",uniqueConstraints=@UniqueConstraint(
     name="uk_match_confirmed_schedule",columnNames={"caregiver_id","care_start_at","care_end_at"}))
 public class MatchConfirmedSchedule {

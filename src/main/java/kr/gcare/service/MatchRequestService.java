@@ -40,6 +40,7 @@ public class MatchRequestService {
             active.get((String)row[0]).add(caregiver);}
         int maxCount=0;for(Set<String> caregivers:active.values())maxCount=Math.max(maxCount,caregivers.size());
         if(maxCount>=3)throw new MatchRequestFailure(409,"MATCH_LIMIT_REACHED");
+        if(repository.hasConfirmedSchedule(input.caregiverId,schedule[0],schedule[1]))throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
         MatchRequest request=repository.insert(owner,(String)source.get(0)[2],input.demandSnapshotId,input.caregiverId,schedule[0],schedule[1],copies);
         Map<String,Object> result=view(new Object[]{request.getMatchRequestId(),input.demandSnapshotId,input.caregiverId,"REQUESTED",schedule[0],schedule[1],request.getCreatedAt(),source.get(0)[2],request.getCreatedAt(),null});
         result.put("activeCount",maxCount+1);result.put("remainingSlots",2-maxCount);return result;
@@ -96,6 +97,9 @@ public class MatchRequestService {
         if(childIds.isEmpty()||childIds.size()>100)throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
         for(String childId:childIds)if(children.findOwned(childId,owner,true,true)==null)
             throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
+        // Overlapping requests of the same caregiver are locked in id order before the request lock.
+        Object[] row=source.get(0);
+        repository.lockCaregiverWindow((String)row[2],((Number)row[4]).longValue(),((Number)row[5]).longValue());
         MatchRequest request=caregiverSide?repository.lockForCaregiver(id,actor):repository.lockOwned(id,actor);
         if(request==null)throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
         String previous=request.getStatus();

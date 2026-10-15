@@ -62,9 +62,15 @@ public class MatchRequestRepository {
             .setParameter("id",id).setParameter("caregiver",caregiver).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         return rows.isEmpty()?null:rows.get(0);
     }
+    /** Half-open interval overlap: [start,end) intersects an existing CONFIRMED schedule of the caregiver. */
     public boolean hasConfirmedSchedule(String caregiver,long start,long end) {
-        return entityManager.createQuery("select count(r) from MatchRequest r where r.caregiverId=:caregiver and r.status='CONFIRMED' and r.careStartAt=:start and r.careEndAt=:end",Long.class)
+        return entityManager.createQuery("select count(r) from MatchRequest r where r.caregiverId=:caregiver and r.status='CONFIRMED' and r.careStartAt<:end and r.careEndAt>:start",Long.class)
             .setParameter("caregiver",caregiver).setParameter("start",start).setParameter("end",end).getSingleResult()>0;
+    }
+    /** Locks every active request of the caregiver whose interval overlaps, in id order, so overlapping confirmations serialize. */
+    public void lockCaregiverWindow(String caregiver,long start,long end) {
+        entityManager.createQuery("select r from MatchRequest r where r.caregiverId=:caregiver and r.status in ('REQUESTED','APPROVED','CONFIRMED') and r.careStartAt<:end and r.careEndAt>:start order by r.matchRequestId",MatchRequest.class)
+            .setParameter("caregiver",caregiver).setParameter("start",start).setParameter("end",end).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
     public void appendCaregiverDecision(MatchRequest request,String caregiver) {
         entityManager.persist(new MatchEvent(request,caregiver,"CAREGIVER","REQUESTED",request.getStatus(),request.getUpdatedAt()));entityManager.flush();
