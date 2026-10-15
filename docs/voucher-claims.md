@@ -1,0 +1,203 @@
+# 다건 바우처 청구 — ICARE-39 정책·계약 초안
+
+| 항목 | 값 |
+| --- | --- |
+| 문서 종류 | 정책·API/화면 계약 **초안** (구현·검수 완료 아님) |
+| 이슈 | [ICARE-39](https://plane.devfor.link/zodiac/projects/9f792987-5f4e-4e1c-88de-3c86fe4c0fe5/issues/45d5c967-64e9-4dba-aed0-f9afec5fb06a/) |
+| 원문 | SFR-16 |
+| 논리 모델 | [data-model — VoucherClaim / ClaimItem](data-model.md#voucherclaim-헤더) |
+| 상태 | 미합의 쟁점 포함. 공단 최종 합의·운영 검수·Java/HTML 구현을 단정하지 않음 |
+| 기준 HEAD | `084458a` |
+
+## 1. 목적과 범위
+
+지원 대상 **본인**이 만족도·후기 작성 완료(`SatisfactionReview.completed = true`)인 돌봄 이용내역을 **다건 선택**해, 입금계좌·증빙과 함께 바우처를 청구한다. 청구는 **헤더(`VoucherClaim`)와 이용내역별 명세(`ClaimItem`)**로 분리한다.
+
+이번 문서는 청구 제출 정책·경계·미합의만 정리한다. REST 구현·관리자 심사·지급·엑셀·Maven 검증은 포함하지 않는다.
+
+### 수용 기준 (Plane ICARE-39, 검수 전)
+
+1. **지원 대상**과 **후기 작성완료**를 서버에서 확인한다.
+2. 다건 선택 시 각 이용내역과 적용금액을 **청구명세(`ClaimItem`)**로 저장한다.
+3. 이미 청구된 **동일 이용내역**·타인 내역은 거절하고, 미이용 등 제외 규칙은 **합의된 범위에서만** 적용한다(§5 미합의와 구분).
+
+### 제외 (이번 문서)
+
+- 후기 등록·수정·게시 (ICARE-32 — 링크만)
+- 지원 대상 명단 CRUD (ICARE-36)
+- 분류·금액 규칙 CRUD (ICARE-37)
+- 입금계좌·동의·사본 등록 (ICARE-38)
+- 관리자 청구 상세·증빙 다운로드·엑셀 (ICARE-40)
+- 지급·정정 상태머신 (ICARE-41)
+- `bank-accounts.md` / `data-model.md` / `satisfaction-reviews.md` 본문 수정
+
+---
+
+## 2. 선행·경계
+
+| 경계 | 문서·이슈 | 청구에서의 역할 | 넘지 않는 것 |
+| --- | --- | --- | --- |
+| 후기 완료 | [ICARE-32](satisfaction-reviews.md) | 명세에 넣을 `matchRequestId`마다 본인 `SatisfactionReview.completed = true`를 재검사한다. | 후기 API·척도·수정 기한·게시 정책 확정 |
+| 지원 대상 | [ICARE-36](voucher-eligible-users.md) | 청구자 `memberId`가 `VoucherEligibleUser` 승인 상태인지 서버 검사. | 명단 업로드·유효기간·디렉터리 존재 검사 구현 |
+| 분류·금액 | [ICARE-37](voucher-categories.md) | 명세에 `amountRuleId`·`amountVersion`·`categoryCodeSnapshot`·`lineAmount`를 기록. 산식·한도·적용일은 **미확정**. | 분류/금액규칙 CRUD 재정의 |
+| 계좌·증빙 | [ICARE-38](bank-accounts.md) | 제출 시 현재 `VoucherAccount` → `VoucherAccountSnapshot` 캡처 후 `VoucherClaim.accountSnapshotId` 연결([data-model §5.4](data-model.md#54-중복-청구-차단)). | 계좌 등록 API·은행코드·마스킹·보존 합의 |
+
+권한은 SSO `MemberPrincipal`만 신뢰한다. 클라이언트가 보낸 `memberId`·역할로 청구 자격을 부여하지 않는다.
+
+---
+
+## 3. 논리 데이터 계약 (초안)
+
+속성은 [data-model §3.7](data-model.md#37-voucher)을 따른다. 물리 DDL·DB 제품은 미확정이다.
+
+### 3.1 헤더 — `VoucherClaim`
+
+| 속성 | 필수 | 설명 |
+| --- | --- | --- |
+| claimId | Y | 청구 헤더 ID |
+| memberId | Y | 청구자(지원 대상 본인) |
+| accountSnapshotId | Y | 제출 시점 계좌·증빙 불변 사본 |
+| status | Y | 상태 목록 **미확정**(ICARE-41 등과 합의) |
+| claimedAt | Y | 제출 시각 |
+
+헤더에 단일 금액 버전을 두지 않는다. 금액은 명세 단위다.
+
+### 3.2 명세 — `ClaimItem`
+
+| 속성 | 필수 | 설명 |
+| --- | --- | --- |
+| claimId | Y | 헤더 FK (복합 PK 일부) |
+| matchRequestId | Y | `MatchRequest` FK. **전역 UNIQUE** — 동일 이용내역 중복 청구 차단 |
+| amountRuleId | Y | 적용 `VoucherAmountRule` |
+| amountVersion | Y | 규칙 버전 스냅샷 |
+| categoryCodeSnapshot | Y | 청구 시점 분류 코드 사본 |
+| lineAmount | Y | 적용 금액 스냅샷 |
+
+한 청구에 여러 `ClaimItem`을 둘 수 있다. 분류·규칙이 명세마다 달라도 재현 가능해야 한다. **산식 자체는 미확정**.
+
+### 3.3 청구 트랜잭션 후보 순서
+
+1. 행위자·지원 대상·필수 동의(계좌 관련 포함)·CSRF 검사.
+2. 요청된 각 `matchRequestId`에 대해 소유권·후기 완료·중복 청구·합의된 이용 조건 검사.
+3. 현재 `VoucherAccount` → `VoucherAccountSnapshot` 생성.
+4. `VoucherClaim` INSERT + 각 `ClaimItem` INSERT (동일 트랜잭션).
+5. 중간 실패 시 전부 롤백. 부분 성공 청구를 남기지 않는다.
+
+계좌 snapshot 캡처 시점·재사용은 [ICARE-38 미합의](bank-accounts.md#55-청구-시-계좌-스냅샷)와 맞출 것. 이 문서가 그 결정을 대신하지 않는다.
+
+---
+
+## 4. 제출 계약 초안 (구현 전)
+
+### 4.1 행위자·게이트
+
+| 검사 | 기대 |
+| --- | --- |
+| 인증·역할 | 본인 `USER` |
+| 지원 대상 | 동일 `memberId`의 승인 `VoucherEligibleUser` (ICARE-36) |
+| 후기 | 각 명세 대상 `SatisfactionReview.completed = true` (ICARE-32) |
+| 소유권 | 각 `matchRequestId`가 본인 이용내역 |
+| 계좌 | 유효 현재 계좌·사본·동의 버전 존재 (ICARE-38) |
+| 중복 | `ClaimItem.matchRequestId` 전역 UK — 이미 명세에 있으면 거절 |
+| CSRF / 캐시 | 쓰기 CSRF, 응답 `Cache-Control: no-store` 후보 |
+
+### 4.2 다건 선택
+
+- 요청 본문에 `matchRequestId` 목록(가칭). 빈 목록 거부.
+- 한 건이라도 게이트 실패 시 **전체 거부**(부분 청구 없음)를 기본 후보로 둔다. 부분 수용은 미합의.
+- 타인·없는 ID는 404(존재 누설 최소화) 후보.
+- 금액은 클라이언트가 임의 지정하지 않고, 서버가 승인된 `VoucherAmountRule`로 `lineAmount`를 산정·스냅샷한다. **산정 공식은 미확정**.
+
+### 4.3 제외·차단 (수용 방향 vs 미합의)
+
+| 조건 | 처리 방향 |
+| --- | --- |
+| 이미 `ClaimItem`에 있는 `matchRequestId` | **차단** (전역 UK). 합의 완료로 단정할 수 있는 최소 규칙 |
+| 타인 이용내역 | **차단** |
+| 후기 미완료 | **차단** |
+| 지원 대상 아님 | **차단** |
+| `usageFlag = UNUSED` | 제외 후보는 [ICARE-32](satisfaction-reviews.md)와 같으나, data-model은 합의 전 강제하지 않음 → **§5와 함께 확정** |
+| 활동/이용 불일치 | **§5.1 미합의** |
+| 실적(`ActivityReport`) 미등록 | **§5.2 미합의** |
+
+### 4.4 응답·노출
+
+| 주체 | 허용 | 금지 |
+| --- | --- | --- |
+| 본인 USER | 본인 청구 헤더·명세 요약 | 타회원 청구, 계좌 평문 URL |
+| ADMIN | 후속 ICARE-40 범위의 조회 | 일반 회원·돌보미 공개 |
+| 타 USER / CAREGIVER | 없음 | 청구·명세·계좌 스냅샷 |
+
+### 4.5 API·화면 자리표시 (미구현)
+
+| 후보 | 설명 |
+| --- | --- |
+| `POST /api/voucher-claims` (가칭) | 다건 청구 제출 |
+| `GET /api/voucher-claims` · `/{claimId}` | 본인 목록·상세 |
+| 화면 `/user/voucher-claims` (가칭) | KRDS·선택 표·SweetAlert2 확인 |
+
+`docs/rest-api.md`에 구현 완료 행을 넣지 않는다.
+
+---
+
+## 5. 미합의 쟁점
+
+아래는 **합의 완료로 단정하지 않는다**.
+
+### 5.1 활동/이용 불일치
+
+- 돌보미 `ActivityReport.activityFlag`와 이용자 `SatisfactionReview.usageFlag`가 어긋날 때 청구 허용 여부.
+- 예: 돌보미 `ACTIVE` vs 이용자 `UNUSED`, 또는 그 반대.
+- 후보: 즉시 차단 / 관리자 중재 후 허용 / 이용자 후기만으로 청구 가능.
+- 관련: [activity-reports.md 불일치](activity-reports.md), [satisfaction-reviews.md §6](satisfaction-reviews.md), ICARE-22.
+
+### 5.2 실적 미등록 시 청구
+
+- `ActivityReport` 행이 없어도 후기 완료·지원 대상이면 청구 가능한지.
+- 후보: 실적 필수 / 후기만 필수 / 일정 도과 후 N일 대기 후 후기만으로 허용.
+- 실적 안내([ICARE-33](next-day-notices.md))와 청구 마감의 선후 관계.
+
+### 5.3 취소·재청구
+
+- 제출 후 이용자 취소 가능 여부·시한·ADMIN 승인 필요 여부.
+- 취소 시 `ClaimItem` UK 해제(재청구 허용) vs 이력 유지하며 재청구 불가.
+- 지급(`VoucherPayout`) 진행·완료 후 취소/재청구 금지 범위.
+- 부분 명세만 취소(헤더 유지) vs 헤더 단위 전체 취소.
+- 상태 코드·전이표는 ICARE-41과 함께 확정.
+
+### 5.4 기타 (청구와 맞물리나 타 이슈 소유)
+
+| 쟁점 | 소유 후보 |
+| --- | --- |
+| 금액 산식·한도·적용일 | ICARE-37/41 |
+| 계좌 snapshot 캡처·증빙 참조 | ICARE-38 |
+| 미이용·노쇼의 바우처 자격 | ICARE-22 / ICARE-32 |
+| 관리자 정정·환수 | ICARE-40/41 · `AdminAuditLog` |
+
+---
+
+## 6. 교차 링크 (읽기 전용)
+
+| 문서 | 관계 |
+| --- | --- |
+| [data-model — VoucherClaim](data-model.md#voucherclaim-헤더) | 헤더 속성 |
+| [data-model — ClaimItem](data-model.md#claimitem-이용내역-명세) | 명세·전역 UK |
+| [data-model — §5.4 중복 청구 차단](data-model.md#54-중복-청구-차단) | 트랜잭션·snapshot 순서 |
+| [satisfaction-reviews.md](satisfaction-reviews.md) | ICARE-32 후기 완료 전제 |
+| [voucher-eligible-users.md](voucher-eligible-users.md) | ICARE-36 지원 대상 |
+| [voucher-categories.md](voucher-categories.md) | ICARE-37 분류·금액 규칙 |
+| [bank-accounts.md](bank-accounts.md) | ICARE-38 계좌·snapshot |
+| [activity-reports.md](activity-reports.md) | 실적·불일치 쟁점 원천 |
+
+이 체크포인트에서 위 문서를 수정하지 않는다. 역방향 교차링크는 별도 지시 시 반영한다.
+
+---
+
+## 7. 잔여·다음
+
+1. §5.1–5.3 공단/사업 합의.
+2. ICARE-32 구현·`completed` 정의와 ICARE-36/37/38 게이트 정합.
+3. 합의 후 RED→GREEN 본인 다건 청구 API/화면(구현은 별도 지시).
+4. ICARE-40/41과 상태·지급·관리자 조회 계약 맞춤.
+
+이 문서만으로 ICARE-39 Done·운영 배포·합의 완료를 주장하지 않는다.
