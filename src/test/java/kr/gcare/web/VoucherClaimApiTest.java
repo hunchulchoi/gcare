@@ -260,4 +260,29 @@ public class VoucherClaimApiTest {
         assertEquals(0,tree(mvc.perform(get(API).with(authentication(other))).andExpect(status().isOk()).andReturn()).get("total").asInt());
         mvc.perform(get(API)).andExpect(status().isUnauthorized());
     }
+    @Test public void optionalNoteBecomesLinkedWorkNoteVisibleToClaimantAndAdminOnly() throws Exception {
+        String id=usage("claim-user");account(user,true);
+        String request="{\"matchRequestIds\":[\""+id+"\"],\"note\":{\"body\":\"청구 메모\",\"visibility\":\"PUBLIC\"}}";String key=key();
+        JsonNode claim=tree(claim(user,key,request,201));String claimId=claim.get("claimId").asText();
+        for(Authentication who:Arrays.asList(user,admin)){
+            JsonNode timeline=tree(mvc.perform(get("/api/work-notes?subjectType=VOUCHER_CLAIM&subjectId="+claimId).with(authentication(who))).andExpect(status().isOk()).andReturn());
+            assertEquals(1,timeline.get("total").asInt());assertEquals("청구 메모",timeline.get("items").get(0).get("body").asText());
+            assertEquals("VOUCHER_CLAIM_SUBMITTED",timeline.get("items").get(0).get("stage").asText());assertEquals(claimId,timeline.get("items").get(0).get("linkedEventId").asText());
+        }
+        mvc.perform(get("/api/work-notes?subjectType=VOUCHER_CLAIM&subjectId="+claimId).with(authentication(other))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/work-notes?subjectType=VOUCHER_CLAIM&subjectId="+UUID.randomUUID()).with(authentication(user))).andExpect(status().isNotFound());
+        assertEquals(claim,tree(claim(user,key,request,200)));
+        code(claim(user,key,"{\"matchRequestIds\":[\""+id+"\"],\"note\":{\"body\":\"다른 메모\",\"visibility\":\"PUBLIC\"}}",409),"VOUCHER_CLAIM_KEY_CONFLICT");
+        code(claim(user,key,body(id),409),"VOUCHER_CLAIM_KEY_CONFLICT");
+        assertEquals(1,count("gcare_work_note"));
+        String noNote=usage("claim-user");JsonNode plain=tree(claim(user,key(),body(noNote),201));
+        assertEquals(0,tree(mvc.perform(get("/api/work-notes?subjectType=VOUCHER_CLAIM&subjectId="+plain.get("claimId").asText()).with(authentication(user))).andReturn()).get("total").asInt());
+    }
+    @Test public void invalidNoteRollsBackNothingWasCreated() throws Exception {
+        String id=usage("claim-user");account(user,true);
+        for(String bad:Arrays.asList("{\"body\":\"\",\"visibility\":\"PUBLIC\"}","{\"body\":\"x\",\"visibility\":\"BAD\"}","{\"visibility\":\"PUBLIC\"}"))
+            code(claim(user,key(),"{\"matchRequestIds\":[\""+id+"\"],\"note\":"+bad+"}",400),"INVALID_VOUCHER_CLAIM_NOTE");
+        code(claim(user,key(),"{\"matchRequestIds\":[\""+id+"\"],\"note\":{\"body\":\"x\",\"visibility\":\"NOPE\"}}",400),"INVALID_VOUCHER_CLAIM_NOTE");
+        assertEquals(0,count("gcare_voucher_claim"));
+    }
 }

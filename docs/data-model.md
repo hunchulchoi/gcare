@@ -1133,7 +1133,7 @@ ICARE-14의 [공개 범위 작성본 REST](review-categories.md#프로필-공개
 
 ## WorkNote 업무 단계별 메모 — ICARE-58 체크포인트 1
 
-`gcare_work_note`: note_id(UUID), subject_type(PROFILE_SUBMISSION·REVIEW_DECISION 연결, MATCH_REQUEST·VOUCHER_CLAIM·ADMIN_CORRECTION 예약), subject_id, case_key(한 타임라인 묶음, 예: `PROFILE_SUBMISSION:{submissionId}`), stage, linked_event_id(전이 ID), author_member_id, author_role, visibility(PUBLIC/INTERNAL), body_enc(SensitiveFieldCipher), request_key(작성자별 유니크), created_at. 모든 컬럼 수정 불가·추가 전용. 인덱스 `(case_key, created_at)`, `(subject_type, subject_id, created_at)`. 첨부는 별도 `gcare_work_note_attachment`가 note_id를 참조한다(아래). 현재 영구 보관하며 보존 정책은 추후 결정한다. 상세: [업무 기록](work-notes.md).
+`gcare_work_note`: note_id(UUID), subject_type(PROFILE_SUBMISSION·REVIEW_DECISION·MATCH_REQUEST·VOUCHER_CLAIM 연결, ADMIN_CORRECTION 예약), subject_id, case_key(한 타임라인 묶음, 예: `PROFILE_SUBMISSION:{submissionId}`), stage, linked_event_id(전이 ID), author_member_id, author_role, visibility(PUBLIC/INTERNAL), body_enc(SensitiveFieldCipher), request_key(작성자별 유니크), created_at. 모든 컬럼 수정 불가·추가 전용. 인덱스 `(case_key, created_at)`, `(subject_type, subject_id, created_at)`. 첨부는 별도 `gcare_work_note_attachment`가 note_id를 참조한다(아래). 현재 영구 보관하며 보존 정책은 추후 결정한다. 상세: [업무 기록](work-notes.md).
 
 ## WorkNoteAttachment 업무 메모 첨부 — ICARE-58 체크포인트 3
 

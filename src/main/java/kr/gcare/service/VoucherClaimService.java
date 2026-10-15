@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.util.*;
 import kr.gcare.persistence.match.MatchRequest;
 import kr.gcare.persistence.voucher.*;
+import kr.gcare.persistence.worknote.WorkNoteSubjectType;
 import kr.gcare.security.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>개발 가정 (no agreed policy yet): at most {@value #MAX_ITEMS} usages per claim; one claim item per usage and the amount of an item is the
  * newest non-archived amount rule version of the claimant's category at submission (a fixed amount per usage, no formula);
  * only usages reviewed as USED are claimable; the activity report of the caregiver is not compared with the review;
+ * an optional memo is stored as a linked work note (stage VOUCHER_CLAIM_SUBMITTED, event id = claim id);
  * the account consent is not re-checked at submission; there is no cancellation or re-claim and every claim stays SUBMITTED.
  */
 @Service
@@ -33,11 +35,12 @@ public class VoucherClaimService {
     private static final String UUID_PATTERN="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     private final VoucherClaimRepository repository;private final VoucherEligibleUserService eligible;private final VoucherEligibleUserRepository eligibleUsers;
     private final VoucherAccountService accounts;private final VoucherAccountProofs proofs;private final ConsentService consents;private final AccessPolicy access;
+    private final WorkNoteService notes;
 
     public VoucherClaimService(VoucherClaimRepository repository,VoucherEligibleUserService eligible,VoucherEligibleUserRepository eligibleUsers,
-            VoucherAccountService accounts,VoucherAccountProofs proofs,ConsentService consents,AccessPolicy access) {
+            VoucherAccountService accounts,VoucherAccountProofs proofs,ConsentService consents,AccessPolicy access,WorkNoteService notes) {
         this.repository=repository;this.eligible=eligible;this.eligibleUsers=eligibleUsers;this.accounts=accounts;this.proofs=proofs;
-        this.consents=consents;this.access=access;
+        this.consents=consents;this.access=access;this.notes=notes;
     }
 
     public static String caseKey(String claimId){return "VOUCHER_CLAIM:"+claimId;}
@@ -132,6 +135,7 @@ public class VoucherClaimService {
             repository.insert(new VoucherClaimItem(UUID.randomUUID().toString(),claimId,request.getMatchRequestId(),request.getCaregiverId(),request.getCareStartAt(),request.getCareEndAt(),
                 user.getCategoryCode(),rule.getAmountRuleId(),rule.getAmountVersion(),rule.getAmount()));
         repository.flush();
+        notes.appendLinked(member,"USER",WorkNoteSubjectType.VOUCHER_CLAIM,claimId,caseKey(claimId),"VOUCHER_CLAIM_SUBMITTED",claimId,input.note);
         return new Submitted(full(claim),true);
     }
 
@@ -149,7 +153,8 @@ public class VoucherClaimService {
     }
 
     private Submitted replay(VoucherClaim existing,List<String> ids,VoucherClaimInput input) {
-        if(!existing.getRequestFingerprint().equals(fingerprint(ids)))throw new VoucherClaimFailure(409,"VOUCHER_CLAIM_KEY_CONFLICT");
+        if(!existing.getRequestFingerprint().equals(fingerprint(ids))||!notes.matchesLinked(WorkNoteSubjectType.VOUCHER_CLAIM,existing.getClaimId(),existing.getClaimId(),input.note))
+            throw new VoucherClaimFailure(409,"VOUCHER_CLAIM_KEY_CONFLICT");
         return new Submitted(full(existing),false);
     }
 
@@ -184,6 +189,7 @@ public class VoucherClaimService {
         for(String id:input.matchRequestIds) {
             if(id==null||!id.matches(UUID_PATTERN)||!distinct.add(id))throw new VoucherClaimFailure(400,"INVALID_VOUCHER_CLAIM_REQUEST");
         }
+        if(!notes.validDraft(input.note))throw new VoucherClaimFailure(400,"INVALID_VOUCHER_CLAIM_NOTE");
         return new ArrayList<>(distinct);
     }
     private List<String> sorted(Collection<String> ids){List<String> list=new ArrayList<>(ids);Collections.sort(list);return list;}
