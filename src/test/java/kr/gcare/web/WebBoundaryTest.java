@@ -197,7 +197,11 @@ public class WebBoundaryTest {
             .andExpect(status().isOk()).andExpect(content().string(containsString("href=\"/admin/profile-submissions\"")))
             .andExpect(content().string(containsString("href=\"/admin/voucher-categories\"")))
             .andExpect(content().string(containsString("href=\"/admin/notification-templates\"")))
-            .andExpect(content().string(containsString("매칭 내역·정정")))
+            .andExpect(content().string(containsString("href=\"/admin/match-requests\"")))
+            .andExpect(content().string(containsString("매칭 내역")))
+            .andExpect(content().string(not(containsString("매칭 내역·정정"))))
+            .andExpect(content().string(containsString("href=\"/admin/voucher-eligible-users\"")))
+            .andExpect(content().string(containsString("지원 대상자 명단")))
             .andExpect(content().string(not(containsString("href=\"/user/children\""))));
     }
     @Test public void multiRoleSitemapListsOnlyGrantedRoleSections() throws Exception {

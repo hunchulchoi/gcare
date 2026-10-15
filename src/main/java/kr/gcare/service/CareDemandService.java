@@ -44,15 +44,28 @@ public class CareDemandService {
         if(d.getAddressDetail()!=null)requireAddress(auth);Map<String,Object> result=summary(d);result.put("addressDetail",address(d));return result;
     }
     public Map<String,Object> snapshots(Authentication auth,String demandId,int page,int size) {
+        return snapshots(auth,demandId,null,null,null,null,page,size);
+    }
+    /** Lists owned snapshots; q matches the snapshot number, captured bounds are epoch milliseconds [from,to). */
+    public Map<String,Object> snapshots(Authentication auth,String demandId,String q,String capturedFrom,String capturedTo,String sort,int page,int size) {
         CareDemand demand=owned(auth,demandId,true,false);consents.requireRequiredConsents(auth);
         if(page<0||page>1000000||size<1||size>100)throw new CareDemandFailure(400,"INVALID_DEMAND_PAGE");
-        List<Object[]> rows=repository.snapshots(demandId,demand.getMemberId(),page,size);
+        Long number=null;
+        if(q!=null&&!q.isEmpty()){if(!q.matches("[0-9]{1,18}"))throw new CareDemandFailure(400,"INVALID_DEMAND_SNAPSHOT_QUERY");number=Long.valueOf(q);}
+        Date from=epoch(capturedFrom),to=epoch(capturedTo);
+        if(from!=null&&to!=null&&!from.before(to))throw new CareDemandFailure(400,"INVALID_DEMAND_SNAPSHOT_QUERY");
+        String sortField="snapshotNo";boolean descending=true;
+        if(sort!=null&&!sort.isEmpty()){
+            if(!sort.matches("(snapshotNo|capturedAt),(asc|desc)"))throw new CareDemandFailure(400,"INVALID_DEMAND_SNAPSHOT_SORT");
+            sortField=sort.substring(0,sort.indexOf(','));descending=sort.endsWith(",desc");
+        }
+        List<Object[]> rows=repository.snapshots(demandId,demand.getMemberId(),number,from,to,sortField,descending,page,size);
         List<String> ids=new ArrayList<>();for(Object[] row:rows)ids.add((String)row[0]);
         Map<String,Long> counts=new HashMap<>();for(Object[] row:repository.snapshotChildCounts(ids))counts.put((String)row[0],(Long)row[1]);
         List<Map<String,Object>> items=new ArrayList<>();
         for(Object[] row:rows){Map<String,Object> item=snapshotView(row);item.put("childCount",counts.getOrDefault((String)row[0],0L));items.add(item);}
         Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);
-        result.put("total",repository.countSnapshots(demandId,demand.getMemberId()));result.put("page",page);result.put("size",size);return result;
+        result.put("total",repository.countSnapshots(demandId,demand.getMemberId(),number,from,to));result.put("page",page);result.put("size",size);return result;
     }
     public Map<String,Object> snapshot(Authentication auth,String demandId,String snapshotId) {
         CareDemand demand=owned(auth,demandId,true,false);consents.requireRequiredConsents(auth);uuid(snapshotId);
@@ -70,6 +83,11 @@ public class CareDemandService {
         JsonNode values=readPayload((String)row[3]);
         for(String field:Arrays.asList("regionCode","preferredPool","contactableTime","careType","careStartAt","careEndAt","multiChildCare","cctvPresent"))
             result.put(field,values.get(field));return result;
+    }
+    private static Date epoch(String value) {
+        if(value==null||value.isEmpty())return null;
+        if(!value.matches("[0-9]{1,15}"))throw new CareDemandFailure(400,"INVALID_DEMAND_SNAPSHOT_QUERY");
+        return new Date(Long.parseLong(value));
     }
     private JsonNode readPayload(String value) {
         try{JsonNode result=new ObjectMapper().readTree(value);if(result==null||!result.isObject())throw new IllegalArgumentException();return result;}

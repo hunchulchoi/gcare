@@ -21,9 +21,8 @@
     <a th:href="@{/user/care-demands/{id}/snapshots(id=${demandId})}" class="krds-btn medium secondary">다시 불러오기</a>
   </div>
 
-  <section th:if="${unavailableMessage == null}" class="demand-snapshots-container"
-           th:attr="data-demand-id=${demandId},data-api-base=@{/api/care-demands/{id}/snapshots(id=${demandId})}"
-           x-data="demandSnapshotViewer()">
+  <section th:if="${unavailableMessage == null}" class="demand-snapshots-container admin-consents" data-demand-snapshots
+           th:attr="data-api-url=@{/api/care-demands/{id}/snapshots(id=${demandId})},data-login-url=@{/login}">
 
     <div class="demand-summary-card" th:if="${demand != null}">
       <h2 class="consent-section-title">수요 기본 정보</h2>
@@ -35,13 +34,27 @@
       <p class="summary-notice">사본에는 주소 및 상세 민감정보가 포함되지 않으며, 비민감 조건과 아이 기본 정보만 보존됩니다.</p>
     </div>
 
+    <h2 class="consent-section-title">조회 조건</h2>
+    <form data-table-filters class="table-filters">
+      <div class="table-filter"><label for="snapshot-query">사본 번호 검색</label>
+        <input id="snapshot-query" name="q" type="search" inputmode="numeric" maxlength="18" pattern="[0-9]*" class="krds-input" placeholder="예: 3"></div>
+      <div class="table-filter"><label for="snapshot-from">동결 시작일</label>
+        <input id="snapshot-from" name="capturedFrom" type="date" class="krds-input"></div>
+      <div class="table-filter"><label for="snapshot-to">동결 종료일</label>
+        <input id="snapshot-to" name="capturedTo" type="date" class="krds-input"></div>
+      <div class="table-filter"><label for="snapshot-size">페이지당 표시</label>
+        <select id="snapshot-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
+        <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
+    </form>
+
     <h2 class="consent-section-title">사본 목록</h2>
     <noscript>
-      <p>목록과 요약은 확인할 수 있습니다. 사본 상세 및 대상 아이 정보를 조회하려면 JavaScript를 허용해 주세요.</p>
+      <p class="consent-notice">최근 사본 목록은 아래에서 확인할 수 있습니다. 검색·정렬과 사본 상세 및 대상 아이 정보를 조회하려면 JavaScript를 허용해 주세요.</p>
     </noscript>
-
-    <div class="data-table-scroll" tabindex="0" role="region" aria-label="돌봄 수요 사본 이력 표">
-      <table class="data-table" data-snapshots-table>
+    <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="돌봄 수요 사본 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table class="data-table" data-snapshots-table aria-busy="true">
         <caption>돌봄 수요 작성완료 사본 이력 목록</caption>
         <thead>
           <tr>
@@ -53,130 +66,60 @@
             <th scope="col">동시돌봄</th>
             <th scope="col">CCTV</th>
             <th scope="col">아이 수</th>
-            <th scope="col">상세</th>
           </tr>
         </thead>
         <tbody>
           <tr th:each="item : ${snapshots.items}">
             <td th:text="'#' + ${item.snapshotNo}">#1</td>
-            <td th:text="${item.capturedAt != null ? #dates.format(new java.util.Date(item.capturedAt), 'yyyy-MM-dd HH:mm') : '-'}">2026-10-14 12:00</td>
+            <td th:text="${item.capturedAt != null ? #dates.format(item.capturedAt, 'yyyy-MM-dd HH:mm') : '-'}">2026-10-14 12:00</td>
             <td th:text="${item.careType ?: '-'}">시간제</td>
             <td th:text="${item.regionCode ?: '-'}">SEOUL_GANGNAM</td>
             <td th:text="${item.preferredPool ?: '-'}">일반</td>
             <td th:text="${item.multiChildCare == true ? '예' : (item.multiChildCare == false ? '아니요' : '-')}">아니요</td>
             <td th:text="${item.cctvPresent == true ? '예' : (item.cctvPresent == false ? '아니요' : '-')}">예</td>
             <td th:text="${(item.childCount ?: 0) + '명'}">1명</td>
-            <td>
-              <button type="button" class="krds-btn small secondary"
-                      th:attr="@click='viewDetail(\'' + ${item.demandSnapshotId} + '\')',data-snapshot-btn=${item.demandSnapshotId}">
-                사본 상세
-              </button>
-            </td>
           </tr>
           <tr th:if="${snapshots == null or snapshots.items == null or #lists.isEmpty(snapshots.items)}">
-            <td colspan="9" class="text-center">작성완료(COMPLETE) 사본이 없습니다.</td>
+            <td colspan="8">작성완료(COMPLETE) 사본이 없습니다.</td>
           </tr>
         </tbody>
       </table>
     </div>
+    <nav class="table-pagination" aria-label="사본 목록 페이지">
+      <button type="button" class="krds-btn medium secondary" data-table-prev disabled>이전 페이지</button>
+      <span data-table-page>아직 조회하지 않았습니다.</span>
+      <button type="button" class="krds-btn medium secondary" data-table-next disabled>다음 페이지</button>
+    </nav>
 
-    <!-- Snapshot Detail Section (Alpine.js) -->
-    <div class="snapshot-detail-section" x-show="selectedSnapshot != null" x-cloak style="margin-top: 2rem;">
-      <h2 class="consent-section-title">사본 상세 정보 (사본 번호 #<span x-text="selectedSnapshot?.snapshotNo"></span>)</h2>
-      <div class="summary-details" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
-        <div><strong>사본 식별자:</strong> <span x-text="selectedSnapshot?.demandSnapshotId"></span></div>
-        <div><strong>동결 시각:</strong> <span x-text="formatDate(selectedSnapshot?.capturedAt)"></span></div>
-        <div><strong>희망 돌봄 유형:</strong> <span x-text="selectedSnapshot?.careType || '-'"></span></div>
-        <div><strong>지역 코드:</strong> <span x-text="selectedSnapshot?.regionCode || '-'"></span></div>
-        <div><strong>희망 인력풀:</strong> <span x-text="selectedSnapshot?.preferredPool || '-'"></span></div>
-        <div><strong>연락 가능 시간:</strong> <span x-text="selectedSnapshot?.contactableTime || '-'"></span></div>
-        <div><strong>돌봄 시작 시각:</strong> <span x-text="formatDate(selectedSnapshot?.careStartAt)"></span></div>
-        <div><strong>돌봄 종료 시각:</strong> <span x-text="formatDate(selectedSnapshot?.careEndAt)"></span></div>
-        <div><strong>동시돌봄 여부:</strong> <span x-text="selectedSnapshot?.multiChildCare === true ? '예' : (selectedSnapshot?.multiChildCare === false ? '아니요' : '-')"></span></div>
-        <div><strong>CCTV 설치 여부:</strong> <span x-text="selectedSnapshot?.cctvPresent === true ? '예' : (selectedSnapshot?.cctvPresent === false ? '아니요' : '-')"></span></div>
-        <div><strong>대상 아이 수:</strong> <span x-text="(selectedSnapshot?.childCount || 0) + '명'"></span></div>
+    <section class="snapshot-detail-section" data-snapshot-detail hidden aria-labelledby="snapshot-detail-heading">
+      <h2 id="snapshot-detail-heading" class="consent-section-title" tabindex="-1" data-detail-heading>사본 상세 정보 (사본 번호 <span data-field="snapshotNo">-</span>)</h2>
+      <div class="summary-details">
+        <p><strong>사본 식별자:</strong> <span data-field="demandSnapshotId">-</span></p>
+        <p><strong>동결 시각:</strong> <span data-field="capturedAt">-</span></p>
+        <p><strong>희망 돌봄 유형:</strong> <span data-field="careType">-</span></p>
+        <p><strong>지역 코드:</strong> <span data-field="regionCode">-</span></p>
+        <p><strong>희망 인력풀:</strong> <span data-field="preferredPool">-</span></p>
+        <p><strong>연락 가능 시간:</strong> <span data-field="contactableTime">-</span></p>
+        <p><strong>돌봄 시작 시각:</strong> <span data-field="careStartAt">-</span></p>
+        <p><strong>돌봄 종료 시각:</strong> <span data-field="careEndAt">-</span></p>
+        <p><strong>동시돌봄 여부:</strong> <span data-field="multiChildCare">-</span></p>
+        <p><strong>CCTV 설치 여부:</strong> <span data-field="cctvPresent">-</span></p>
+        <p><strong>대상 아이 수:</strong> <span data-field="childCount">-</span></p>
       </div>
-
-      <h3 style="font-size: 1.1rem; margin-top: 1rem; margin-bottom: 0.5rem;">대상 아이 정보 (비민감 항목)</h3>
+      <h3>대상 아이 정보 (비민감 항목)</h3>
       <div class="data-table-scroll" tabindex="0" role="region" aria-label="대상 아이 목록">
-        <table class="data-table" data-snapshot-children-table>
+        <table class="data-table" data-snapshot-children>
           <caption>당시 대상 아이 일반 정보</caption>
-          <thead>
-            <tr>
-              <th scope="col">순번</th>
-              <th scope="col">성별</th>
-              <th scope="col">관계</th>
-              <th scope="col">생년월</th>
-            </tr>
-          </thead>
-          <tbody>
-            <template x-for="(child, index) in (selectedSnapshot?.children || [])" :key="child.childId || index">
-              <tr>
-                <td x-text="index + 1"></td>
-                <td x-text="child.gender === 'M' ? '남아' : (child.gender === 'F' ? '여아' : (child.gender || '-'))"></td>
-                <td x-text="child.relation || '-'"></td>
-                <td x-text="child.birthYearMonth || '-'"></td>
-              </tr>
-            </template>
-            <tr x-show="!selectedSnapshot?.children || selectedSnapshot.children.length === 0">
-              <td colspan="4" class="text-center">등록된 아이 정보가 없습니다.</td>
-            </tr>
-          </tbody>
+          <thead><tr><th scope="col">순번</th><th scope="col">성별</th><th scope="col">관계</th><th scope="col">생년월</th></tr></thead>
+          <tbody></tbody>
         </table>
       </div>
-      <p class="summary-notice" style="margin-top: 0.5rem; font-size: 0.875rem; color: #555;">
-        * 아이 상세 민감정보 및 주소는 사본에 저장되거나 반환되지 않습니다.
-      </p>
-
-      <div style="margin-top: 1rem;">
-        <button type="button" class="krds-btn medium tertiary" @click="selectedSnapshot = null">상세 닫기</button>
-      </div>
-    </div>
+      <p class="summary-notice">아이 상세 민감정보 및 주소는 사본에 저장되거나 반환되지 않습니다.</p>
+      <button type="button" class="krds-btn medium tertiary" data-detail-close>상세 닫기</button>
+    </section>
   </section>
 </main>
-
-<script>
-function demandSnapshotViewer() {
-  return {
-    selectedSnapshot: null,
-    loading: false,
-    formatDate(ms) {
-      if (!ms) return '-';
-      var d = new Date(Number(ms));
-      if (isNaN(d.getTime())) return String(ms);
-      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' +
-             String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    },
-    async viewDetail(snapshotId) {
-      var container = document.querySelector('[data-demand-id]');
-      var demandId = container ? container.getAttribute('data-demand-id') : null;
-      if (!demandId || !snapshotId) return;
-      this.loading = true;
-      try {
-        var response = await fetch('/api/care-demands/' + encodeURIComponent(demandId) + '/snapshots/' + encodeURIComponent(snapshotId), {
-          headers: { 'Accept': 'application/json' }
-        });
-        if (!response.ok) {
-          throw new Error('사본 상세를 불러올 수 없습니다. (' + response.status + ')');
-        }
-        this.selectedSnapshot = await response.json();
-      } catch (err) {
-        if (typeof Swal !== 'undefined') {
-          Swal.fire({
-            title: '조회 실패',
-            text: err.message || '사본 상세 정보를 불러오지 못했습니다.',
-            icon: 'error'
-          });
-        } else {
-          alert(err.message || '사본 상세 정보를 불러오지 못했습니다.');
-        }
-      } finally {
-        this.loading = false;
-      }
-    }
-  };
-}
-</script>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script>
 <footer th:replace="fragments :: footer"></footer>
 </body>
 </html>

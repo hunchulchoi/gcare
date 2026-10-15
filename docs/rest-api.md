@@ -113,10 +113,10 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 | 경로 | 응답 |
 | --- | --- |
-| `/api/care-demands/{demandId}/snapshots?page=0&size=20` | `items` 배열과 `total`, `page`, `size` |
+| `/api/care-demands/{demandId}/snapshots?q=&capturedFrom=&capturedTo=&sort=snapshotNo,desc&page=0&size=20` | `items` 배열과 `total`, `page`, `size` |
 | `/api/care-demands/{demandId}/snapshots/{snapshotId}` | 해당 수요에 속한 사본의 비민감 조건과 `children` 배열 |
 
-두 경로 모두 GET이며 성공은 200이다. 목록은 snapshotNo 내림차순으로 정렬한다. page는 기본 0, 허용 0~1,000,000이며 size는 기본 20, 허용 1~100이다. 잘못된 정수/범위/UUID는 400이다. 마지막 페이지 이후는 빈 items와 전체 total을 반환하며 사본이 없는 본인 수요는 total=0이다. 검색·필터·선택 정렬 파라미터는 이번 슬라이스에서 제공하지 않는다.
+두 경로 모두 GET이며 성공은 200이다. 목록 기본 정렬은 snapshotNo 내림차순이다. page는 기본 0, 허용 0~1,000,000이며 size는 기본 20, 허용 1~100이다. 잘못된 정수/범위/UUID는 400이다. 마지막 페이지 이후는 빈 items와 전체 total을 반환하며 사본이 없는 본인 수요는 total=0이다. ICARE-51에서 목록 조회 조건을 추가했다. `q`는 사본 번호(숫자 1~18자리) 일치 검색, `capturedFrom`(포함)/`capturedTo`(제외)는 동결 시각 epoch millisecond 범위, `sort`는 `snapshotNo|capturedAt` + `asc|desc`다. 숫자가 아닌 q, 음수·비숫자 시각, from≥to, 허용 외 정렬은 400(`INVALID_DEMAND_SNAPSHOT_QUERY`/`INVALID_DEMAND_SNAPSHOT_SORT`)이다. total은 같은 조건의 전체 건수다. 조건값은 JPQL 파라미터로 바인딩하며 GET은 사본을 변경하지 않는다. 돌봄 유형·지역 등 conditionPayload(JSON LOB) 안의 값은 DB 독립 검색이 어려워 검색·정렬 대상에서 제외했다.
 
 | 필드 | 목록 items 항목 | 상세 | 의미 |
 | --- | --- | --- | --- |

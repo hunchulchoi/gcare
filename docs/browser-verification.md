@@ -111,7 +111,7 @@ JDK8 ./mvnw -B clean verify Java160건 실패/오류/스킵0·WAR 성공, node -
 | --- | --- | --- |
 | 이용자 | 동의 관리 (`/account/consents`), 아이정보 관리 (`/user/children`, [USER URL ACL·서비스 소유권 경계](access-control.md#아이정보-rest-접근-경계--icare-18)), 돌봄 수요 관리 (`/user/care-demands`, [페이지 역할·소유권 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17), 항목별 사본 이력 `/user/care-demands/{demandId}/snapshots`), 신청 내역 (`/user/match-requests`, [매칭 요청 계약](match-requests.md)·[URL ACL](access-control.md#매칭-요청-rest-url-acl--icare-21), API+화면 구현·브라우저 미검수) | 돌보미 찾기, 관심 돌보미, 만족도·후기, 바우처 청구 |
 | 돌보미 | 동의 관리 (`/account/consents`), 프로필·심사 (`/caregiver/profile`), 증빙 관리 (`/caregiver/credentials`), 일정 캘린더 (`/caregiver/calendar`), 받은 신청 (`/caregiver/match-requests`, [매칭 요청 계약](match-requests.md#돌보미-승인거절--icare-23-a)·[URL ACL](access-control.md#돌보미-매칭-승인거절-url-acl--icare-23), API+화면 구현·브라우저 미검수) | 활동 실적 |
-| 관리자 | 동의 이력 (`/admin/consents`), 돌보미 심사 (`/admin/profile-submissions`), 심사 기준·공개 범위 (`/admin/review-categories`), 돌보미 일정 (`/admin/calendar`), 프로필 공개 범위 (`/admin/profile-visibility`), 바우처 지원 분류·금액규칙 (`/admin/voucher-categories` → 분류 변경 이력 → `/admin/voucher-categories/{code}/amount-rules`), 발송 업무 이벤트 (`/admin/notification-events`), 발송 템플릿 작성본 (`/admin/notification-templates`) | 돌보미 현황, 심사 만료자, 수요자 현황, 매칭 내역·정정, 활동 실적·만족도·후기, 바우처 청구 현황, 운영 통계·엑셀, 알림 발송 이력 |
+| 관리자 | 동의 이력 (`/admin/consents`), 돌보미 심사 (`/admin/profile-submissions`), 심사 기준·공개 범위 (`/admin/review-categories`), 돌보미 일정 (`/admin/calendar`), 프로필 공개 범위 (`/admin/profile-visibility`), 돌보미 현황 (`/admin/caregivers`), 심사 만료자 (`/admin/review-expiries`), 수요자 현황 (`/admin/care-users`), 매칭 내역 (`/admin/match-requests`, 조회 전용), 바우처 지원 분류·금액규칙 (`/admin/voucher-categories` → 분류 변경 이력 → `/admin/voucher-categories/{code}/amount-rules`), 지원 대상자 명단 (`/admin/voucher-eligible-users`), 발송 업무 이벤트 (`/admin/notification-events`), 발송 템플릿 작성본 (`/admin/notification-templates`) | 활동 실적·만족도·후기, 바우처 청구 현황, 운영 통계·엑셀, 알림 발송 이력 (매칭 정정 기능은 미구현) |
 
 연결 여부는 화면 경로가 구현됐다는 뜻이며 SSO/DB/정책 미연계 상태에서 해당 업무가 운영 가능하다는 보장은 아니다. 각 화면의 503/403/미완료 안내는 유지한다. 미구현 메뉴는 링크 없이 준비 중 텍스트로 표시한다. 이용자 메인의 “돌봄·아이정보” 그룹은 `NavigationCatalog.linksFor(USER)`에 등록된 `아이정보 관리`(`/user/children`) 및 `돌봄 수요 관리`(`/user/care-demands`), `신청 내역`(`/user/match-requests`)의 실경로를 `menuLinks`를 통해 동적으로 참조하도록 연결했다. 돌보미 메뉴 역시 `NavigationCatalog.linksFor(CAREGIVER)`에 `받은 신청`(`/caregiver/match-requests`)을 연결하여 승인·거절 수신함 화면으로 진입할 수 있다. 동의/증빙 진입을 추가했고 기존 역할별 경로·서버 역할 검사를 유지한다. 역할별 서비스 메인과 사이트맵은 같은 fragment 및 링크 목록을 사용한다.
 
@@ -122,6 +122,12 @@ Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridg
 실제 문서의 같은 origin srcdoc iframe에서 390/820/1280폭 레이아웃을 확인했다. 최종 client/scroll 폭은 375/375, 820/820, 1280/1280이고 메뉴 영역은 343/788/1200px, 열은 1/3/4개로 표시됐다. body 스크롤바 때문에 390폭의 client는 375px다. 초기 역할 영역이 240px로 축소되는 것을 확인해 width 100%를 적용하고 재검증했다. 이 관찰은 기기/브라우저 전체 지원이나 전체 접근성 증거가 아니다. console 수집 0건. 테스트용 탭/서버만 정리하고 원래 18084 미리보기와 사용자 탭은 보존한다.
 
 원문 메뉴에 연결된 모든 업무 구현·기존 종합플랫폼 신청내역 연계·메뉴 편집·승인된 이용안내/CI·운영 지표/요약·실제 로그인/DB/정책과 전체 타이틀/현재 위치 정합성·키보드/모바일/지원 브라우저/접근성 인수는 남아 있다. 기능을 메뉴에 나열한 것으로 해당 이슈를 완료 처리하지 않는다. ICARE-5는 In Progress 유지, 브랜치 main, 커밋 미생성이다. .env/운영 DB/외부 발송/배포는 사용하지 않았다.
+
+### 관리자 사이트맵 테스트 정합성 — ICARE-5 후속
+
+`WebBoundaryTest.adminSitemapIncludesImplementedAdminRoutesAndPendingFunctions`는 관리자 사이트맵에 `매칭 내역·정정` 문구를 기대했고 `NavigationCatalogTest`는 해당 문구가 없어야 한다고 검사해 서로 충돌했다. 이력 검색(`log -S "매칭 내역·정정"`) 결과 f55dc8a(ICARE-15)가 메뉴명을 `매칭 내역`으로 바꾸고 `/admin/match-requests`(c0ceb14 API, 4ab9535 화면)를 연결하면서 NavigationCatalogTest만 갱신했다. 해당 화면은 "신청을 정정하거나 취소하지 않습니다"라고 명시한 조회 전용이고 관리자 정정 API도 없으므로 카탈로그가 구현 상태와 맞다. WebBoundaryTest를 `href="/admin/match-requests"`·`매칭 내역` 포함, `매칭 내역·정정` 미포함으로 고쳤다. 정정 기능이 구현되면 메뉴명을 다시 정한다.
+
+같은 체크포인트에서 3299b52의 미연결 `/admin/voucher-eligible-users`를 관리자 메뉴 `지원 대상자 명단`(화면 h1과 동일)으로 `NavigationCatalog`에 등록했다. 서버의 ADMIN 역할 검사는 기존 컨트롤러/URL ACL을 그대로 사용한다. RED: 두 테스트가 eligible 링크 부재로 실패(WebBoundaryTest 30건 중 1, NavigationCatalogTest 6건 중 1). GREEN: `./mvnw -B -Dtest='NavigationCatalogTest,WebBoundaryTest,AdminVoucherEligibleUserPageTest' test` 39건 실패0. 실제 브라우저 메뉴 이동은 미검증이다.
 
 ## 돌봄 수요 본인 사본 이력 UI — ICARE-17 슬라이스 B
 
@@ -148,7 +154,7 @@ Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridg
 
 ### 프런트엔드 스택 및 상태 처리
 * **KRDS 준수**: KRDS 표준 버튼(`krds-btn`), 테이블(`data-table`), 본문 영역(`inner page-content`) 클래스를 적용했다. Bootstrap은 사용하지 않았다.
-* **점진적 향상(Progressive Enhancement)**: 초기 사본 목록은 Thymeleaf 서버 렌더링으로 JS 비활성화 환경에서도 기본 열람이 가능하며, JavaScript 활성화 시 Alpine.js 컴포넌트를 통해 특정 사본의 상세 비민감 조건 및 아이 정보 목록을 즉시 조회한다.
+* **점진적 향상(Progressive Enhancement)**: 초기 사본 목록은 Thymeleaf 서버 렌더링으로 JS 비활성화 환경에서도 기본 열람이 가능하다. ICARE-51에서 Alpine.js 인라인 구현을 TanStack core 기반 ES module로 교체했다([개정 내용](care-demands.md#프런트엔드-스택--icare-51-개정)).
 * **안내 및 예외 처리**: 서비스 미가동(503), 권한 부재(403), 존재하지 않는 수요(404), 빈 사본 목록 상태를 각각 분기 처리하며 오류 시 SweetAlert2로 안내한다.
 
 ### 검증

@@ -45,8 +45,10 @@ public class CareDemandController {
 
     @GetMapping("/api/care-demands/{demandId}/snapshots")
     public Map<String,Object> snapshots(Authentication authentication,@PathVariable("demandId") String demandId,
+            @RequestParam(value="q",required=false) String q,@RequestParam(value="capturedFrom",required=false) String capturedFrom,
+            @RequestParam(value="capturedTo",required=false) String capturedTo,@RequestParam(value="sort",required=false) String sort,
             @RequestParam(value="page",defaultValue="0") int page,@RequestParam(value="size",defaultValue="20") int size) {
-        return service.snapshots(authentication,demandId,page,size);
+        return service.snapshots(authentication,demandId,q,capturedFrom,capturedTo,sort,page,size);
     }
     @GetMapping("/api/care-demands/{demandId}/snapshots/{snapshotId}")
     public Map<String,Object> snapshot(Authentication authentication,@PathVariable("demandId") String demandId,

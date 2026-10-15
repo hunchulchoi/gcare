@@ -272,6 +272,47 @@ public class CareDemandApiTest {
         mvc.perform(get(path).with(authentication(user))).andExpect(status().isForbidden());
         mvc.perform(get(path+"/"+snapshot).with(authentication(user))).andExpect(status().isForbidden());
     }
+    private JsonNode snapshotList(String path,String... params) throws Exception {
+        org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request=get(path).with(authentication(user));
+        for(int i=0;i<params.length;i+=2)request.param(params[i],params[i+1]);
+        return json.readTree(mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+    }
+    @Test public void snapshotListSearchesFiltersAndSortsOnServerWithoutChangingSnapshots() throws Exception {
+        String id=createCompletedDemand();
+        String first=jdbc.queryForObject("select demand_snapshot_id from gcare_care_demand_snapshot where demand_id=?",String.class,id);
+        String child=jdbc.queryForObject("select child_id from gcare_demand_child_snapshot where demand_snapshot_id=?",String.class,first);
+        String next=payload(0).replace("\"childIds\":[]","\"childIds\":[\""+child+"\"]").replace("DRAFT","COMPLETE").replace("test-region","next-region");
+        mvc.perform(put("/api/care-demands/"+id).with(authentication(user)).with(csrf()).contentType("application/json").content(next)).andExpect(status().isOk());
+        jdbc.update("update gcare_care_demand_snapshot set captured_at=? where demand_snapshot_id=?",new Timestamp(1000000000000L),first);
+        String path="/api/care-demands/"+id+"/snapshots";
+        assertEquals(2,snapshotList(path).get("items").get(0).get("snapshotNo").asInt());
+        assertEquals(1,snapshotList(path,"sort","snapshotNo,asc").get("items").get(0).get("snapshotNo").asInt());
+        assertEquals(1,snapshotList(path,"sort","capturedAt,asc").get("items").get(0).get("snapshotNo").asInt());
+        assertEquals(2,snapshotList(path,"sort","capturedAt,desc").get("items").get(0).get("snapshotNo").asInt());
+        JsonNode searched=snapshotList(path,"q","1");
+        assertEquals(1,searched.get("total").asInt());assertEquals(1,searched.get("items").get(0).get("snapshotNo").asInt());
+        JsonNode recent=snapshotList(path,"capturedFrom","1500000000000");
+        assertEquals(1,recent.get("total").asInt());assertEquals(2,recent.get("items").get(0).get("snapshotNo").asInt());
+        long captured=snapshotList(path,"sort","snapshotNo,asc").get("items").get(0).get("capturedAt").asLong();
+        JsonNode old=snapshotList(path,"capturedFrom",String.valueOf(captured),"capturedTo",String.valueOf(captured+1));
+        assertEquals(1,old.get("total").asInt());assertEquals(first,old.get("items").get(0).get("demandSnapshotId").asText());
+        assertEquals(0,snapshotList(path,"q","9").get("total").asInt());
+        for(String[] params:new String[][]{{"sort","careType,asc"},{"sort","snapshotNo"},{"sort","snapshotNo,up"},{"q","abc"},{"q","12345678901234567890"},
+                {"capturedFrom","-1"},{"capturedTo","x"},{"capturedFrom","20","capturedTo","10"}}) {
+            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request=get(path).with(authentication(user));
+            for(int i=0;i<params.length;i+=2)request.param(params[i],params[i+1]);
+            mvc.perform(request).andExpect(status().isBadRequest());
+        }
+        assertEquals(2,jdbc.queryForObject("select count(*) from gcare_care_demand_snapshot where demand_id=?",Integer.class,id).intValue());
+    }
+    @Test public void snapshotPageRendersPersistedRowsAndContextPathModuleRoot() throws Exception {
+        String id=createCompletedDemand();
+        mvc.perform(get("/gcare/user/care-demands/"+id+"/snapshots").contextPath("/gcare").with(authentication(user)))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("data-demand-snapshots")))
+            .andExpect(content().string(containsString("data-api-url=\"/gcare/api/care-demands/"+id+"/snapshots\"")))
+            .andExpect(content().string(containsString("<td>#1</td>")))
+            .andExpect(content().string(not(containsString("synthetic-address"))));
+    }
     @Test public void snapshotPageBoundsAndEmptyDraftHistory() throws Exception {
         String path="/api/care-demands/"+create(UUID.randomUUID().toString()).get("demandId").asText()+"/snapshots";
         MvcResult empty=mvc.perform(get(path).with(authentication(user))).andExpect(status().isOk()).andReturn();
