@@ -60,3 +60,58 @@ test('forbidden write removes private state and keeps input locked after feedbac
   const release=registerConsents(f.doc,{fire:async()=>({isConfirmed:true})});f.submit();await tick();assert.equal(writes,1);assert.equal(f.card.dataset.state,'');assert.equal(f.agree.checked,false);assert.ok(f.controls.every(c=>c.disabled));assert.equal(f.focused(),f.nodes.feedback);f.submit();await tick();assert.equal(writes,1);release();
  });
 });
+function historyFixture(){
+ const f=fixture();
+ const list={children:[],hidden:true,_text:'',append(...els){this.children.push(...els);},set textContent(v){this._text=v;this.children=[];},get textContent(){return this._text;}};
+ const toggle={disabled:false,hidden:false,textContent:'동의 이력 보기',attrs:{},setAttribute(k,v){this.attrs[k]=v;},focus(){}};
+ const more={disabled:false,hidden:true,focus(){}};
+ const status={textContent:'',hidden:false};
+ const base=f.card.querySelector.bind(f.card);
+ f.card.dataset.historyUrl='/api/me/consents/terms/history';
+ f.card.querySelector=s=>({'[data-consent-history-list]':list,'[data-consent-history-toggle]':toggle,'[data-consent-history-more]':more,'[data-consent-history-status]':status})[s]||base(s);
+ const origQsa=f.card.querySelectorAll.bind(f.card);
+ f.card.querySelectorAll=s=>s==='button, input'?[...origQsa(s),toggle,more]:origQsa(s);
+ f.doc.createElement=()=>({textContent:''});
+ f.list=list;f.toggle=toggle;f.more=more;f.status=status;
+ const original=f.root.addEventListener;const handlers=new Map();
+ f.root.addEventListener=(n,fn)=>{handlers.set(n,fn);original(n,fn);};
+ const target=sel=>({closest:s=>s===sel?{closest:x=>x==='[data-consent-card]'?f.card:null}:null});
+ f.click=sel=>handlers.get('click')({target:target(sel)});
+ return f;
+}
+const event=(n,state='AGREED',v=1)=>({historyId:'h'+n,memberId:'m',itemCode:'terms',documentVersion:v,action:state,actedAt:1000*n,revision:n});
+test('own history lists agreement, withdrawal and re-agreement in order with versions and times',async()=>{
+ const f=historyFixture();const urls=[];
+ await withGlobals(f,async url=>{urls.push(url);return {ok:true,status:200,json:async()=>[event(0),event(1,'WITHDRAWN'),event(2,'AGREED',2)]};},async()=>{
+  const release=registerConsents(f.doc,{});await tick();
+  f.click('[data-consent-history-toggle]');await tick();await tick();
+  assert.match(urls.at(-1),/^\/api\/me\/consents\/terms\/history\?page=0&size=20$/);
+  assert.equal(f.list.children.length,3);assert.equal(f.list.hidden,false);assert.equal(f.toggle.attrs['aria-expanded'],'true');
+  const texts=f.list.children.map(li=>li.textContent);
+  assert.match(texts[0],/동의/);assert.match(texts[1],/철회/);assert.match(texts[2],/동의.*문안 버전 2/);
+  assert.equal(f.more.hidden,true);
+  release();assert.equal(f.list.children.length,0);
+ });
+});
+test('own history paginates with more button and rejects malformed responses',async()=>{
+ const f=historyFixture();let call=0;
+ await withGlobals(f,async url=>{
+  if(!url.includes('history'))return {ok:true,status:200,json:async()=>[item()]};
+  call++;return {ok:true,status:200,json:async()=>call===1?Array.from({length:20},(_,i)=>event(i)):call===2?[event(20)]:{bad:true}};
+ },async()=>{
+  const release=registerConsents(f.doc,{});await tick();
+  f.click('[data-consent-history-toggle]');await tick();await tick();
+  assert.equal(f.list.children.length,20);assert.equal(f.more.hidden,false);
+  f.click('[data-consent-history-more]');await tick();await tick();
+  assert.equal(f.list.children.length,21);assert.equal(f.more.hidden,true);
+  release();
+ });
+});
+test('own history failure shows a safe message and no rows',async()=>{
+ const f=historyFixture();
+ await withGlobals(f,async()=>({ok:false,status:500}),async()=>{
+  const release=registerConsents(f.doc,{});await tick();
+  f.click('[data-consent-history-toggle]');await tick();await tick();
+  assert.equal(f.list.children.length,0);assert.match(f.status.textContent,/불러오지 못했습니다/);release();
+ });
+});

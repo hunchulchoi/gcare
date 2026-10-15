@@ -17,7 +17,7 @@
     <p data-consent-summary role="status" aria-live="polite"></p>
     <noscript><p class="consent-notice">동의를 저장하려면 브라우저에서 JavaScript를 허용해 주세요. 아래 문안은 그대로 확인할 수 있습니다.</p></noscript>
     <form th:each="consent : ${consents}" class="consent-card" data-consent-card
-          th:attr="data-item-code=${consent.itemCode},data-version=${consent.documentVersion},data-saved-version=${consent.savedDocumentVersion},data-revision=${consent.revision},data-state=${consent.state},data-changed-at=${consent.stateChangedAt != null ? consent.stateChangedAt.time : ''},data-required=${consent.required},data-change-url=@{/api/me/consents/{code}(code=${consent.itemCode})}">
+          th:attr="data-item-code=${consent.itemCode},data-version=${consent.documentVersion},data-saved-version=${consent.savedDocumentVersion},data-revision=${consent.revision},data-state=${consent.state},data-changed-at=${consent.stateChangedAt != null ? consent.stateChangedAt.time : ''},data-required=${consent.required},data-change-url=@{/api/me/consents/{code}(code=${consent.itemCode})},data-history-url=@{/api/me/consents/{code}/history(code=${consent.itemCode})}">
       <fieldset>
         <legend th:id="'consent-title-' + ${consent.itemCode}">
           <span data-consent-title th:text="${consent.title}">동의 항목</span>
@@ -49,6 +49,13 @@
                   th:hidden="${consent.state == null or consent.state.toString() != 'AGREED'}">동의 철회</button>
         </div>
         <p data-consent-feedback class="consent-feedback" role="status" aria-live="polite"></p>
+        <div class="consent-history">
+          <button type="button" class="krds-btn small tertiary" data-consent-history-toggle aria-expanded="false" disabled
+                  th:attr="aria-controls='consent-history-' + ${consent.itemCode}">동의 이력 보기</button>
+          <p data-consent-history-status class="consent-hint" role="status" aria-live="polite"></p>
+          <ol th:id="'consent-history-' + ${consent.itemCode}" data-consent-history-list class="consent-history-list" hidden></ol>
+          <button type="button" class="krds-btn small secondary" data-consent-history-more disabled hidden>이력 더 보기</button>
+        </div>
       </fieldset>
     </form>
     <a th:href="@{/account/consents}" class="krds-btn medium secondary">화면 다시 불러오기</a>
