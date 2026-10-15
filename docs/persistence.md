@@ -67,6 +67,83 @@ SSO 명세 확보 전까지 사용하는 ID/비밀번호 계정이다. 인증 �
 - 애플리케이션 코드·설정·테스트에 실제 계정이나 기본 비밀번호를 두지 않는다. 계정 등록 절차는 [계정 등록](access-control.md#로컬-계정-등록-절차)을 따른다.
 - 테스트 전용 H2에서만 검증했다. 운영 DB의 물리 DDL·boolean/timestamp 타입 매핑·FK·마이그레이션(ICARE-54)은 미적용이다.
 
+## 개발·스테이지 PostgreSQL과 마이그레이션 — ICARE-54
+
+### 결정과 범위
+
+- 2026-10-15 사용자 결정: 개발·스테이지는 `.env`의 스테이지 PostgreSQL(`POSTGRES_HOST`·`POSTGRES_PORT`·`POSTGRES_USER`·`POSTGRES_PASSWORD`·`POSTGRES_DB`)을 사용한다. 읽기 전용 점검 결과 PostgreSQL 18.6, 서버 TimeZone `Asia/Seoul`, UTF8, 사용자 테이블 없음이었다.
+- 이는 개발·스테이지 한정이다. 운영 DB 제품은 여전히 합의 전이며 운영 DB 선정 근거가 아니다. 운영 DB가 다르면 같은 방식으로 해당 DB용 기준 스크립트를 새로 만든다.
+- 마이그레이션 스크립트는 `db/migration/postgresql/`에 두며 `src/main/resources` 밖이므로 WAR에 포함되지 않는다. WAR에는 JDBC 드라이버와 접속 비밀값이 없다.
+- 애플리케이션은 계속 `hibernate.hbm2ddl.auto=validate`이며 스키마를 만들거나 바꾸지 않는다.
+
+### 마이그레이션 도구
+
+Flyway Maven 플러그인 9.22.3을 `db-migrate` 프로필로만 사용한다. 기본 빌드와 WAR에 영향이 없고, PostgreSQL 드라이버(42.7.4)는 플러그인 의존성이다. Flyway 10 이상은 JDK 17이 필요해 JDK 8 Maven 환경에서 쓸 수 없다. 9.22.3은 PostgreSQL 18.6에서 동작하며 "검증된 최신 버전은 15" 경고만 출력한다(정보성). 경고가 사라지거나 문제가 되면 SQL 파일을 `psql -f`로 적용하는 방식으로 대체할 수 있다. 접속정보는 호출 시점의 환경 변수에서만 읽고 pom·설정 파일에 기록하지 않는다.
+
+```text
+set -a; . ./.env; set +a
+export FLYWAY_URL="jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}"
+export FLYWAY_USER="${POSTGRES_USER}" FLYWAY_PASSWORD="${POSTGRES_PASSWORD}"
+./mvnw -B -Pdb-migrate flyway:info      # 읽기 전용 상태 확인
+./mvnw -B -Pdb-migrate flyway:migrate   # 대기 중인 버전 적용
+./mvnw -B -Pdb-migrate flyway:validate  # 적용된 체크섬 검증
+```
+
+- `clean`은 비활성(`cleanDisabled=true`)이다. 적용 이력은 `flyway_schema_history` 테이블에 남는다.
+- 이미 적용한 `V*` 파일은 수정하지 않는다. 변경은 `V2__...sql`처럼 새 버전으로 추가한다.
+
+### 기준 스크립트 `V1__baseline.sql`
+
+- JPA 엔티티 메타데이터에서 `kr.gcare.persistence.dialect.GcarePostgreSQLDialect`로 생성한 DDL이며 테이블 52개(엔티티 테이블과 `@ElementCollection` 테이블 포함)이다.
+- 테스트 `PostgresDdlContractTest`가 같은 메타데이터에서 DDL을 다시 생성해 커밋된 파일과 일치하는지, `oid` 컬럼이 없는지, 필수 유니크 제약 이름(확정 일정, 바우처 이용내역 잠금·지급·알림 발송/시도, 업무 메모, 이미지 파생본, 프로필 작업본)이 있는지 확인한다. DB 접속은 필요 없다.
+- V1을 스테이지에 적용하기 전에 엔티티를 바꾸면 아래 명령으로 V1을 다시 생성한다. 적용한 뒤에는 V1을 고정하고 변경분을 `V2` 이상으로 추가하며, 그 시점에 위 일치 테스트를 "누적 스크립트 대비 비교"로 바꾼다.
+
+```text
+./mvnw -B -q test-compile dependency:build-classpath -Dmdep.outputFile=target/test.cp -Dmdep.includeScope=test
+java -cp "target/test-classes:target/classes:$(cat target/test.cp)" kr.gcare.support.PostgresDdlGenerator > db/migration/postgresql/V1__baseline.sql
+```
+
+(생성기가 로그를 stderr로만 출력하므로 리다이렉트 결과는 SQL만 담는다.)
+
+### 매핑 결정
+
+- `@Lob byte[]`·`@Lob String`(암호문·JSON 본문, 28개 컬럼)은 Hibernate 5.2 기본 PostgreSQL 매핑에서 `oid`(large object)가 된다. 행 삭제 시 large object가 남고 트랜잭션 밖 접근이 어렵다. 엔티티는 이식 가능한 JPA `@Lob`을 유지하고, PostgreSQL에서만 `GcarePostgreSQLDialect`로 `bytea`·`text`에 저장한다. 이 클래스는 `gcare.jpa.dialect`에 지정할 때만 쓰이며, 다른 DB는 해당 DB의 Hibernate 기본 dialect를 지정하면 엔티티 변경이 필요 없다.
+- 기각한 대안: `@Lob` 제거 후 길이 지정. 테스트 H2가 `binary(n)`을 n바이트로 채워(padding) 암호문 복호화가 실패하고 메모리가 부족해졌으며, 다른 DB는 비LOB 이진 컬럼 길이에 제한이 있다.
+- 시각은 `java.util.Date`+`@Temporal(TIMESTAMP)`이며 컬럼은 `timestamp`(시간대 없음)이다. `hibernate.jdbc.time_zone=UTC`이므로 컬럼에는 UTC 벽시계 시각이 저장되고, JPA로 읽으면 같은 시점으로 돌아온다. JVM·서버 시간대(서버 `Asia/Seoul`)와 무관하다. `timestamp with time zone`은 JPA 2.1의 `Date` 매핑에 DB 전용 `columnDefinition`이 필요해 쓰지 않았다. 앞서 H2 테스트에서 `NEXT_ATTEMPT_AT`이 9시간 어긋나 보인 것은 JDBC로 직접 읽은 UTC 벽시계 값을 KST로 비교한 결과이며 JPA 경로의 오류가 아니다. 직접 SQL·보고서·엑셀은 저장값을 UTC로 해석하고 화면 변환은 애플리케이션 계층에서 한다. `PostgresStageValidationIT`가 이 규칙을 JVM 시간대 `Asia/Seoul`에서 확인한다. 업무 시간대·영업일 기산 정책은 확정되지 않았다.
+- `boolean`은 `boolean`, `long`은 `int8`, `LocalDate`는 `date`, 문자열은 엔티티의 길이를 따른 `varchar(n)`이다. 유니크 제약·인덱스는 엔티티에 선언된 이름을 그대로 쓴다(프로필 작업본 `profile_id` 유니크는 이름을 붙여 `uk_profile_working_profile`로 지정했다). 외래키 이름은 Hibernate가 결정적으로 만든 해시 이름이다.
+- 추가 인덱스는 만들지 않았다. 엔티티에 이미 선언된 조회용 인덱스 외에 실측으로 정당화된 조회가 아직 없다. 실제 데이터와 실행 계획을 확인한 뒤 새 버전으로 추가한다.
+
+### 선택 실행 검증 `PostgresStageValidationIT`
+
+기본 `./mvnw verify`에는 포함되지 않는다(클래스 이름이 surefire 기본 패턴과 다르고 `gcare.it.postgres=true`가 없으면 건너뛴다). 스테이지에 V1이 적용된 뒤 실행한다.
+
+```text
+set -a; . ./.env; set +a
+./mvnw -B -Dtest=PostgresStageValidationIT -Dgcare.it.postgres=true test
+```
+
+운영과 같은 `PersistenceConfig`(`validate`)로 EntityManagerFactory를 시작하고, 모든 엔티티를 JPQL로 조회하며, 이진·시각 왕복을 한 트랜잭션에서 확인한 뒤 항상 롤백한다. 데이터를 남기지 않으며 스키마를 바꾸지 않는다. 테스트 범위의 PostgreSQL 드라이버(`test` scope)는 WAR에 포함되지 않는다.
+
+### Tomcat JNDI 템플릿
+
+`context.xml`(또는 Tomcat이 허용하는 보호된 설정)에 다음을 두고 값은 비밀값 주입 수단으로 채운다. 드라이버 jar는 Tomcat `lib`에 설치한다.
+
+```xml
+<Resource name="jdbc/gcare" auth="Container" type="javax.sql.DataSource"
+          driverClassName="org.postgresql.Driver"
+          url="jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}"
+          username="${DB_USER}" password="${DB_PASSWORD}"
+          maxTotal="20" maxIdle="5" maxWaitMillis="10000" validationQuery="select 1"/>
+```
+
+JVM 설정: `-Dspring.profiles.active=persistence -Dgcare.jpa.dialect=kr.gcare.persistence.dialect.GcarePostgreSQLDialect`. 위 문서의 `jdbc/gcare` 이름 규칙과 같다.
+
+### 미검증
+
+- 스테이지 DB에는 적용하지 않았다(읽기 전용 접속으로 Flyway 상태 확인만 했다). 로컬 일회용 PostgreSQL 18.6 컨테이너에서 V1 적용과 선택 검증을 통과했다.
+- 잠금·동시성(일정 겹침·중복 청구 차단), N+1, 실제 데이터량 성능은 검증하지 않았다.
+- Tomcat JNDI 템플릿은 실제 컨테이너에서 확인하지 않았다.
+
 ## 남은 작업과 검증 범위
 
 JPA 초기 설정에 이어 동의 문안·현재 상태·변경 이력의 엔티티, Repository, 서비스 트랜잭션과 본인/관리자 JSON API를 구현했다. [동의 체크포인트](consent.md)에 매핑·계약·잔여 작업을 기록한다. 아이정보 엔티티/REST 및 URL ACL 경계는 [아이정보 접근 경계](access-control.md#아이정보-rest-접근-경계--icare-18)를 따른다. DB 마이그레이션·실제 연결은 아직 구현하지 않았으며 EntityManagerFactory 설정만으로 ICARE-46이나 동의 기능을 완료 처리하지 않는다.
