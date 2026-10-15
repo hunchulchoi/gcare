@@ -1,0 +1,151 @@
+# 관리자 실적·후기 통합 조회 및 미등록 독려 정책 계약 초안 (ICARE-34, SFR-12/14/15)
+
+본 문서는 원문 SFR-12(관리자 매칭·돌봄 내역 조회/정정), SFR-14(돌보미 실적 관리), SFR-15(사용자 만족도·후기 관리) 요구사항에 대응하여 관리자가 매칭(`MatchRequest`), 돌보미 활동 실적(`ActivityReport`), 사용자 후기(`SatisfactionReview`)를 통합 조회하고 미등록자를 식별하여 안전하게 독려(안내 재발송)를 수행하기 위한 정책, API 계약 초안 및 미합의 쟁점을 정의한 **기술 검토 초안**이다.
+
+> [!IMPORTANT]
+> **정책 확정 및 구현 경계 안내**:
+> - 본 문서에 기술된 통합 조회 규약, 수동 독려 API 및 쿨다운 정책은 개발 착수 및 기술 검토를 위한 **v0 초안**이며, **공단과의 공식 운영 정책 합의 완료를 의미하지 않는다**.
+> - 가짜 발송 배치나 실제 외부 문자/알림톡 업체를 호출하지 않으며, 실발송 인프라는 [ICARE-42 공통 알림 발송](data-model.md#38-notificationdispatch--notificationattempt--adminauditlog)의 경계로만 위임한다.
+> - 기존 정책 문서와의 정합성을 위해 [돌보미 활동 실적 초안(ICARE-31)](activity-reports.md), [사용자 후기 초안(ICARE-32)](satisfaction-reviews.md), [익일 자동 안내 초안(ICARE-33)](next-day-notices.md)의 계약과 상태 모델을 준수한다.
+
+---
+
+## 1. 매칭·실적·후기 연결 상태 모델 및 통합 조회 계약 초안
+
+### 1.1 통합 업무 판정 매트릭스
+확정 돌봄(`status = 'CONFIRMED'`)이 종료된 건에 대해, 돌보미의 활동 보고와 이용자의 이용 확인 상태 조합은 다음과 같이 분류된다.
+
+| 돌보미 실적 상태 ([ActivityReport](activity-reports.md)) | 사용자 후기 상태 ([SatisfactionReview](satisfaction-reviews.md)) | 통합 업무 판정 상태 | 관리자 독려 가능 대상 | 비고 / 후속 영향 |
+| --- | --- | --- | --- | --- |
+| 미등록 (`UNREPORTED`) | 미등록 / 미완료 (`UNREVIEWED`) | **양측 미등록** (`BOTH_PENDING`) | 돌보미, 이용자 개별 독려 가능 | 일정 종료 익일 경과 시 양측 독려 대상 |
+| 미등록 (`UNREPORTED`) | 등록 완료 (`USED` 또는 `UNUSED`) | **돌보미 실적 대기** (`CAREGIVER_PENDING`) | **돌보미만 가능** (이용자 독려 원천 차단) | 이용자는 이미 제출했으므로 돌보미만 독려 |
+| 등록 완료 (`ACTIVE` 또는 `INACTIVE`) | 미등록 / 미완료 (`UNREVIEWED`) | **사용자 후기 대기** (`USER_PENDING`) | **이용자만 가능** (돌보미 독려 원천 차단) | 돌보미는 이미 제출했으므로 이용자만 독려 |
+| 정상 활동 (`ACTIVE`) | 정상 이용 (`USED`, `completed=true`) | **정상 완료 일치** (`MATCH_COMPLETED`) | 독려 불가 (종결건) | 바우처 청구 적격 요건 충족 |
+| 미활동 (`INACTIVE`) | 미이용 (`UNUSED`, `completed=true`) | **미이용 일치 종결** (`MATCH_UNUSED`) | 독려 불가 (종결건) | 양측 미이용 합의 종결 (바우처 청구 불가) |
+| 정상 활동 (`ACTIVE`) | 미이용 (`UNUSED`) | **진술 불일치 분쟁** (`DISPUTED_ACTIVITY`) | 독려 불가 (소명/중재 대상) | 돌보미 활동 vs 이용자 노쇼/미이용 주장, 관리자 중재 개입 필요 |
+| 미활동 (`INACTIVE`) | 정상 이용 (`USED`) | **진술 불일치 분쟁** (`DISPUTED_USAGE`) | 독려 불가 (소명/중재 대상) | 실적 오입력 또는 부정수급 의심 건, 관리자 사실 확인 필요 |
+
+### 1.2 관리자 통합 조회 REST API 계약 (`GET /api/admin/match-activity-reviews`)
+- **설명**: 확정 매칭 목록과 각 매칭에 연계된 돌보미 실적, 사용자 후기 등록 상태를 통합 페이징 조회한다.
+- **인증/인가**: `ADMIN` 역할 필수, CSRF 적용, `Cache-Control: no-store`.
+- **조회 조건 (Query Parameters)**:
+  - `careStartFrom`, `careStartTo`: 돌봄 일정 기간 (ISO-8601 Date/DateTime)
+  - `status`: 매칭 상태 (`CONFIRMED`, `CANCELLED` 등)
+  - `reportingStatus`: 실적/후기 보고 상태 필터 (`ALL`, `BOTH_PENDING`, `CAREGIVER_PENDING`, `USER_PENDING`, `MATCH_COMPLETED`, `MATCH_UNUSED`, `DISPUTED`)
+  - `caregiverId`, `userId`: 특정 당사자 식별자 필터
+  - `keyword`: 돌보미명 또는 이용자명 검색어
+  - `page`, `size`, `sort`: 페이징(기본 20건) 및 정렬 조건
+- **응답 DTO 구조 (`AdminMatchActivityReviewItemDto`)**:
+  ```json
+  {
+    "items": [
+      {
+        "matchRequestId": "mr-9f8a-4b1c",
+        "matchStatus": "CONFIRMED",
+        "caregiver": {
+          "caregiverId": "cg-1001",
+          "caregiverName": "김*순",
+          "phoneMasked": "010-****-1234"
+        },
+        "user": {
+          "userId": "usr-2001",
+          "userName": "이*진",
+          "phoneMasked": "010-****-5678"
+        },
+        "schedule": {
+          "careStartAt": "2026-10-14T14:00:00+09:00",
+          "careEndAt": "2026-10-14T18:00:00+09:00"
+        },
+        "activityReport": {
+          "exists": false,
+          "activityFlag": null,
+          "reportedAt": null
+        },
+        "satisfactionReview": {
+          "exists": true,
+          "usageFlag": "USED",
+          "score": 5,
+          "completed": true,
+          "reviewedAt": "2026-10-14T19:00:00+09:00"
+        },
+        "reportingStatus": "CAREGIVER_PENDING",
+        "canPromptCaregiver": true,
+        "canPromptUser": false
+      }
+    ],
+    "page": 0,
+    "size": 20,
+    "totalElements": 1,
+    "totalPages": 1
+  }
+  ```
+
+---
+
+## 2. 관리자 미등록 독려(Prompt) 발송 정책 및 계약 초안
+
+### 2.1 엄격한 수신자 제한 (미등록 역할 한정 원칙)
+- **오발송 및 불필요한 스팸 방지**:
+  - 돌보미에게 독려를 발송할 때는 반드시 해당 매칭의 [ActivityReport](activity-reports.md)가 **미등록(`activityReport.exists == false`)** 상태여야 한다. 이미 실적을 제출한 돌보미에게 독려 발송을 시도하면 `400 Bad Request`(`CAREGIVER_ALREADY_REPORTED`)로 즉시 차단한다.
+  - 이용자에게 독려를 발송할 때는 반드시 해당 매칭의 [SatisfactionReview](satisfaction-reviews.md)가 **미작성 또는 미완료(`satisfactionReview.completed == false`)** 상태여야 한다. 이미 후기를 작성한 이용자에게 독려 발송을 시도하면 `400 Bad Request`(`USER_ALREADY_REVIEWED`)로 즉시 차단한다.
+- **취소 매칭 발송 차단**:
+  - 취소된 매칭(`CANCELLED`, 확정 후 취소 포함)에 대한 독려 발송 시도는 `409 Conflict`(`MATCH_CANCELLED_CANNOT_PROMPT`)로 차단한다.
+
+### 2.2 관리자 수동 독려 REST API 계약 (`POST /api/admin/match-activity-reviews/{id}/prompt`)
+- **설명**: 관리자가 특정 미등록 당사자(돌보미 또는 이용자)를 지정하여 알림 재발송(독려)을 요청한다.
+- **인증/인가**: `ADMIN` 역할 필수, CSRF 필수.
+- **요청 헤더**:
+  - `Content-Type: application/json`
+  - `X-CSRF-TOKEN: ...`
+- **요청 본문 (`AdminPromptRequestDto`)**:
+  ```json
+  {
+    "targetRole": "CAREGIVER",
+    "promptReason": "돌봄 종료 후 3일 경과 미입력 건에 대한 유선 확인 후 2차 독려"
+  }
+  ```
+  *(또는 `targetRole: "USER"`)*
+- **서버 검증 및 처리 흐름**:
+  1. 관리자 권한 및 대상 매칭(`matchRequestId`) 존재 검증.
+  2. `targetRole`이 `CAREGIVER` 또는 `USER`인지 검증.
+  3. `targetRole == 'CAREGIVER'`인 경우: 실적 미등록 여부(`exists == false`) 검증. 이미 등록되어 있으면 400 거절.
+  4. `targetRole == 'USER'`인 경우: 후기 미완료 여부(`completed == false`) 검증. 이미 완료되어 있으면 400 거절.
+  5. 쿨다운 검사: 최근 24시간 내 동일 관리자 독려가 발송된 이력이 있으면 429 Too Many Requests (`PROMPT_COOLDOWN_ACTIVE`).
+  6. [NotificationDispatch](data-model.md#38-notificationdispatch--notificationattempt--adminauditlog) 생성 의뢰 (`sendMode = 'ADMIN'`, `businessSendKey = "ADMIN_PROMPT:{targetRole}:{matchRequestId}:{timestamp}"`).
+  7. [AdminAuditLog](data-model.md#922-adminauditlog)에 관리자 회원 ID, 대상 매칭 ID, 발송 역할, 사유(`promptReason`)를 감사 증적으로 원자적 기록.
+- **응답 (200 OK)**:
+  - `Cache-Control: no-store`
+  ```json
+  {
+    "matchRequestId": "mr-9f8a-4b1c",
+    "targetRole": "CAREGIVER",
+    "dispatchId": "disp-8b9c-0d1e",
+    "promptedAt": "2026-10-15T09:20:00+09:00",
+    "status": "DISPATCH_QUEUED"
+  }
+  ```
+
+---
+
+## 3. 미합의 쟁점 및 공단 정책 협의 필요 항목
+
+다음 쟁점은 시스템 개발 전 공단 정책 담당자와의 명시적인 합의가 선행되어야 하는 미확정 항목이다. 합의 완료 전까지 임의의 기본값을 운영 규칙으로 단정하지 않는다.
+
+| 쟁점 구분 | 미합의 핵심 내용 | 대안 및 고려사항 | 비고 |
+| --- | --- | --- | --- |
+| **1. 관리자 수동 독려 빈도 및 쿨다운(Cooldown)** | 동일 매칭의 동일 당사자에 대해 관리자가 수동 독려를 발송할 수 있는 주기 및 상한 | - **대안 A**: 최소 24시간 쿨다운 적용 (동일인 대상 1일 1회 초과 발송 방지).<br>- **대안 B**: 매칭당 총 독려 횟수 상한(예: 최대 3회) 강제.<br>- 무분별한 스팸 발송으로 인한 회원 이탈 및 민원 방지 대책 필요. | 정보통신망법 준수 |
+| **2. 진술 불일치(Dispute) 시 관리자 직권 중재 권한** | 돌보미 `ACTIVE` vs 이용자 `UNUSED` 상충 시 관리자의 최종 종결 권한 범위 | - 관리자가 양측 소명 증빙을 확인한 후 매칭을 `COMPLETED` 또는 `NO_SHOW`로 직권 정정할 수 있는지 여부.<br>- 관리자 직권 정정 시 바우처 지급/환수 연계 기준 및 감사 기록(`AdminAuditLog`) 보존 규약. | ICARE-28 관리자 정정 연계 |
+| **3. 후기 본문 블라인드 및 비공개 조치 권한** | 부적절한 후기(욕설, 명예훼손, 개인정보 노출)에 대한 관리자 통제권 | - 관리자가 이용자 후기를 비공개(블라인드) 처리할 수 있는 권한 부여 여부.<br>- 블라인드 처리된 후기의 평점을 돌보미 프로필 누적 평점에서 제외할지 여부. | ICARE-35 연계 |
+| **4. 개인정보 마스킹 및 상세 열람 통제** | 관리자 화면에서 당사자 실명, 연락처, 상세주소의 노출 수준 | - 기본 목록: 성명/전화번호 마스킹(`이*진`, `010-****-5678`).<br>- 상세 열람(마스킹 해제) 시 관리자 비밀번호 재확인 또는 열람 사유 입력 의무화 여부. | 개인정보보호법 안전성 확보조치 |
+| **5. 자동 익일 안내([ICARE-33](next-day-notices.md)) 이력과의 통합 연계** | 스케줄러 자동 발송 이력과 관리자 수동 독려 이력의 화면 표기 | 관리자 통합 조회 화면에서 자동 익일 안내 발송 여부/시각/결과를 함께 표시하여, 관리자가 불필요하게 중복 독려를 보내지 않도록 지원하는 UI/UX 규약. | ICARE-43 발송 이력 연계 |
+
+---
+
+## 4. 관련 문서 및 교차 참조
+
+- [돌보미 활동·미활동 실적 정책 초안 (ICARE-31)](activity-reports.md)
+- [사용자 이용·만족도·후기 정책 초안 (ICARE-32)](satisfaction-reviews.md)
+- [돌봄 익일 실적·후기 자동 안내 정책 초안 (ICARE-33)](next-day-notices.md)
+- [데이터 모델 — NotificationDispatch / Attempt / AdminAuditLog](data-model.md#38-notificationdispatch--notificationattempt--adminauditlog)
+- [운영 통계 지표 초안 (ICARE-44)](operational-statistics.md)
+- [원문 및 PRD 검수 기준 — SFR-12/14/15](https://plane.devfor.link/zodiac/projects/9f792987-5f4e-4e1c-88de-3c86fe4c0fe5/pages/fb963b3f-423e-4e7f-aa78-4b4628b15d69/)
