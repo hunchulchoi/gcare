@@ -25,10 +25,11 @@ public class FavoriteCaregiverService {
     private final SensitiveFieldCipher cipher;
     private final AccessPolicy access;
     private final ConsentService consents;
+    private final SatisfactionAggregateService satisfaction;
     private final ObjectMapper json=new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     public FavoriteCaregiverService(FavoriteCaregiverRepository favorites,CaregiverApprovalService approval,CaregiverProfilePublicRepository publications,
-            SensitiveFieldCipher cipher,AccessPolicy access,ConsentService consents) {
-        this.favorites=favorites;this.approval=approval;this.publications=publications;this.cipher=cipher;this.access=access;this.consents=consents;
+            SensitiveFieldCipher cipher,AccessPolicy access,ConsentService consents,SatisfactionAggregateService satisfaction) {
+        this.favorites=favorites;this.approval=approval;this.publications=publications;this.cipher=cipher;this.access=access;this.consents=consents;this.satisfaction=satisfaction;
     }
 
     @Transactional public Map<String,Object> add(Authentication auth,String caregiver) {
@@ -81,8 +82,12 @@ public class FavoriteCaregiverService {
         Comparator<Map<String,Object>> byId=(x,y)->((String)x.get("caregiverId")).compareTo((String)y.get("caregiverId"));
         Comparator<Map<String,Object>> primary="createdAt".equals(field)?(x,y)->Long.compare((Long)x.get("createdAt"),(Long)y.get("createdAt")):byId;
         Collections.sort(rows,(descending?primary.reversed():primary).thenComparing(byId));
+        List<Map<String,Object>> pageRows=rows.subList(Math.min(rows.size(),page*size),Math.min(rows.size(),page*size+size));
+        List<String> shown=new ArrayList<>();for(Map<String,Object> row:pageRows)if("AVAILABLE".equals(row.get("status")))shown.add((String)row.get("caregiverId"));
+        Map<String,SatisfactionSummary> summaries=satisfaction.summaries(shown);
+        for(Map<String,Object> row:pageRows)if(summaries.containsKey(row.get("caregiverId")))row.put("satisfaction",summaries.get(row.get("caregiverId")).toView());
         Map<String,Object> result=new LinkedHashMap<>();
-        result.put("items",rows.subList(Math.min(rows.size(),page*size),Math.min(rows.size(),page*size+size)));result.put("total",rows.size());
+        result.put("items",pageRows);result.put("total",rows.size());
         result.put("page",page);result.put("size",size);result.put("limit",LIMIT);result.put("savedCount",saved.size());
         return result;
     }

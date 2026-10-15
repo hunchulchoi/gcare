@@ -72,3 +72,10 @@ test('setFavorite sends PUT or DELETE with the CSRF header and no body', async (
   assert.equal(calls[0][1].headers['X-CSRF'], 'T');
   assert.equal(calls[0][1].body, undefined);
 });
+
+test('favorites table has a satisfaction column that is empty for unavailable caregivers',async()=>{
+  const {satisfactionColumnText}=await load();
+  assert.equal(satisfactionColumnText({status:'AVAILABLE',satisfaction:{average:4.3,count:12,insufficient:false}}),'평균 4.3 (12건)');
+  assert.equal(satisfactionColumnText({status:'AVAILABLE',satisfaction:{average:null,count:2,insufficient:true}}),'후기 부족 (2건)');
+  assert.equal(satisfactionColumnText({status:'UNAVAILABLE'}),'-');
+});

@@ -1,5 +1,6 @@
 /** USER favorite caregivers: TanStack core table with server search/filter/sort, removal with a SweetAlert2 confirmation and a public profile detail. */
 import { formatTime } from './admin-activity-reviews.js';
+import { satisfactionText } from './caregiver-search.js';
 
 const debounced = new Set(['q']);
 export const fieldLabels = {
@@ -30,6 +31,10 @@ export function summaryText(row) {
   if (fields.careTypes?.length) parts.push(`유형 ${valueText('careTypes', fields.careTypes)}`);
   if (fields.desiredHourlyRate != null) parts.push(`시급 ${valueText('desiredHourlyRate', fields.desiredHourlyRate)}`);
   return parts.length ? parts.join(' · ') : '공개된 항목 없음';
+}
+/** Satisfaction summary column; unavailable caregivers show no profile data. */
+export function satisfactionColumnText(row) {
+  return row.status === 'AVAILABLE' ? satisfactionText(row.satisfaction) : '-';
 }
 export function errorMessage(status) {
   if (status === 403) return '이용자 권한과 필수 동의를 확인해 주세요.';
@@ -71,6 +76,7 @@ const columns = [
   { id: 'caregiverId', header: '돌보미 식별자', accessorFn: row => row.caregiverId },
   { id: 'status', header: '현재 상태', enableSorting: false, accessorFn: row => statusText(row.status) },
   { id: 'summary', header: '공개 요약', enableSorting: false, accessorFn: row => summaryText(row) },
+  { id: 'satisfaction', header: '평균 만족도', enableSorting: false, accessorFn: row => satisfactionColumnText(row) },
   { id: 'approval', header: '승인 유효기간', enableSorting: false,
     accessorFn: row => (row.status !== 'AVAILABLE' ? '-' : row.approval?.validUntil ? `${row.approval.validUntil}까지 유효` : '승인됨 (종료일 없음)') },
   { id: 'createdAt', header: '저장 시각', accessorFn: row => formatTime(row.createdAt) },

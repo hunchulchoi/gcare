@@ -22,6 +22,14 @@ public class SatisfactionReviewRepository {
             .setParameter("start",request.getCareStartAt()).setParameter("end",request.getCareEndAt()).getSingleResult()>0;
     }
     public SatisfactionReview find(String id){return entityManager.find(SatisfactionReview.class,id);}
+    /** Per caregiver: (caregiverId, count, scoreSum) of completed USED reviews with a score. Grouped, in chunks of 500 ids; review text is not selected. */
+    public List<Object[]> aggregates(Collection<String> caregiverIds) {
+        List<Object[]> result=new ArrayList<>();List<String> ids=new ArrayList<>(caregiverIds);
+        for(int from=0;from<ids.size();from+=500)
+            result.addAll(entityManager.createQuery("select r.caregiverId, count(r), sum(r.score) from SatisfactionReview r where r.caregiverId in :ids and r.completed = :completed and r.usageFlag = 'USED' and r.score is not null group by r.caregiverId",Object[].class)
+                .setParameter("ids",ids.subList(from,Math.min(ids.size(),from+500))).setParameter("completed",true).getResultList());
+        return result;
+    }
     public long revisionCount(String id) {
         return entityManager.createQuery("select count(v) from SatisfactionReviewRevision v where v.matchRequestId=:id",Long.class).setParameter("id",id).getSingleResult();
     }

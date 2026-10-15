@@ -40,15 +40,16 @@ public class CaregiverSearchService {
     private final AccessPolicy access;
     private final ConsentService consents;
     private final FavoriteCaregiverRepository favorites;
+    private final SatisfactionAggregateService satisfaction;
     private final ObjectMapper json=new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     public CaregiverSearchService(CaregiverApprovalService approval,CaregiverProfilePublicRepository publications,CaregiverSearchRepository availability,
-            MatchRequestRepository matches,ProfileVisibilityRepository rules,SensitiveFieldCipher cipher,AccessPolicy access,ConsentService consents,FavoriteCaregiverRepository favorites) {
+            MatchRequestRepository matches,ProfileVisibilityRepository rules,SensitiveFieldCipher cipher,AccessPolicy access,ConsentService consents,FavoriteCaregiverRepository favorites,SatisfactionAggregateService satisfaction) {
         this.approval=approval;this.publications=publications;this.availability=availability;this.matches=matches;this.rules=rules;this.cipher=cipher;
-        this.access=access;this.consents=consents;this.favorites=favorites;
+        this.access=access;this.consents=consents;this.favorites=favorites;this.satisfaction=satisfaction;
     }
 
     private static final class Row {
-        String id;Date publishedAt;Map<String,Object> fields;String validUntil;String availability="NOT_REQUESTED";BigDecimal rate;boolean declared;
+        String id;Date publishedAt;Map<String,Object> fields;String validUntil;String availability="NOT_REQUESTED";BigDecimal rate;boolean declared;SatisfactionSummary satisfaction;
     }
 
     public Map<String,Object> search(Authentication auth,Map<String,String> params) {
@@ -56,7 +57,7 @@ public class CaregiverSearchService {
         String owner=((MemberPrincipal)auth.getPrincipal()).getMemberId();consents.requireRequiredConsents(auth);
         int page=integer(params.get("page"),0,0,1000000,"INVALID_CAREGIVER_PAGE"),size=integer(params.get("size"),20,1,100,"INVALID_CAREGIVER_PAGE");
         String sort=params.get("sort");if(sort==null||sort.isEmpty())sort="publishedAt,desc";
-        if(!sort.matches("(publishedAt|hourlyRate|availability),(asc|desc)"))throw new CaregiverPublicProfileFailure(400,"INVALID_CAREGIVER_SORT");
+        if(!sort.matches("(publishedAt|hourlyRate|availability|rating),(asc|desc)"))throw new CaregiverPublicProfileFailure(400,"INVALID_CAREGIVER_SORT");
         String sortField=sort.substring(0,sort.indexOf(','));boolean descending=sort.endsWith(",desc");
         String q=text(params.get("q"),100),region=text(params.get("regionCode"),64),careType=text(params.get("careType"),64),
             qualification=text(params.get("qualification"),64),ageBand=text(params.get("ageBand"),64);
@@ -94,23 +95,33 @@ public class CaregiverSearchService {
             if(matches(row,q,region,careType,qualification,ageBand,maxRate))rows.add(row);
         }
         if(start!=null)applyAvailability(rows,start,end,declaredOnly);
+        if("rating".equals(sortField))attachSatisfaction(rows);
         Collections.sort(rows,comparator(sortField,descending));
         List<Map<String,Object>> items=new ArrayList<>();
-        for(Row row:rows.subList(Math.min(rows.size(),page*size),Math.min(rows.size(),page*size+size))) {
+        List<Row> pageRows=rows.subList(Math.min(rows.size(),page*size),Math.min(rows.size(),page*size+size));
+        attachSatisfaction(pageRows);
+        for(Row row:pageRows) {
             Map<String,Object> item=new LinkedHashMap<>();item.put("caregiverId",row.id);item.put("publishedAt",row.publishedAt.getTime());
             item.put("fields",row.fields);Map<String,Object> badge=new LinkedHashMap<>();badge.put("validUntil",row.validUntil);item.put("approval",badge);
-            item.put("availability",row.availability);item.put("favorite",saved.contains(row.id));if(demandSlots!=null)item.put("alreadyRequested",requested.contains(row.id));
+            item.put("availability",row.availability);item.put("favorite",saved.contains(row.id));item.put("satisfaction",row.satisfaction.toView());if(demandSlots!=null)item.put("alreadyRequested",requested.contains(row.id));
             items.add(item);
         }
         Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",rows.size());result.put("page",page);result.put("size",size);
         result.put("sortBasis",sortBasis(sortField,descending));
         List<String> filterable=new ArrayList<>();for(Map.Entry<String,String> entry:FILTER_FIELDS.entrySet())if(visible.contains(entry.getValue()))filterable.add(entry.getKey());
-        result.put("filterableFields",filterable);result.put("sortableFields",visible.contains("desiredHourlyRate")?Arrays.asList("publishedAt","hourlyRate","availability"):Arrays.asList("publishedAt","availability"));
+        result.put("filterableFields",filterable);result.put("sortableFields",visible.contains("desiredHourlyRate")?Arrays.asList("publishedAt","hourlyRate","availability","rating"):Arrays.asList("publishedAt","availability","rating"));
         if(start!=null){Map<String,Object> period=new LinkedHashMap<>();period.put("careStartAt",start);period.put("careEndAt",end);result.put("period",period);}
         if(demandSlots!=null)result.put("demandSlots",demandSlots);
         return result;
     }
 
+    /** One grouped query for all given rows (no per-row lookup); rows that already have a summary are kept. */
+    private void attachSatisfaction(List<Row> rows) {
+        List<String> ids=new ArrayList<>();for(Row row:rows)if(row.satisfaction==null)ids.add(row.id);
+        if(ids.isEmpty())return;
+        Map<String,SatisfactionSummary> summaries=satisfaction.summaries(ids);
+        for(Row row:rows)if(row.satisfaction==null)row.satisfaction=summaries.get(row.id);
+    }
     private boolean matches(Row row,String q,String region,String careType,String qualification,String ageBand,BigDecimal maxRate) {
         if(region!=null&&!list(row.fields.get("regionCodes")).contains(region))return false;
         if(careType!=null&&!list(row.fields.get("careTypes")).contains(careType))return false;
@@ -151,6 +162,9 @@ public class CaregiverSearchService {
         Comparator<Row> byId=(a,b)->a.id.compareTo(b.id);Comparator<Row> primary;
         if("hourlyRate".equals(field))
             primary=(a,b)->a.rate==null?(b.rate==null?0:1):b.rate==null?-1:descending?b.rate.compareTo(a.rate):a.rate.compareTo(b.rate);
+        else if("rating".equals(field))
+            primary=(a,b)->a.satisfaction.getAverage()==null?(b.satisfaction.getAverage()==null?0:1):b.satisfaction.getAverage()==null?-1
+                :descending?b.satisfaction.getAverage().compareTo(a.satisfaction.getAverage()):a.satisfaction.getAverage().compareTo(b.satisfaction.getAverage());
         else if("availability".equals(field))
             primary=(a,b)->descending?Boolean.compare(b.declared,a.declared):Boolean.compare(a.declared,b.declared);
         else primary=(a,b)->descending?b.publishedAt.compareTo(a.publishedAt):a.publishedAt.compareTo(b.publishedAt);
@@ -160,6 +174,7 @@ public class CaregiverSearchService {
         Map<String,Object> basis=new LinkedHashMap<>();basis.put("field",field);basis.put("direction",descending?"desc":"asc");basis.put("tieBreaker","caregiverId asc");
         String description="publishedAt".equals(field)?"공개 프로필 발행 시각 "+(descending?"최신순":"오래된순")
             :"hourlyRate".equals(field)?"희망 시급 "+(descending?"높은순":"낮은순")+" (시급 미공개 인력은 마지막)"
+            :"rating".equals(field)?"평균 만족도 "+(descending?"높은순":"낮은순")+" (후기 부족으로 평균이 없는 인력은 마지막)"
             :"조회 기간 전체를 활동 가능 일정으로 등록한 인력 "+(descending?"우선":"나중");
         basis.put("description",description+", 동률은 돌보미 식별자 오름차순");return basis;
     }
