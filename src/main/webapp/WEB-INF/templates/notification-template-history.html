@@ -7,4 +7,4 @@
       th:attr="data-api-url=@{/api/admin/notification-templates/{code}/versions/{version}/history(code=${templateCode},version=${templateVersion})},data-login-url=@{/login}">
     <h2 th:text="${templateCode + ' · 버전 ' + templateVersion}"></h2><form th:replace="notification-template-fragments :: filters(true)"></form><div th:replace="notification-template-fragments :: table(true)"></div>
   </section>
-</main><script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js"></script><footer th:replace="fragments :: footer"></footer></body></html>
+</main><script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js" integrity="sha384-kirKJf/CjHUoz4JUBezJfBvj6UXqOg2hiKVn+9in2eiT9+QZgjh9JPd2Dk9rx0DY" crossorigin="anonymous"></script><footer th:replace="fragments :: footer"></footer></body></html>
