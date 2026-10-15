@@ -235,6 +235,45 @@ public class CredentialApiTest {
         assertEquals(Integer.valueOf(1),jdbc.queryForObject("select count(*) from gcare_credential_inspection",Integer.class));
         assertEquals("CLEAN",jdbc.queryForObject("select scan_status from gcare_credential_doc where credential_id=?",String.class,done[0]));
     }
+    @Test public void ownerDownloadsOnlyCleanOwnFile() throws Exception {
+        String[] done=inspectionRoundTrip("stream: OK\0","AV_PASSED","CLEAN",1);String uri="/api/caregiver/credentials/versions/"+done[0]+"/content";
+        MvcResult download=mvc.perform(get(uri).with(authentication(user))).andExpect(status().isOk())
+            .andExpect(header().string("Content-Type",startsWith("application/pdf"))).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(header().string("Content-Disposition",containsString("synthetic.pdf"))).andReturn();
+        assertArrayEquals(file(),download.getResponse().getContentAsByteArray());
+        Authentication other=member("foreign-download","Test",MemberRole.CAREGIVER);consents.changeOwn(other,"terms",1,ConsentState.AGREED,-1L);
+        mvc.perform(get(uri).with(authentication(other))).andExpect(status().isNotFound());
+        mvc.perform(get(uri).with(authentication(member("reviewer","Test",MemberRole.ADMIN)))).andExpect(status().isForbidden());
+        jdbc.update("update gcare_credential_doc set scan_status=? where credential_id=?","REJECTED",done[0]);
+        mvc.perform(get(uri).with(authentication(user))).andExpect(status().isLocked()).andExpect(content().string(not(containsString("synthetic"))));
+        jdbc.update("update gcare_credential_doc set scan_status=? where credential_id=?","CLEAN",done[0]);
+        policy.put("gcare.credential.deletion-mode","ARCHIVE");
+        mvc.perform(delete("/api/caregiver/credentials/versions/"+done[0]).with(authentication(user)).with(csrf().asHeader()).header("If-Match","\"1\""))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(uri).with(authentication(user))).andExpect(status().isLocked());
+    }
+    @Test public void adminDownloadsCleanFileOnlyThroughMatchingSubmission() throws Exception {
+        String[] done=inspectionRoundTrip("stream: OK\0","AV_PASSED","CLEAN",1);
+        policy.put("gcare.profile.required-fields","NONE");policy.put("gcare.profile.submission-policy-version","synthetic-v1");
+        JsonNode profile=json.readTree(mvc.perform(get("/api/caregiver/profile").with(authentication(user))).andReturn().getResponse().getContentAsString());
+        String submission=json.readTree(mvc.perform(post("/api/caregiver/profile/submissions").with(authentication(user)).with(csrf().asHeader())
+            .header("Idempotency-Key",UUID.randomUUID().toString()).contentType("application/json")
+            .content("{\"expectedRevision\":"+profile.get("revision").asLong()+"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("submissionId").asText();
+        Authentication admin=member("reviewer","Test",MemberRole.ADMIN);
+        String uri="/api/admin/profile-submissions/"+submission+"/credentials/"+done[0]+"/content";
+        MvcResult download=mvc.perform(get(uri).with(authentication(admin))).andExpect(status().isOk())
+            .andExpect(header().string("Content-Type",startsWith("application/pdf"))).andExpect(header().string("Cache-Control","no-store")).andReturn();
+        assertArrayEquals(file(),download.getResponse().getContentAsByteArray());
+        mvc.perform(get(uri).with(authentication(user))).andExpect(status().isForbidden());
+        String unlinked=upload(UUID.randomUUID().toString(),"other.pdf").get("credentialId").asText();
+        jdbc.update("update gcare_credential_doc set scan_status=? where credential_id=?","CLEAN",unlinked);
+        mvc.perform(get("/api/admin/profile-submissions/"+submission+"/credentials/"+unlinked+"/content").with(authentication(admin))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/profile-submissions/"+UUID.randomUUID()+"/credentials/"+done[0]+"/content").with(authentication(admin))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/profile-submissions/"+submission+"/credentials/not-a-uuid/content").with(authentication(admin))).andExpect(status().isBadRequest());
+        jdbc.update("update gcare_credential_doc set scan_status=? where credential_id=?","QUARANTINED",done[0]);
+        mvc.perform(get(uri).with(authentication(admin))).andExpect(status().isLocked()).andExpect(content().string(not(containsString("synthetic"))));
+    }
     @Test public void stalePendingInspectionIsRecoveredOnceAndActivePendingBlocksDuplicates() throws Exception {
         working();String id=upload(UUID.randomUUID().toString(),"synthetic.pdf").get("credentialId").asText();
         policy.put("gcare.credential.scanner.policy-version","synthetic-v1");String firstKey=UUID.randomUUID().toString();

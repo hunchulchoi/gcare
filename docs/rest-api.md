@@ -18,7 +18,7 @@
 | 동의 상태 조회·갱신 | `/api/me/consents/{itemCode}` | GET / PUT |
 | 활동 실적·만족도/후기 | `/api/match-requests/{matchRequestId}/activity-report`, `/satisfaction-review` | GET / PUT |
 | 바우처 다건 청구 | `/api/voucher-claims` | GET / POST |
-| 권한 있는 첨부 조회 | `/api/credential-docs/{docId}/content` | GET |
+| 권한 있는 증빙 파일 조회(구현됨) | `/api/caregiver/credentials/versions/{credentialId}/content`(본인), `/api/admin/profile-submissions/{submissionId}/credentials/{credentialId}/content`(관리자) | GET |
 | 현재 세션 종료(구현됨) | `/api/session` | DELETE |
 
 리소스 ID는 경로에, 등록/수정 값은 JSON 본문에 전달한다. 매칭 상태를 PATCH한다고 임의 상태 변경을 허용하지 않는다. 서버의 역할·소유권·허용 전이·동의·일정/금액 제약을 통과해야 한다. URI에 행동 선택 파라미터를 붙인 GET으로 등록/취소/삭제하지 않는다.

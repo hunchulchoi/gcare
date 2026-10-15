@@ -26,6 +26,11 @@ public class CredentialRepository {
   return entityManager.createQuery("select d.credentialId from CaregiverProfileRevision s join s.credentials d where s.working.memberId=:owner and s.submissionId=:id order by d.credentialId",String.class)
     .setParameter("owner",owner).setParameter("id",submissionId).getResultList();
  }
+ public CredentialDoc submitted(String submissionId,String credentialId) {
+  List<CredentialDoc> values=entityManager.createQuery("select d from CaregiverProfileRevision s join s.credentials d where s.submissionId=:submission and d.credentialId=:id and d.working.memberId=s.working.memberId",CredentialDoc.class)
+    .setParameter("submission",submissionId).setParameter("id",credentialId).getResultList();
+  return values.isEmpty()?null:values.get(0);
+ }
  public List<Object[]> submittedMetadata(String owner,String submissionId) {
   return entityManager.createQuery("select d.credentialId,d.documentType,d.documentVersion,d.filename,d.mediaType,d.byteSize,d.scanStatus,d.archivedAt"
    +" from CaregiverProfileRevision s join s.credentials d where s.working.memberId=:owner and d.working.memberId=:owner and s.submissionId=:id order by d.credentialId",Object[].class)

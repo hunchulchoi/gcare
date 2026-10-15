@@ -228,3 +228,27 @@ Tomcat 9.0.123·JDK 8의 실제 Part 파서·Spring MVC/Security/JPA에서 정�
 - PDF 구조·활성 콘텐츠 검사, 이미지 전체 프레임/메타데이터 검사.
 - 업로드 직후 자동 검사 또는 비동기 작업자, 본인이 다시 오지 않는 미완료 파일의 일괄 재검사 주체 합의.
 - 실제 ClamAV/TLS gateway·서명 갱신·운영 DB 잠금/다중 인스턴스 검수.
+
+## CLEAN 증빙 파일 다운로드 — ICARE-50
+
+| 경로 | 호출자 | 조건 |
+| --- | --- | --- |
+| `GET /api/caregiver/credentials/versions/{credentialId}/content` | 본인 CAREGIVER | 최신 필수 동의·증빙 동의, 본인 파일. 다른 회원 파일은 404 |
+| `GET /api/admin/profile-submissions/{submissionId}/credentials/{credentialId}/content` | ADMIN | 해당 제출에 연결되고 제출 회원과 파일 소유자가 같은 파일만. 연결되지 않은 파일·없는 제출은 404, UUID 형식 오류는 400 |
+
+- 두 경로 모두 미보관 `CLEAN` 파일만 반환한다. `QUARANTINED`는 423 `CREDENTIAL_QUARANTINED`, `REJECTED`는 423 `CREDENTIAL_REJECTED`, 보관 파일은 423 `CREDENTIAL_ARCHIVED`다. 오류 응답에 파일명·내용을 넣지 않는다.
+- URL 역할 ACL은 기존 `SecurityConfig`의 `/api/caregiver/**`(CAREGIVER), `/api/admin/**`(ADMIN)를 사용하고 서비스에서도 역할·소유권·제출 연결을 다시 검사한다. `SecurityConfig`는 변경하지 않았다.
+- 복호화 후 저장 용량·SHA-256을 다시 확인하고 불일치는 503 `CREDENTIAL_INTEGRITY_FAILURE`다. 응답은 공통 `FileTransferResponses.attachment`로 `Cache-Control: no-store`·저장된 MIME·RFC 5987 파일명을 설정한다. 응답 후 평문 배열을 지운다. 서블릿 버퍼 등 다른 복사본의 파기는 보장하지 않는다.
+- 메서드 `produces`는 `application/json`(오류)과 PDF/PNG/JPEG다. JSON을 먼저 두어 `Accept: */*`의 오류 응답이 JSON으로 작성되게 했다. `Accept`에 파일 형식만 지정한 요청의 오류 응답 형식은 검증하지 않았다.
+
+### 개발 가정(합의 필요)
+
+- 관리자 열람 범위는 “제출에 연결된 파일을 ADMIN 역할이 심사 목적으로 열람”으로 정했다. 심사 담당자 세분 권한, 열람 사유·감사 로그(AdminAuditLog) 기록, 보관된 과거 제출 파일의 열람, 다운로드 대신 화면 미리보기 여부는 정책 미정이라 구현하지 않았다. 보관 파일은 관리자에게도 423이다.
+- 본인 열람은 기존 증빙 API와 같은 동의 조건을 사용한다.
+
+### TDD 기록
+
+- RED: `CredentialApiTest` 26건 중 2건 실패. 본인 CLEAN 파일 다운로드 기대 200/실제 423, 관리자 경로 기대 200/실제 404.
+- 첫 GREEN 시도에서 오류 응답이 `HttpMediaTypeNotAcceptableException`으로 처리되지 않았다. `produces` 첫 형식이 PDF여서 오류 JSON 변환기를 찾지 못한 원인이며 JSON을 첫 형식으로 바꿨다.
+- GREEN: `CredentialApiTest` 26건 통과. 회귀: JDK8 `./mvnw -B verify` 350건 중 기존 `WebBoundaryTest.adminSitemapIncludesImplementedAdminRoutesAndPendingFunctions` 1건 외 통과. 그 1건을 제외한 실행에서 349건 통과·WAR 빌드 성공. `npm run -s test:ui` 102건 통과.
+- 남은 작업: 본인 증빙 화면·관리자 심사 화면의 다운로드 버튼, 관리자 열람 감사 기록, 실제 Tomcat 응답 헤더/대용량 파일 메모리 검수.
