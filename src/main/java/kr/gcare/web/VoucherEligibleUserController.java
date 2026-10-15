@@ -29,8 +29,33 @@ public class VoucherEligibleUserController {
             @RequestParam(value="size",defaultValue="20") int size,
             @RequestParam(value="q",defaultValue="") String query,
             @RequestParam(value="categoryCode",defaultValue="") String categoryCode,
+            @RequestParam(value="status",defaultValue="APPROVED") String status,
+            @RequestParam(value="validOn",defaultValue="") String validOn,
             @RequestParam(value="sort",defaultValue="approvedAt,desc") String sort) {
-        return service.list(auth,page,size,query,categoryCode,sort);
+        return service.list(auth,page,size,query,categoryCode,status,validOn,sort);
+    }
+
+    @GetMapping("/{memberId}")
+    public Map<String,Object> detail(Authentication auth,@PathVariable String memberId,HttpServletResponse response) {
+        Map<String,Object> value=service.detail(auth,memberId);
+        response.setHeader("ETag","\""+value.get("revision")+"\"");
+        return value;
+    }
+
+    @PutMapping(value="/{memberId}",consumes="application/json")
+    public ResponseEntity<Map<String,Object>> update(Authentication auth,@PathVariable String memberId,@RequestBody VoucherEligibleUserInput input) {
+        Map<String,Object> value=service.update(auth,memberId,input);
+        HttpHeaders headers=new HttpHeaders();
+        headers.setETag("\""+value.get("revision")+"\"");
+        headers.setCacheControl("no-store");
+        return new ResponseEntity<>(value,headers,HttpStatus.OK);
+    }
+
+    @DeleteMapping("/{memberId}")
+    public ResponseEntity<Void> delete(Authentication auth,@PathVariable String memberId,@RequestHeader("If-Match") String etag) {
+        if(!etag.matches("\"[0-9]{1,18}\"")) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_REVISION");
+        service.delete(auth,memberId,Long.parseLong(etag.substring(1,etag.length()-1)));
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping(consumes="application/json")

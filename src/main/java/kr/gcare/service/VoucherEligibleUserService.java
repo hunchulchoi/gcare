@@ -1,5 +1,7 @@
 package kr.gcare.service;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import kr.gcare.persistence.voucher.*;
 import kr.gcare.security.*;
@@ -48,17 +50,110 @@ public class VoucherEligibleUserService {
         if(category==null||!category.isActive()) throw new VoucherEligibleUserFailure(404,"VOUCHER_CATEGORY_NOT_FOUND");
     }
 
+    private LocalDate date(String value,String code) {
+        if(value==null||value.trim().isEmpty()) return null;
+        try { return LocalDate.parse(value.trim()); }
+        catch(DateTimeParseException failure) { throw new VoucherEligibleUserFailure(400,code); }
+    }
+
+    private void validity(LocalDate from,LocalDate to) {
+        if(from!=null&&to!=null&&to.isBefore(from)) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_VALIDITY");
+    }
+
     private Map<String,Object> view(VoucherEligibleUser user) {
         Map<String,Object> value=new LinkedHashMap<>();
         value.put("memberId",user.getMemberId());
         value.put("categoryCode",user.getCategoryCode());
         value.put("eligibilityStatus",user.getEligibilityStatus());
         value.put("approvedAt",user.getApprovedAt().getTime());
+        value.put("validFrom",user.getValidFrom()==null?null:user.getValidFrom().toString());
+        value.put("validTo",user.getValidTo()==null?null:user.getValidTo().toString());
+        value.put("revision",user.getRevision());
+        value.put("updatedAt",user.getUpdatedAt().getTime());
+        value.put("deletedAt",user.getDeletedAt()==null?null:user.getDeletedAt().getTime());
         return value;
     }
 
-    public Map<String,Object> list(Authentication auth,int page,int size,String query,String categoryCode,String sort) {
+    /**
+     * Gate for voucher features (ICARE-38/39). 개발 가정: validFrom/validTo are inclusive calendar dates
+     * calendar dates, and callers pass the Asia/Seoul date of the use being checked; a null bound is open-ended;
+     * deleted members are never eligible.
+     */
+    public boolean isEligible(String memberId,LocalDate at) {
+        if(memberId==null||at==null) return false;
+        VoucherEligibleUser user=repository.find(memberId,false);
+        return user!=null&&user.isEligibleOn(at);
+    }
+
+    public Map<String,Object> detail(Authentication auth,String memberId) {
         administrator(auth);
+        VoucherEligibleUser user=repository.find(memberId(memberId),false);
+        if(user==null) throw new VoucherEligibleUserFailure(404,"ELIGIBLE_USER_NOT_FOUND");
+        return view(user);
+    }
+
+    @Transactional
+    public Map<String,Object> update(Authentication auth,String memberId,VoucherEligibleUserInput input) {
+        String actor=administrator(auth);
+        String id=memberId(memberId);
+        if(input==null||input.expectedRevision==null||input.expectedRevision<0) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_REQUEST");
+        String categoryCode=categoryCode(input.categoryCode);
+        LocalDate from=date(input.validFrom,"INVALID_ELIGIBLE_VALIDITY"),to=date(input.validTo,"INVALID_ELIGIBLE_VALIDITY");
+        validity(from,to);
+        VoucherEligibleUser user=repository.find(id,true);
+        if(user==null) throw new VoucherEligibleUserFailure(404,"ELIGIBLE_USER_NOT_FOUND");
+        if(user.isDeleted()) throw new VoucherEligibleUserFailure(409,"ELIGIBLE_USER_DELETED");
+        long actual=user.getRevision(),expected=input.expectedRevision;
+        boolean same=categoryCode.equals(user.getCategoryCode())&&Objects.equals(from,user.getValidFrom())&&Objects.equals(to,user.getValidTo());
+        if(same&&(expected==actual||expected==actual-1)) return view(user);
+        if(expected!=actual) throw new VoucherEligibleUserFailure(409,"ELIGIBLE_REVISION_CONFLICT");
+        if(!categoryCode.equals(user.getCategoryCode())) requireStoredCategory(categoryCode);
+        VoucherEligibleUser.Snapshot before=user.snapshot();
+        user.change(categoryCode,from,to);
+        repository.flush();
+        repository.event(new VoucherEligibleUserEvent(user,"UPDATE",actor,before));
+        repository.flush();
+        return view(user);
+    }
+
+    @Transactional
+    public void delete(Authentication auth,String memberId,long revision) {
+        String actor=administrator(auth);
+        String id=memberId(memberId);
+        if(revision<0) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_REVISION");
+        VoucherEligibleUser user=repository.find(id,true);
+        if(user==null) throw new VoucherEligibleUserFailure(404,"ELIGIBLE_USER_NOT_FOUND");
+        long actual=user.getRevision();
+        if(user.isDeleted()&&(revision==actual||revision==actual-1)) return;
+        if(revision!=actual) throw new VoucherEligibleUserFailure(412,"ELIGIBLE_REVISION_CONFLICT");
+        if(user.isDeleted()) throw new VoucherEligibleUserFailure(409,"ELIGIBLE_USER_DELETED");
+        VoucherEligibleUser.Snapshot before=user.snapshot();
+        user.delete();
+        repository.flush();
+        repository.event(new VoucherEligibleUserEvent(user,"DELETE",actor,before));
+        repository.flush();
+    }
+
+    /** New member, or re-approval of a soft-deleted member; an active member is a duplicate. */
+    private Map<String,Object> enroll(String actor,String action,String memberId,String categoryCode,LocalDate from,LocalDate to) {
+        requireStoredCategory(categoryCode);
+        VoucherEligibleUser user=repository.find(memberId,true);
+        VoucherEligibleUser.Snapshot before=null;
+        if(user==null){ user=new VoucherEligibleUser(memberId,categoryCode,from,to);repository.insert(user); }
+        else if(user.isDeleted()){ before=user.snapshot();user.approve(categoryCode,from,to); }
+        else throw new VoucherEligibleUserFailure(409,"DUPLICATE_ELIGIBLE_USER");
+        repository.flush();
+        repository.event(new VoucherEligibleUserEvent(user,action,actor,before));
+        repository.flush();
+        return view(user);
+    }
+
+    public Map<String,Object> list(Authentication auth,int page,int size,String query,String categoryCode,String status,String validOn,String sort) {
+        administrator(auth);
+        String state=status==null||status.trim().isEmpty()?VoucherEligibleUser.APPROVED:status.trim();
+        if(!"ALL".equals(state)&&!VoucherEligibleUser.APPROVED.equals(state)&&!VoucherEligibleUser.DELETED.equals(state))
+            throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_STATUS");
+        LocalDate on=date(validOn,"INVALID_ELIGIBLE_VALIDITY");
         if(page<0||page>1000000||size<1||size>100) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_PAGE");
         String q=query==null?"":query.trim();
         if(q.length()>255) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_SEARCH");
@@ -68,14 +163,15 @@ public class VoucherEligibleUserService {
         if(parts.length!=2) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_SORT");
         String field=parts[0].trim();
         String direction=parts[1].trim().toLowerCase(Locale.ROOT);
-        if(!"approvedAt".equals(field)&&!"memberId".equals(field)&&!"categoryCode".equals(field))
+        if(!"approvedAt".equals(field)&&!"memberId".equals(field)&&!"categoryCode".equals(field)&&!"validFrom".equals(field)&&!"validTo".equals(field))
             throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_SORT");
         if(!"asc".equals(direction)&&!"desc".equals(direction)) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_SORT");
+        String dbStatus="ALL".equals(state)?"":state;
         List<Map<String,Object>> items=new ArrayList<>();
-        for(VoucherEligibleUser user:repository.list(q,category,field,"desc".equals(direction),page,size)) items.add(view(user));
+        for(VoucherEligibleUser user:repository.list(q,category,dbStatus,on,field,"desc".equals(direction),page,size)) items.add(view(user));
         Map<String,Object> value=new LinkedHashMap<>();
         value.put("items",items);
-        value.put("total",repository.count(q,category));
+        value.put("total",repository.count(q,category,dbStatus,on));
         value.put("page",page);
         value.put("size",size);
         return value;
@@ -87,13 +183,9 @@ public class VoucherEligibleUserService {
         if(input==null) throw new VoucherEligibleUserFailure(400,"INVALID_ELIGIBLE_REQUEST");
         String memberId=memberId(input.memberId);
         String categoryCode=categoryCode(input.categoryCode);
-        requireStoredCategory(categoryCode);
-        if(repository.find(memberId,true)!=null) throw new VoucherEligibleUserFailure(409,"DUPLICATE_ELIGIBLE_USER");
-        VoucherEligibleUser user=new VoucherEligibleUser(memberId,categoryCode);
-        repository.insert(user);
-        repository.event(new VoucherEligibleUserEvent(user,"REGISTER",actor));
-        repository.flush();
-        return view(user);
+        LocalDate from=date(input.validFrom,"INVALID_ELIGIBLE_VALIDITY"),to=date(input.validTo,"INVALID_ELIGIBLE_VALIDITY");
+        validity(from,to);
+        return enroll(actor,"REGISTER",memberId,categoryCode,from,to);
     }
 
     @Transactional
@@ -113,12 +205,7 @@ public class VoucherEligibleUserService {
             try {
                 String memberId=memberId(cell(row,0));
                 String categoryCode=categoryCode(cell(row,1));
-                requireStoredCategory(categoryCode);
-                if(repository.find(memberId,true)!=null) throw new VoucherEligibleUserFailure(409,"DUPLICATE_ELIGIBLE_USER");
-                VoucherEligibleUser user=new VoucherEligibleUser(memberId,categoryCode);
-                repository.insert(user);
-                repository.event(new VoucherEligibleUserEvent(user,"UPLOAD",actor));
-                repository.flush();
+                enroll(actor,"UPLOAD",memberId,categoryCode,null,null);
                 accepted++;
             } catch(VoucherEligibleUserFailure failure) {
                 Map<String,Object> error=new LinkedHashMap<>();
