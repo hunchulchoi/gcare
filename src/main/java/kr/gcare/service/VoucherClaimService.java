@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * newest non-archived amount rule version of the claimant's category at submission (a fixed amount per usage, no formula);
  * only usages reviewed as USED are claimable; the activity report of the caregiver is not compared with the review;
  * an optional memo is stored as a linked work note (stage VOUCHER_CLAIM_SUBMITTED, event id = claim id);
- * the account consent is not re-checked at submission; there is no cancellation or re-claim and every claim stays SUBMITTED.
+ * the account consent and the CLEAN bank book copy are re-checked at submission; there is no cancellation or re-claim and every claim stays SUBMITTED.
  */
 @Service
 @Transactional(readOnly=true)
@@ -36,11 +36,12 @@ public class VoucherClaimService {
     private final VoucherClaimRepository repository;private final VoucherEligibleUserService eligible;private final VoucherEligibleUserRepository eligibleUsers;
     private final VoucherAccountService accounts;private final VoucherAccountProofs proofs;private final ConsentService consents;private final AccessPolicy access;
     private final WorkNoteService notes;
+    private final VoucherAmountPolicy amounts;
 
     public VoucherClaimService(VoucherClaimRepository repository,VoucherEligibleUserService eligible,VoucherEligibleUserRepository eligibleUsers,
-            VoucherAccountService accounts,VoucherAccountProofs proofs,ConsentService consents,AccessPolicy access,WorkNoteService notes) {
+            VoucherAccountService accounts,VoucherAccountProofs proofs,ConsentService consents,AccessPolicy access,WorkNoteService notes,VoucherAmountPolicy amounts) {
         this.repository=repository;this.eligible=eligible;this.eligibleUsers=eligibleUsers;this.accounts=accounts;this.proofs=proofs;
-        this.consents=consents;this.access=access;this.notes=notes;
+        this.consents=consents;this.access=access;this.notes=notes;this.amounts=amounts;
     }
 
     public static String caseKey(String claimId){return "VOUCHER_CLAIM:"+claimId;}
@@ -60,7 +61,7 @@ public class VoucherClaimService {
         boolean ascending=ascending(sort,"careEndAt");
         consents.requireRequiredConsents(auth);requireEligible(member);
         long now=System.currentTimeMillis();
-        VoucherEligibleUser user=eligibleUsers.find(member,false);VoucherAmountRule rule=user==null?null:repository.latestRule(user.getCategoryCode());
+        VoucherEligibleUser user=eligibleUsers.find(member,false);VoucherAmountRule rule=user==null?null:amounts.ruleFor(user.getCategoryCode(),new Date());
         List<Map<String,Object>> items=new ArrayList<>();
         for(Object[] row:repository.claimable(member,now,q,ascending,page,size)) {
             Map<String,Object> item=new LinkedHashMap<>();
@@ -115,8 +116,9 @@ public class VoucherClaimService {
         if(user==null||!user.isEligibleOn(today))throw new VoucherClaimFailure(403,"VOUCHER_CLAIM_NOT_ELIGIBLE");
         String versionId=accounts.currentVersionId(member);
         if(versionId==null)throw new VoucherClaimFailure(409,"VOUCHER_ACCOUNT_REQUIRED");
-        if(!proofReady(versionId))throw new VoucherClaimFailure(409,"VOUCHER_ACCOUNT_PROOF_REQUIRED");
-        VoucherAmountRule rule=repository.latestRule(user.getCategoryCode());
+        requireAccountReady(auth,versionId);
+        Date submittedAt=new Date();
+        VoucherAmountRule rule=amounts.ruleFor(user.getCategoryCode(),submittedAt);
         if(rule==null)throw new VoucherClaimFailure(409,"VOUCHER_AMOUNT_RULE_MISSING");
         // Own rows are locked in id order: a concurrent claim of any of the same usages waits here and then sees the committed items.
         List<MatchRequest> locked=repository.lockOwned(member,ids);
@@ -128,12 +130,12 @@ public class VoucherClaimService {
         if(!notClaimable.isEmpty())throw new VoucherClaimFailure(409,"VOUCHER_USAGE_NOT_CLAIMABLE",notClaimable);
         Set<String> claimed=repository.claimed(ids);
         if(!claimed.isEmpty())throw new VoucherClaimFailure(409,"VOUCHER_USAGE_ALREADY_CLAIMED",sorted(claimed));
-        String claimId=UUID.randomUUID().toString();long total=rule.getAmount()*locked.size();
-        VoucherClaim claim=new VoucherClaim(claimId,member,key,fingerprint(ids),new Date(),user.getCategoryCode(),user.getValidFrom(),user.getValidTo(),today,versionId,total,locked.size());
+        String claimId=UUID.randomUUID().toString();long total=0;for(MatchRequest request:locked)total+=amounts.lineAmount(rule,request);
+        VoucherClaim claim=new VoucherClaim(claimId,member,key,fingerprint(ids),submittedAt,user.getCategoryCode(),user.getValidFrom(),user.getValidTo(),today,versionId,total,locked.size());
         repository.insert(claim);
         for(MatchRequest request:locked)
             repository.insert(new VoucherClaimItem(UUID.randomUUID().toString(),claimId,request.getMatchRequestId(),request.getCaregiverId(),request.getCareStartAt(),request.getCareEndAt(),
-                user.getCategoryCode(),rule.getAmountRuleId(),rule.getAmountVersion(),rule.getAmount()));
+                user.getCategoryCode(),rule.getAmountRuleId(),rule.getAmountVersion(),amounts.lineAmount(rule,request)));
         repository.flush();
         notes.appendLinked(member,"USER",WorkNoteSubjectType.VOUCHER_CLAIM,claimId,caseKey(claimId),"VOUCHER_CLAIM_SUBMITTED",claimId,input.note);
         return new Submitted(full(claim),true);
@@ -168,6 +170,12 @@ public class VoucherClaimService {
     }
     private void requireEligible(String member) {
         if(!eligible.isEligible(member,LocalDate.now(ZONE)))throw new VoucherClaimFailure(403,"VOUCHER_CLAIM_NOT_ELIGIBLE");
+    }
+    /** Submission-time re-check of the payout account: the collection consent is still agreed and the latest bank book copy is CLEAN. */
+    private void requireAccountReady(Authentication auth,String versionId) {
+        try { accounts.requireAccountConsent(auth); }
+        catch(VoucherAccountFailure failure) { throw new VoucherClaimFailure(failure.getStatus(),failure.getCode()); }
+        if(!proofReady(versionId))throw new VoucherClaimFailure(409,"VOUCHER_ACCOUNT_PROOF_REQUIRED");
     }
     private boolean proofReady(String versionId) {
         Map<String,Object> proof=proofs.latest(versionId);

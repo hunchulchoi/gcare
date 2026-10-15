@@ -123,6 +123,28 @@ public class VoucherClaimApiTest {
         assertEquals("NO_ACCOUNT",view.get("account").get("reason").asText());assertFalse(view.get("account").get("ready").asBoolean());
         assertEquals(30000,view.get("unitAmount").asLong());
     }
+    private void activity(String matchRequestId,String flag){
+        jdbc.update("insert into gcare_activity_report (match_request_id,reporter_member_id,activity_flag,inactive_reason_code,reported_at,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            matchRequestId,"synthetic-caregiver",flag,"INACTIVE".equals(flag)?"MUTUAL_CANCEL":null,new Timestamp(0),new Timestamp(0),new Timestamp(0));
+    }
+    @Test public void inactiveActivityReportBlocksClaimButMissingOrActiveReportDoesNot() throws Exception {
+        String none=usage("claim-user"),active=usage("claim-user"),inactive=usage("claim-user");account(user,true);
+        activity(active,"ACTIVE");activity(inactive,"INACTIVE");
+        JsonNode view=claimable(user,"",200);Set<String> ids=new HashSet<>();for(JsonNode item:view.get("items"))ids.add(item.get("matchRequestId").asText());
+        assertEquals(new HashSet<>(Arrays.asList(none,active)),ids);assertEquals(2,view.get("total").asInt());
+        MvcResult blocked=claim(user,key(),body(none,inactive),409);code(blocked,"VOUCHER_USAGE_NOT_CLAIMABLE");assertEquals(inactive,tree(blocked).get("matchRequestIds").get(0).asText());
+        assertEquals(0,count("gcare_voucher_claim"));
+        claim(user,key(),body(none,active),201);
+    }
+    @Test public void inactiveReportedAfterListingIsRecheckedAtSubmission() throws Exception {
+        String id=usage("claim-user");account(user,true);assertEquals(1,claimable(user,"",200).get("total").asInt());
+        activity(id,"INACTIVE");code(claim(user,key(),body(id),409),"VOUCHER_USAGE_NOT_CLAIMABLE");assertEquals(0,count("gcare_voucher_claim_item"));
+    }
+    @Test public void withdrawnAccountConsentBlocksSubmissionEvenWithCleanProof() throws Exception {
+        String id=usage("claim-user");account(user,true);
+        consents.changeOwn(user,"voucher-account",1,ConsentState.WITHDRAWN,0L);
+        code(claim(user,key(),body(id),403),"VOUCHER_ACCOUNT_CONSENT_REQUIRED");assertEquals(0,count("gcare_voucher_claim"));
+    }
     @Test public void claimableReportsAccountReadiness() throws Exception {
         usage("claim-user");account(user,false);
         assertEquals("PROOF_NOT_CLEAN",claimable(user,"",200).get("account").get("reason").asText());

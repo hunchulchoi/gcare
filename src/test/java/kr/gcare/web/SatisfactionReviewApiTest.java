@@ -134,6 +134,9 @@ public class SatisfactionReviewApiTest {
             UUID.randomUUID().toString(),"11111111-1111-4111-8111-111111111111",id,"synthetic-caregiver",1L,2L,"support-a",UUID.randomUUID().toString(),1,1L);
         assertFalse("already claimed",json.readTree(read(reviewer,id,200).getResponse().getContentAsString()).get("voucherClaimEligible").asBoolean());
         assertTrue(json.readTree(read(reviewer,direct,200).getResponse().getContentAsString()).get("voucherClaimEligible").asBoolean());
+        jdbc.update("insert into gcare_activity_report (match_request_id,reporter_member_id,activity_flag,inactive_reason_code,reported_at,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            direct,"synthetic-caregiver","INACTIVE","MUTUAL_CANCEL",new Timestamp(0),new Timestamp(0),new Timestamp(0));
+        assertFalse("caregiver reported inactive",json.readTree(read(reviewer,direct,200).getResponse().getContentAsString()).get("voucherClaimEligible").asBoolean());
     }
     @Test public void simultaneousPostsCreateOneReview()throws Exception {
         String id=source(2000);ExecutorService executor=Executors.newFixedThreadPool(2);CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);

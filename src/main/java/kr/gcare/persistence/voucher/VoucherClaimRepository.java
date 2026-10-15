@@ -9,19 +9,20 @@ import org.springframework.stereotype.Repository;
 public class VoucherClaimRepository {
     @PersistenceContext private EntityManager entityManager;
 
-    /** Usage the member may claim, apart from "not claimed yet": confirmed by both, care ended, own completed USED review. */
-    private static final String USAGE=" from MatchRequest r, SatisfactionReview s where s.matchRequestId=r.matchRequestId and r.memberId=:member and s.reviewerMemberId=:member"
-        +" and r.status='CONFIRMED' and r.userConfirmed=:yes and r.caregiverConfirmed=:yes and r.careEndAt<=:now and s.completed=:yes and s.usageFlag='USED'";
+    /** Usage of the member that may be claimed; the claimability policy supplies the conditions on the usage and its review. */
+    private static final String USAGE_FROM=" from MatchRequest r, SatisfactionReview s where s.matchRequestId=r.matchRequestId and r.memberId=:member and s.reviewerMemberId=:member";
     private static final String UNCLAIMED=" and not exists (select i.claimItemId from VoucherClaimItem i where i.matchRequestId=r.matchRequestId)";
+    private final String usage;
+    public VoucherClaimRepository(VoucherClaimabilityPolicy policy){usage=USAGE_FROM+policy.condition();}
 
     public List<Object[]> claimable(String member,long now,String query,boolean ascending,int page,int size) {
-        TypedQuery<Object[]> jpql=entityManager.createQuery("select r.matchRequestId,r.caregiverId,r.careStartAt,r.careEndAt"+USAGE+UNCLAIMED+search(query)
+        TypedQuery<Object[]> jpql=entityManager.createQuery("select r.matchRequestId,r.caregiverId,r.careStartAt,r.careEndAt"+usage+UNCLAIMED+search(query)
             +" order by r.careEndAt "+(ascending?"asc":"desc")+", r.matchRequestId asc",Object[].class);
         bind(jpql,member,now,query);
         return jpql.setFirstResult(page*size).setMaxResults(size).getResultList();
     }
     public long countClaimable(String member,long now,String query) {
-        TypedQuery<Long> jpql=entityManager.createQuery("select count(r)"+USAGE+UNCLAIMED+search(query),Long.class);
+        TypedQuery<Long> jpql=entityManager.createQuery("select count(r)"+usage+UNCLAIMED+search(query),Long.class);
         bind(jpql,member,now,query);
         return jpql.getSingleResult();
     }
@@ -38,12 +39,16 @@ public class VoucherClaimRepository {
     }
     /** Ids among the given ones that satisfy every claim condition except being unclaimed. */
     public Set<String> claimConditionsMet(String member,long now,Collection<String> ids) {
-        return new HashSet<>(entityManager.createQuery("select r.matchRequestId"+USAGE+" and r.matchRequestId in :ids",String.class)
+        return new HashSet<>(entityManager.createQuery("select r.matchRequestId"+usage+" and r.matchRequestId in :ids",String.class)
             .setParameter("member",member).setParameter("now",now).setParameter("yes",Boolean.TRUE).setParameter("ids",ids).getResultList());
     }
     public Set<String> claimed(Collection<String> ids) {
         return new HashSet<>(entityManager.createQuery("select i.matchRequestId from VoucherClaimItem i where i.matchRequestId in :ids",String.class)
             .setParameter("ids",ids).getResultList());
+    }
+    /** Whether the claimant's usage satisfies the claimability policy and is not claimed (the review's voucherClaimEligible flag). */
+    public boolean isClaimable(String member,String matchRequestId) {
+        return claimConditionsMet(member,System.currentTimeMillis(),Collections.singleton(matchRequestId)).contains(matchRequestId)&&!isClaimed(matchRequestId);
     }
     public boolean isClaimed(String matchRequestId) {
         return entityManager.createQuery("select count(i) from VoucherClaimItem i where i.matchRequestId=:id",Long.class).setParameter("id",matchRequestId).getSingleResult()>0;
