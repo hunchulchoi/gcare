@@ -265,3 +265,11 @@ ICARE-22 최종 합의 전 개발 가정이며 공단 합의 완료를 의미하
 - 첫 번째 증거(한쪽 확정)는 차단하지 않고 최종 확정만 차단한다. 같은 자녀·일정의 다른 대기 요청(REQUESTED·APPROVED)은 자동 취소하지 않는다. 자동 정리 여부·사유 코드·알림은 ICARE-22/26 합의 전이라 구현하지 않았다.
 - 동시성: 확정 호출은 원천 자녀 행을 childId 순서로 `PESSIMISTIC_WRITE` 잠근 뒤 검사한다. 같은 자녀를 가진 두 확정은 돌보미가 달라도 자녀 잠금에서 직렬화되고, 나중 호출은 먼저 커밋된 `CONFIRMED`를 조회해 거부된다. H2에서 서로 다른 돌보미의 동시 최종 확정 1건 200/1건 409를 3회 반복 검증했다. 운영 DB의 잠금·격리 동작은 DB 확정 후 다시 검증해야 한다(ICARE-54).
 - TDD: RED `MatchRequestApiTest` 42건/실패2(순차 이중 확정 200, 동시 이중 확정 [200,200]). GREEN 42건/실패0을 3회 반복했다.
+
+## ICARE-49 매칭 요청 대상 돌보미 승인 검증 (2026-10-15)
+
+- 변경: `POST /api/match-requests`가 대상 돌보미의 심사 승인 상태를 서버에서 검사한다. 기존에는 caregiverId 형식과 본인 여부만 검사했다.
+- 기존 데이터 원천: 항목별 불변 `ReviewDecision`(result `APPROVE`/`SUPPLEMENT`/`REJECT`, `validFrom`/`validTo`)과 프로필 제출본(`CaregiverProfileRevision`)만 있다. 돌보미 단위 종합 승인 플래그, 필수 심사 항목 목록, 활동 가능·정지 플래그, 승인 공개 프로필은 없다.
+- 개발 가정 v0: 결정이 있는 가장 최근 제출본의 항목별 최신 결정이 1건 이상이고 모두 `APPROVE`이며 서버 날짜가 유효기간(양끝 포함) 안이면 요청 가능하다. 그 외(미존재 포함)는 409 `MATCH_CAREGIVER_NOT_ELIGIBLE`. 공단 합의 완료가 아니다.
+- 정책대기/미구현: 필수 심사 항목 집합, 활동 가능 여부(ICARE-19/29), 승인 공개 프로필(ICARE-14), 돌보미 동의 상태 반영, 날짜 판정 시간대, 승인·확정 시점 재검사, 승인 취소와 요청 생성의 동시성(심사 결정 행을 잠그지 않음).
+- TDD: RED `MatchRequestApiTest` 44건/실패2(미승인·만료 대상 201, 재제출 후 반려 대상 201). GREEN `MatchRequestApiTest,AdminMatchRequestApiTest` 48건/실패0을 3회 반복했다. 기존 요청 fixture는 `ApprovedCaregiverFixture`로 실제 프로필 제출·관리자 심사 서비스를 통해 승인 돌보미를 만든 뒤 요청하며 테스트 의도는 바꾸지 않았다.

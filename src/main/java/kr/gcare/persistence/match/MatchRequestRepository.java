@@ -20,6 +20,13 @@ public class MatchRequestRepository {
         return entityManager.createQuery("select c.childId,r.status,r.caregiverId,count(r) from MatchRequest r join r.children c where c.childId in :children and r.careStartAt=:start and r.careEndAt=:end and r.status in ('REQUESTED','APPROVED','CONFIRMED') group by c.childId,r.status,r.caregiverId",Object[].class)
             .setParameter("children",children).setParameter("start",start).setParameter("end",end).getResultList();
     }
+    /** Latest decision per item (result, validFrom, validTo) on the caregiver's most recently reviewed profile submission. */
+    public List<Object[]> currentReviewDecisions(String caregiver) {
+        return entityManager.createQuery("select d.result,d.validFrom,d.validTo from ReviewDecision d where d.submission.working.memberId=:caregiver "
+            +"and d.submission.submissionNo=(select max(s.submissionNo) from ReviewDecision x join x.submission s where s.working.memberId=:caregiver) "
+            +"and not exists (select n.decisionId from ReviewDecision n where n.submission=d.submission and n.itemKey=d.itemKey and n.decisionNo>d.decisionNo)",Object[].class)
+            .setParameter("caregiver",caregiver).getResultList();
+    }
     public List<Object[]> listSlotTargets(String owner,Collection<String> requestIds){return slotTargets(owner,requestIds,false);}
     public List<Object[]> caregiverSlotTargets(String caregiver,Collection<String> requestIds){return slotTargets(caregiver,requestIds,true);}
     private List<Object[]> slotTargets(String member,Collection<String> requestIds,boolean caregiver) {

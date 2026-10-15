@@ -138,7 +138,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 ## 매칭 요청 — ICARE-21 (구현됨)
 
-돌보미별 매칭 요청 `POST /api/match-requests` 및 본인 요청 목록 `GET /api/match-requests`는 `persistence` 프로필에 구현되었으며, 동일 자녀·동일 일정 기준 활성 요청 최대 3명 제한·불변 사본(`CareDemandSnapshot`) 참조 등 개발 규칙은 [매칭 정책 구현 가정 v0](matching-policy-draft.md#구현-가정-v0--최대-3명-요청-icare-21-2026-10-14)을 적용했다.
+돌보미별 매칭 요청 `POST /api/match-requests` 및 본인 요청 목록 `GET /api/match-requests`는 `persistence` 프로필에 구현되었으며, 동일 자녀·동일 일정 기준 활성 요청 최대 3명 제한·불변 사본(`CareDemandSnapshot`) 참조 등 개발 규칙은 [매칭 정책 구현 가정 v0](matching-policy-draft.md#구현-가정-v0--최대-3명-요청-icare-21-2026-10-14)을 적용했다. 대상 돌보미가 최근 심사된 제출본의 모든 현재 항목에서 유효한 `APPROVE`를 받지 않았거나 존재하지 않으면 409 `MATCH_CAREGIVER_NOT_ELIGIBLE`이다([ICARE-49 계약](match-requests.md#대상-돌보미-승인-검증--icare-49)).
 
 본인 요청 취소 `POST /api/match-requests/{matchRequestId}/cancel`(본문 없음)이 구현되어 `REQUESTED` 상태의 요청을 `CANCELLED`로 원자적 전이하고 점유 슬롯을 즉시 반환한다(성공 200 및 슬롯 재계산, 타인/부재 404 `MATCH_REQUEST_NOT_FOUND`, 취소 불가 상태 409 `MATCH_NOT_CANCELLABLE`). 상세 영속성·REST 계약은 [매칭 요청 계약](match-requests.md)을 따른다.
 
