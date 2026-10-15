@@ -34,6 +34,7 @@ public class NextDayNoticeApiTest {
     private static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
     @Autowired private WebApplicationContext context;
     @Autowired private DataSource dataSource;
+    @Autowired private kr.gcare.service.NextDayNoticeService service;
     private MockMvc mvc;private JdbcTemplate jdbc;private final ObjectMapper json=new ObjectMapper();
     private final Authentication admin=member("nd-admin","Synthetic",MemberRole.ADMIN);
     private String bothMissing,reportDone,reviewDone,reviewOpen,twoDaysAgo,notEnded,approved;
@@ -106,6 +107,14 @@ public class NextDayNoticeApiTest {
         assertEquals(6,again.get("skippedByReason").get("ALREADY_NOTIFIED").asInt());
         assertEquals(2,again.get("skippedByReason").get("ALREADY_REGISTERED").asInt());
         assertEquals(expected,keys());
+    }
+    @Test public void processReportsNextRunAndScheduledRunUsesTheScheduleDateWithoutAdminCall()throws Exception {
+        JsonNode first=run(PROCESS,null,200);
+        assertTrue(java.time.OffsetDateTime.parse(first.get("nextRunAt").asText()).toInstant().isAfter(java.time.Instant.now()));
+        clean();
+        Map<String,Object> result=service.runScheduled(java.time.Instant.now());
+        assertEquals(LocalDate.now(SEOUL).toString(),result.get("date"));
+        assertEquals(0,keys().size());// data was cleaned: nothing to remind, and the call needs no authentication
     }
     @Test public void processSkipsRegisteredAfterwardsAndHonoursDateParameter()throws Exception {
         String day=LocalDate.now(SEOUL).minusDays(1).toString();

@@ -22,8 +22,9 @@ public class NextDayNoticeService {
     static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
     static final String ACTIVITY="ACTIVITY_REPORT_REMINDER",REVIEW="SATISFACTION_REVIEW_REMINDER";
     private final NextDayNoticeRepository repository;private final AccessPolicy access;private final NotificationEventRepository events;private final ActionNotifier notifier;
-    public NextDayNoticeService(NextDayNoticeRepository repository,AccessPolicy access,NotificationEventRepository events,ActionNotifier notifier) {
-        this.repository=repository;this.access=access;this.events=events;this.notifier=notifier;
+    private final NextDayNoticeSchedule schedule;private final NextDayBasisPolicy basis;
+    public NextDayNoticeService(NextDayNoticeRepository repository,AccessPolicy access,NotificationEventRepository events,ActionNotifier notifier,NextDayNoticeSchedule schedule,NextDayBasisPolicy basis) {
+        this.repository=repository;this.access=access;this.events=events;this.notifier=notifier;this.schedule=schedule;this.basis=basis;
     }
 
     /** Reminders for matches whose care ended on the calendar day before {@code date} (Asia/Seoul, default today). Multi-day care uses the care end date (development assumption). */
@@ -32,9 +33,15 @@ public class NextDayNoticeService {
         try{day=date==null||date.isEmpty()?today:LocalDate.parse(date,DateTimeFormatter.ISO_LOCAL_DATE);}
         catch(RuntimeException ignored){throw failure(400,"INVALID_NEXT_DAY_DATE");}
         if(day.isAfter(today))throw failure(400,"INVALID_NEXT_DAY_DATE");
-        long from=day.minusDays(1).atStartOfDay(SEOUL).toInstant().toEpochMilli(),to=day.atStartOfDay(SEOUL).toInstant().toEpochMilli();
-        Run run=new Run();
-        for(String id:repository.endedBetween(from,to)) {
+        Map<String,Object> result=processDay(day);result.put("nextRunAt",OffsetDateTime.ofInstant(schedule.nextRunAt(Instant.now()),SEOUL).toString());return result;
+    }
+
+    /** Entry point for a future scheduler (none exists in this build): runs the notice date the schedule assigns to {@code now}. Needs no caller authentication. */
+    @Transactional public Map<String,Object> runScheduled(Instant now){return processDay(schedule.runDate(now));}
+
+    private Map<String,Object> processDay(LocalDate day) {
+        long[] window=basis.careEndWindow(day);Run run=new Run();
+        for(String id:repository.endedBetween(window[0],window[1])) {
             Object[] match=repository.current(id);
             // Re-validated at creation time: the match may have been cancelled after the list was read.
             if(match==null||!"CONFIRMED".equals(match[0])){run.skip("NOT_CONFIRMED");continue;}
