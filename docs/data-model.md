@@ -1133,7 +1133,11 @@ ICARE-14의 [공개 범위 작성본 REST](review-categories.md#프로필-공개
 
 ## WorkNote 업무 단계별 메모 — ICARE-58 체크포인트 1
 
-`gcare_work_note`: note_id(UUID), subject_type(PROFILE_SUBMISSION·REVIEW_DECISION 연결, MATCH_REQUEST·VOUCHER_CLAIM·ADMIN_CORRECTION 예약), subject_id, case_key(한 타임라인 묶음, 예: `PROFILE_SUBMISSION:{submissionId}`), stage, linked_event_id(전이 ID), author_member_id, author_role, visibility(PUBLIC/INTERNAL), body_enc(SensitiveFieldCipher), request_key(작성자별 유니크), created_at. 모든 컬럼 수정 불가·추가 전용. 인덱스 `(case_key, created_at)`, `(subject_type, subject_id, created_at)`. 첨부는 이후 별도 엔티티가 note_id를 참조한다. 현재 영구 보관하며 보존 정책은 추후 결정한다. 상세: [업무 기록](work-notes.md).
+`gcare_work_note`: note_id(UUID), subject_type(PROFILE_SUBMISSION·REVIEW_DECISION 연결, MATCH_REQUEST·VOUCHER_CLAIM·ADMIN_CORRECTION 예약), subject_id, case_key(한 타임라인 묶음, 예: `PROFILE_SUBMISSION:{submissionId}`), stage, linked_event_id(전이 ID), author_member_id, author_role, visibility(PUBLIC/INTERNAL), body_enc(SensitiveFieldCipher), request_key(작성자별 유니크), created_at. 모든 컬럼 수정 불가·추가 전용. 인덱스 `(case_key, created_at)`, `(subject_type, subject_id, created_at)`. 첨부는 별도 `gcare_work_note_attachment`가 note_id를 참조한다(아래). 현재 영구 보관하며 보존 정책은 추후 결정한다. 상세: [업무 기록](work-notes.md).
+
+## WorkNoteAttachment 업무 메모 첨부 — ICARE-58 체크포인트 3
+
+`gcare_work_note_attachment`: attachment_id(UUID), note_id(FK→gcare_work_note), uploader_member_id, request_key(노트별 유니크 `uk_work_note_attachment_request(note_id, request_key)`), filename_enc(원본 파일명, AES-GCM), content_enc(AES-GCM 암호문, AAD=attachment_id·uploader·`workNoteAttachmentContent`), content_checksum(SHA-256), media_type(PDF/PNG/JPEG만), byte_size, scan_status(`QUARANTINED`→`CLEAN`|`REJECTED`), inspection_outcome(`AV_PASSED`·`MALWARE_FOUND`·`SCANNER_UNAVAILABLE`·`INTEGRITY_FAILED`·`FILE_VALIDATION_FAILED`), inspected_at, created_at, revision(낙관적 잠금). 메모(`gcare_work_note`)는 바뀌지 않고, 첨부 행에서 scan_status와 검사 결과 컬럼만 바뀌며 QUARANTINED에서만 전이한다. 인덱스 `(note_id, created_at)`. 이미지는 CLEAN 이후 `gcare_image_derivative`에 `owner_kind=WORK_NOTE_ATTACHMENT`, `owner_ref=attachment_id`로 DISPLAY·THUMBNAIL을 만든다. 운영 스키마는 승인된 마이그레이션이 필요하다(미작성, DB 미확정). 상세: [업무 기록](work-notes.md#체크포인트-3--첨부-파일-icare-58).
 
 ## ImageDerivative 이미지 파생본 — ICARE-59
 
