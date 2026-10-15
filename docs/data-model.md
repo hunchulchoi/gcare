@@ -1121,3 +1121,7 @@ ICARE-14의 [공개 범위 작성본 REST](review-categories.md#프로필-공개
 ## WorkNote 업무 단계별 메모 — ICARE-58 체크포인트 1
 
 `gcare_work_note`: note_id(UUID), subject_type(PROFILE_SUBMISSION·REVIEW_DECISION 연결, MATCH_REQUEST·VOUCHER_CLAIM·ADMIN_CORRECTION 예약), subject_id, case_key(한 타임라인 묶음, 예: `PROFILE_SUBMISSION:{submissionId}`), stage, linked_event_id(전이 ID), author_member_id, author_role, visibility(PUBLIC/INTERNAL), body_enc(SensitiveFieldCipher), request_key(작성자별 유니크), created_at. 모든 컬럼 수정 불가·추가 전용. 인덱스 `(case_key, created_at)`, `(subject_type, subject_id, created_at)`. 첨부는 이후 별도 엔티티가 note_id를 참조한다. 현재 영구 보관하며 보존 정책은 추후 결정한다. 상세: [업무 기록](work-notes.md).
+
+## ImageDerivative 이미지 파생본 — ICARE-59
+
+`gcare_image_derivative`: derivative_id(UUID), owner_kind(현재 `CREDENTIAL`, 이후 업무 메모 첨부 등), owner_ref(원본 파일 식별자. 증빙은 버전별 `credential_id`), variant(`DISPLAY`·`THUMBNAIL`), media_type, width, height, byte_size, content_checksum(SHA-256), content_enc(원본과 같은 AES-GCM 암호문), created_at. 고유 제약 `uk_image_derivative_variant(owner_kind, owner_ref, variant)`가 동시 생성의 중복을 막는다. 소유 파일 FK는 여러 원본 테이블을 공유하기 위해 두지 않았으며 조회 권한은 원본 파일의 서비스 검사를 먼저 통과해야 한다. 원본은 변경하지 않는다. 스키마 자동 생성은 테스트 전용이고 운영 DB는 승인된 마이그레이션이 필요하다(미확정). 자세한 규칙은 [증빙 문서](credentials.md#이미지-표시용-리사이즈본섬네일--icare-59)를 따른다.
