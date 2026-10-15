@@ -6,14 +6,14 @@ import javax.persistence.*;
 
 /**
  * Header of one voucher claim submission (ICARE-39). Immutable snapshot of the claimant's eligibility and payout account version
- * at submission time; amounts live on the items. The status is the only column that a later issue (ICARE-40/41) changes.
+ * at submission time; amounts live on the items. Only the status and the cancellation time change later (cancel here, admin decisions in ICARE-40/41).
  */
 @Entity
 @Table(name="gcare_voucher_claim",
     uniqueConstraints=@UniqueConstraint(name="uk_voucher_claim_request",columnNames={"member_id","request_key"}),
     indexes=@Index(name="ix_voucher_claim_member",columnList="member_id,submitted_at"))
 public class VoucherClaim {
-    public static final String SUBMITTED="SUBMITTED";
+    public static final String SUBMITTED="SUBMITTED",CANCELLED="CANCELLED",APPROVED="APPROVED",REJECTED="REJECTED",PAID="PAID";
     @Id @Column(name="claim_id",length=36,updatable=false) private String claimId;
     @Column(name="member_id",nullable=false,length=255,updatable=false) private String memberId;
     @Column(name="request_key",nullable=false,length=36,updatable=false) private String requestKey;
@@ -27,6 +27,7 @@ public class VoucherClaim {
     @Column(name="account_version_id",nullable=false,length=36,updatable=false) private String accountVersionId;
     @Column(name="total_amount",nullable=false,updatable=false) private long totalAmount;
     @Column(name="item_count",nullable=false,updatable=false) private int itemCount;
+    @Temporal(TemporalType.TIMESTAMP) @Column(name="cancelled_at") private Date cancelledAt;
     protected VoucherClaim() { }
     public VoucherClaim(String claimId,String memberId,String requestKey,String requestFingerprint,Date submittedAt,String categoryCode,
             LocalDate validFrom,LocalDate validTo,LocalDate checkedOn,String accountVersionId,long totalAmount,int itemCount) {
@@ -34,6 +35,8 @@ public class VoucherClaim {
         this.submittedAt=new Date(submittedAt.getTime());this.categoryCode=categoryCode;eligibleValidFrom=validFrom;eligibleValidTo=validTo;
         eligibleCheckedOn=checkedOn;this.accountVersionId=accountVersionId;this.totalAmount=totalAmount;this.itemCount=itemCount;
     }
+    /** Moves the claim to a new state; whether the move is allowed is decided by the status policy in the service. */
+    public void changeStatus(String next,Date at){status=next;if(CANCELLED.equals(next))cancelledAt=new Date(at.getTime());}
     public String getClaimId(){return claimId;}
     public String getMemberId(){return memberId;}
     public String getRequestKey(){return requestKey;}
@@ -47,4 +50,5 @@ public class VoucherClaim {
     public String getAccountVersionId(){return accountVersionId;}
     public long getTotalAmount(){return totalAmount;}
     public int getItemCount(){return itemCount;}
+    public Date getCancelledAt(){return cancelledAt==null?null:new Date(cancelledAt.getTime());}
 }

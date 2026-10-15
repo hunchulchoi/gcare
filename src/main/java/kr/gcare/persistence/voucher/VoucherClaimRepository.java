@@ -11,7 +11,7 @@ public class VoucherClaimRepository {
 
     /** Usage of the member that may be claimed; the claimability policy supplies the conditions on the usage and its review. */
     private static final String USAGE_FROM=" from MatchRequest r, SatisfactionReview s where s.matchRequestId=r.matchRequestId and r.memberId=:member and s.reviewerMemberId=:member";
-    private static final String UNCLAIMED=" and not exists (select i.claimItemId from VoucherClaimItem i where i.matchRequestId=r.matchRequestId)";
+    private static final String UNCLAIMED=" and not exists (select l.matchRequestId from VoucherClaimUsageLock l where l.matchRequestId=r.matchRequestId)";
     private final String usage;
     public VoucherClaimRepository(VoucherClaimabilityPolicy policy){usage=USAGE_FROM+policy.condition();}
 
@@ -43,7 +43,7 @@ public class VoucherClaimRepository {
             .setParameter("member",member).setParameter("now",now).setParameter("yes",Boolean.TRUE).setParameter("ids",ids).getResultList());
     }
     public Set<String> claimed(Collection<String> ids) {
-        return new HashSet<>(entityManager.createQuery("select i.matchRequestId from VoucherClaimItem i where i.matchRequestId in :ids",String.class)
+        return new HashSet<>(entityManager.createQuery("select l.matchRequestId from VoucherClaimUsageLock l where l.matchRequestId in :ids",String.class)
             .setParameter("ids",ids).getResultList());
     }
     /** Whether the claimant's usage satisfies the claimability policy and is not claimed (the review's voucherClaimEligible flag). */
@@ -51,7 +51,7 @@ public class VoucherClaimRepository {
         return claimConditionsMet(member,System.currentTimeMillis(),Collections.singleton(matchRequestId)).contains(matchRequestId)&&!isClaimed(matchRequestId);
     }
     public boolean isClaimed(String matchRequestId) {
-        return entityManager.createQuery("select count(i) from VoucherClaimItem i where i.matchRequestId=:id",Long.class).setParameter("id",matchRequestId).getSingleResult()>0;
+        return entityManager.createQuery("select count(l) from VoucherClaimUsageLock l where l.matchRequestId=:id",Long.class).setParameter("id",matchRequestId).getSingleResult()>0;
     }
     /** Newest non-archived amount rule version of the category, or null. */
     public VoucherAmountRule latestRule(String categoryCode) {
@@ -62,6 +62,13 @@ public class VoucherClaimRepository {
 
     public void insert(VoucherClaim claim){entityManager.persist(claim);}
     public void insert(VoucherClaimItem item){entityManager.persist(item);}
+    public void lockUsage(String matchRequestId,VoucherClaim claim,Date at){entityManager.persist(new VoucherClaimUsageLock(matchRequestId,claim,at));}
+    /** Frees the usages held by the claim (cancellation). */
+    public void releaseUsages(String claimId) {
+        entityManager.createQuery("delete from VoucherClaimUsageLock l where l.claim.claimId=:id").setParameter("id",claimId).executeUpdate();
+    }
+    /** The claim with a write lock, so that a cancellation and any other decision on it serialize. */
+    public VoucherClaim lockClaim(String claimId){return entityManager.find(VoucherClaim.class,claimId,LockModeType.PESSIMISTIC_WRITE);}
     public void flush(){entityManager.flush();}
     public VoucherClaim byRequest(String member,String key) {
         List<VoucherClaim> rows=entityManager.createQuery("select c from VoucherClaim c where c.memberId=:member and c.requestKey=:key",VoucherClaim.class)

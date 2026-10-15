@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * newest non-archived amount rule version of the claimant's category at submission (a fixed amount per usage, no formula);
  * only usages reviewed as USED are claimable; the activity report of the caregiver is not compared with the review;
  * an optional memo is stored as a linked work note (stage VOUCHER_CLAIM_SUBMITTED, event id = claim id);
- * the account consent and the CLEAN bank book copy are re-checked at submission; there is no cancellation or re-claim and every claim stays SUBMITTED.
+ * the account consent and the CLEAN bank book copy are re-checked at submission; a SUBMITTED claim can be cancelled by the claimant, which frees its usages (usage lock) while claim and items stay as history.
  */
 @Service
 @Transactional(readOnly=true)
@@ -36,12 +36,12 @@ public class VoucherClaimService {
     private final VoucherClaimRepository repository;private final VoucherEligibleUserService eligible;private final VoucherEligibleUserRepository eligibleUsers;
     private final VoucherAccountService accounts;private final VoucherAccountProofs proofs;private final ConsentService consents;private final AccessPolicy access;
     private final WorkNoteService notes;
-    private final VoucherAmountPolicy amounts;
+    private final VoucherAmountPolicy amounts;private final VoucherClaimStatusPolicy states;
 
     public VoucherClaimService(VoucherClaimRepository repository,VoucherEligibleUserService eligible,VoucherEligibleUserRepository eligibleUsers,
-            VoucherAccountService accounts,VoucherAccountProofs proofs,ConsentService consents,AccessPolicy access,WorkNoteService notes,VoucherAmountPolicy amounts) {
+            VoucherAccountService accounts,VoucherAccountProofs proofs,ConsentService consents,AccessPolicy access,WorkNoteService notes,VoucherAmountPolicy amounts,VoucherClaimStatusPolicy states) {
         this.repository=repository;this.eligible=eligible;this.eligibleUsers=eligibleUsers;this.accounts=accounts;this.proofs=proofs;
-        this.consents=consents;this.access=access;this.notes=notes;this.amounts=amounts;
+        this.consents=consents;this.access=access;this.notes=notes;this.amounts=amounts;this.states=states;
     }
 
     public static String caseKey(String claimId){return "VOUCHER_CLAIM:"+claimId;}
@@ -133,12 +133,31 @@ public class VoucherClaimService {
         String claimId=UUID.randomUUID().toString();long total=0;for(MatchRequest request:locked)total+=amounts.lineAmount(rule,request);
         VoucherClaim claim=new VoucherClaim(claimId,member,key,fingerprint(ids),submittedAt,user.getCategoryCode(),user.getValidFrom(),user.getValidTo(),today,versionId,total,locked.size());
         repository.insert(claim);
-        for(MatchRequest request:locked)
+        for(MatchRequest request:locked) {
+            repository.lockUsage(request.getMatchRequestId(),claim,submittedAt);
             repository.insert(new VoucherClaimItem(UUID.randomUUID().toString(),claimId,request.getMatchRequestId(),request.getCaregiverId(),request.getCareStartAt(),request.getCareEndAt(),
                 user.getCategoryCode(),rule.getAmountRuleId(),rule.getAmountVersion(),amounts.lineAmount(rule,request)));
+        }
         repository.flush();
         notes.appendLinked(member,"USER",WorkNoteSubjectType.VOUCHER_CLAIM,claimId,caseKey(claimId),"VOUCHER_CLAIM_SUBMITTED",claimId,input.note);
         return new Submitted(full(claim),true);
+    }
+
+    // ---- cancellation
+
+    /** Cancels the claimant's own SUBMITTED claim and frees its usages for a new claim; a repeated cancel returns the cancelled claim. */
+    @Transactional public Map<String,Object> cancel(Authentication auth,String claimId) {
+        String member=claimant(auth);
+        if(claimId==null||!claimId.matches(UUID_PATTERN))throw new VoucherClaimFailure(400,"INVALID_VOUCHER_CLAIM_IDENTIFIER");
+        consents.requireRequiredConsents(auth);
+        VoucherClaim claim=repository.lockClaim(claimId);
+        if(claim==null||!member.equals(claim.getMemberId()))throw new VoucherClaimFailure(404,"VOUCHER_CLAIM_NOT_FOUND");
+        if(VoucherClaim.CANCELLED.equals(claim.getStatus()))return full(claim);
+        if(!states.allows(claim.getStatus(),VoucherClaim.CANCELLED,"USER"))throw new VoucherClaimFailure(409,"VOUCHER_CLAIM_NOT_CANCELLABLE");
+        claim.changeStatus(VoucherClaim.CANCELLED,new Date());
+        if(states.releasesUsages(VoucherClaim.CANCELLED))repository.releaseUsages(claimId);
+        repository.flush();
+        return full(claim);
     }
 
     /**
@@ -215,6 +234,7 @@ public class VoucherClaimService {
         value.put("eligibleValidFrom",claim.getEligibleValidFrom()==null?null:claim.getEligibleValidFrom().toString());
         value.put("eligibleValidTo",claim.getEligibleValidTo()==null?null:claim.getEligibleValidTo().toString());
         value.put("eligibleCheckedOn",claim.getEligibleCheckedOn().toString());
+        value.put("cancelledAt",claim.getCancelledAt()==null?null:claim.getCancelledAt().getTime());
         value.put("accountVersionId",claim.getAccountVersionId());value.put("totalAmount",claim.getTotalAmount());value.put("itemCount",claim.getItemCount());
         return value;
     }
