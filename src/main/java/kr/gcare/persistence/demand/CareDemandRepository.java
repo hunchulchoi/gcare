@@ -30,14 +30,27 @@ public class CareDemandRepository {
     public void insertSnapshot(CareDemandSnapshot snapshot,List<DemandChildSnapshot> children) {
         entityManager.persist(snapshot);for(DemandChildSnapshot child:children)entityManager.persist(child);
     }
-    public long countSnapshots(String demandId,String owner) {
-        return entityManager.createQuery("select count(s) from CareDemandSnapshot s where s.demand.demandId=:id and s.memberId=:owner",Long.class)
-            .setParameter("id",demandId).setParameter("owner",owner).getSingleResult();
+    public long countSnapshots(String demandId,String owner,Long number,java.util.Date from,java.util.Date to) {
+        return bindSnapshotFilters(entityManager.createQuery("select count(s) from CareDemandSnapshot s"+snapshotFilters(number,from,to),Long.class),
+            demandId,owner,number,from,to).getSingleResult();
     }
-    public List<Object[]> snapshots(String demandId,String owner,int page,int size) {
-        return entityManager.createQuery("select s.demandSnapshotId,s.snapshotNo,s.capturedAt,s.conditionPayload from CareDemandSnapshot s"
-            +" where s.demand.demandId=:id and s.memberId=:owner order by s.snapshotNo desc",Object[].class)
-            .setParameter("id",demandId).setParameter("owner",owner).setFirstResult(page*size).setMaxResults(size).getResultList();
+    public List<Object[]> snapshots(String demandId,String owner,Long number,java.util.Date from,java.util.Date to,
+            String sort,boolean descending,int page,int size) {
+        String order=("capturedAt".equals(sort)?"s.capturedAt":"s.snapshotNo")+(descending?" desc":" asc");
+        return bindSnapshotFilters(entityManager.createQuery("select s.demandSnapshotId,s.snapshotNo,s.capturedAt,s.conditionPayload from CareDemandSnapshot s"
+            +snapshotFilters(number,from,to)+" order by "+order+",s.snapshotNo"+(descending?" desc":" asc"),Object[].class),demandId,owner,number,from,to)
+            .setFirstResult(page*size).setMaxResults(size).getResultList();
+    }
+    private static String snapshotFilters(Long number,java.util.Date from,java.util.Date to) {
+        return " where s.demand.demandId=:id and s.memberId=:owner"+(number==null?"":" and s.snapshotNo=:number")
+            +(from==null?"":" and s.capturedAt>=:capturedFrom")+(to==null?"":" and s.capturedAt<:capturedTo");
+    }
+    private static <T> TypedQuery<T> bindSnapshotFilters(TypedQuery<T> query,String demandId,String owner,Long number,java.util.Date from,java.util.Date to) {
+        query.setParameter("id",demandId).setParameter("owner",owner);
+        if(number!=null)query.setParameter("number",number);
+        if(from!=null)query.setParameter("capturedFrom",from,TemporalType.TIMESTAMP);
+        if(to!=null)query.setParameter("capturedTo",to,TemporalType.TIMESTAMP);
+        return query;
     }
     public List<Object[]> snapshot(String demandId,String owner,String snapshotId) {
         return entityManager.createQuery("select s.demandSnapshotId,s.snapshotNo,s.capturedAt,s.conditionPayload from CareDemandSnapshot s"

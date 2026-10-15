@@ -121,7 +121,7 @@ conditionPayload에는 지역·희망인력풀·연락 가능 시간·돌봄 유
 
 | 화면 경로 | 호출 API | 렌더링/인터랙션 | 설명 |
 | --- | --- | --- | --- |
-| `/user/care-demands/{demandId}/snapshots` | `GET /api/care-demands/{demandId}/snapshots?page&size`<br>`GET /api/care-demands/{demandId}/snapshots/{snapshotId}` | Thymeleaf SSR + Alpine.js | 수요 기본 요약 및 사본 목록 SSR, 사본 클릭 시 상세 및 자녀 비민감 정보 조회 |
+| `/user/care-demands/{demandId}/snapshots` | `GET /api/care-demands/{demandId}/snapshots?q&capturedFrom&capturedTo&sort&page&size`<br>`GET /api/care-demands/{demandId}/snapshots/{snapshotId}` | Thymeleaf SSR(비JS 최근 목록) + ES module `care-demand-snapshots.js`(TanStack Table core) | 수요 기본 요약, 사본 목록 서버 검색·기간 필터·정렬·페이지, 사본 상세 및 자녀 비민감 정보 조회 |
 | `/user/care-demands` | `GET /api/care-demands` | Thymeleaf SSR | 등록된 각 돌봄 수요 항목에 `사본 이력`(`/user/care-demands/{demandId}/snapshots`) 링크 제공 |
 
 ### 비민감 원칙 및 화면 표시 제약
@@ -129,14 +129,23 @@ conditionPayload에는 지역·희망인력풀·연락 가능 시간·돌봄 유
 * **자녀 정보 범위**: 사본 상세 조회 시 포함되는 대상 자녀 정보는 동결된 비민감 기본 필드인 `성별(gender)`, `관계(relation)`, `생년월(birthYearMonth)` 3종으로 한정한다.
 * **소유권 및 역할 경계**: `USER` 권한이 없으면 403, 타인 수요 또는 없는 수요의 사본 화면 접근은 404를 반환한다. 화면 URL ACL 및 서비스 계층 소유권 인가 경계는 [권한 계약](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17)을 따른다.
 
-### 프런트엔드 스택 및 TanStack/Live Fetch 여부
-* **스택**: KRDS 표준 CSS 클래스(`krds-btn`, `data-table`, `inner page-content`), Thymeleaf SSR, Alpine.js, SweetAlert2를 사용한다. Bootstrap은 사용하지 않는다.
-* **TanStack Table 미적용**: 불변 사본 이력 화면은 정적 감사/확인 성격의 읽기 전용 뷰이므로 복잡한 TanStack Table UMD 번들을 도입하지 않고, 경량 KRDS 데이터 테이블과 Alpine.js 온디맨드 fetch로 구현했다.
-* **Live Fetch 미적용**: 사본은 한 번 생성되면 수정·삭제되지 않는 불변 데이터이므로 주기적 폴링이나 입력 변화에 따른 live fetch를 적용하지 않는다.
+### 프런트엔드 스택 — ICARE-51 개정
+
+이전 구현(인라인 `<script>`·Alpine 수작업 표·`alert()` 대체·컨텍스트 경로 누락 `fetch('/api/...')`)을 다음과 같이 교체했다.
+
+* **모듈**: `src/main/frontend/care-demand-snapshots.js`를 `app.js`의 `registerPageModules`에 `[data-demand-snapshots]`로 등록한다. htmx 교체·pagehide 정리는 page-modules가 호출하는 cleanup이 진행 요청 abort·이벤트 해제·자녀 표 비우기를 수행한다. 인라인 스크립트와 Alpine `x-data`는 제거하여 같은 DOM을 이중 제어하지 않는다.
+* **URL**: 목록·상세 URL은 Thymeleaf `@{/api/care-demands/{id}/snapshots}`가 만든 `data-api-url`에서 파생하므로 `/gcare` 같은 서블릿 컨텍스트 경로를 유지한다.
+* **표**: TanStack Table core 8.21.3(고정 CDN)의 manual sorting/pagination. 사본 번호 검색은 300ms debounce, 기간·페이지 크기·정렬 변경은 즉시 재조회한다. AbortController와 요청 순번으로 오래된 응답을 버린다. 로딩·빈 결과·오류·다시 조회 상태, `aria-sort`, 정렬 버튼, KRDS striped/hover 행(`data-table`), 가로 스크롤 영역을 제공한다.
+* **기간**: date 입력은 브라우저 로컬 날짜 기준으로 [시작일 00:00, 종료일+1일 00:00) epoch millisecond로 변환해 전달한다. 서버 시간대 정책을 새로 정하지 않는다.
+* **상세**: 버튼 처리 중 비활성화로 중복 요청을 막고, 성공 시 상세 제목으로 초점을 옮기며 닫으면 원래 버튼으로 초점을 돌린다. 실패는 상태 영역 문구와 SweetAlert2 `Swal.fire`(icon error) 후 버튼으로 초점 복귀한다. 값은 모두 `textContent`로 표시한다. 401은 로그인 화면으로 이동한다.
+* **SSR 결함 수정**: 기존 템플릿의 `new java.util.Date(item.capturedAt)`는 JPA가 반환하는 `java.sql.Timestamp`에서 SpEL 생성자 오류를 일으켜 사본이 1건 이상인 실제 화면이 500이었다. `#dates.format(item.capturedAt, ...)`로 수정했다.
+
+TDD: RED — `CareDemandApiTest.snapshotListSearchesFiltersAndSortsOnServerWithoutChangingSnapshots`가 정렬 파라미터 무시로 실패(`expected:<1> but was:<2>`), `tools/care-demand-snapshots.test.mjs` 5건이 인라인 스크립트·모듈 부재로 실패. 신규 `snapshotPageRendersPersistedRowsAndContextPathModuleRoot`는 기존 템플릿 줄로 되돌린 상태에서 `SpelEvaluationException EL1003E`(Timestamp→Date 생성자) 오류를 재현했다. GREEN — `./mvnw -B -Dtest='CareDemand*Test' test` 22건 실패0, `npm run -s test:ui` 107건 실패0.
+
+HTTP 확인(BrowserFixtureServer, 합성 H2·회원, `/gcare` 컨텍스트): 합성 수요 사본 25건 생성 후 화면 200·`data-api-url="/gcare/api/care-demands/{id}/snapshots"`·SSR 20행, 모듈 `application/javascript` 200 조건(`q`·`sort=capturedAt,asc`) 포함 목록 API 200. **실제 브라우저 조작(정렬 클릭·debounce·오류 Swal·초점·모바일 넘침)은 이 세션에서 브라우저 도구를 사용할 수 없어 미검증이다.**
 
 ### 미구현 사항
-* **사본 검색·필터**: 키워드 검색, 특정 기간·조건별 사본 필터링 기능은 미구현이다.
-* **사용자 선택 정렬**: 사본 목록 정렬은 서버 기본값인 `snapshotNo` 내림차순(최신 사본 우선)으로 고정되며, 헤더 클릭을 통한 사용자 임의 정렬은 제공하지 않는다.
+* **조건 값 검색**: 돌봄 유형·지역 등 conditionPayload 내부 값 검색/정렬은 제공하지 않는다(JSON LOB, DB 독립성).
 * **매칭/알림 연계**: 과거 사본 기준의 매칭 재신청 또는 돌보미 공유 기능은 포함하지 않는다.
 
 페이지 경계: 사본 화면 CAREGIVER 403은 기존 `CareDemandPageTest.snapshotsPageRequiresUserRole`에서 검사하며, 일반 `/user/care-demands` 목록은 신규 `RoleBoundaryTest.careDemandListPageRejectsCaregiverAndAdmin`으로 CAREGIVER/ADMIN 403·redirect 없음·작동 폼 미노출을 직접 확인했다. 기존 ACL 동작이 정상이라 추가 검사 첫 실행부터 GREEN(RED 실패 미재현)이었으며 JDK 8 `./mvnw -B -Dtest=RoleBoundaryTest,WebBoundaryTest,CareDemandApiTest,CareDemandPageTest test` 54건/실패0/오류0/skip0, `/tmp/gcare-care-demand-page-acl-green.log`(2026-10-14 14:35:42 KST). 운영 SSO/DB·브라우저 검수는 별도다. [메뉴](browser-verification.md#역할별-사이트맵-체크포인트--icare-5)

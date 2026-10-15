@@ -7,6 +7,7 @@ import { registerConsents } from './consents.js';
 import { registerAdminConsents } from './admin-consents.js';
 import { registerChildren } from './children.js';
 import { registerCareDemands } from './care-demands.js';
+import { registerDemandSnapshots } from './care-demand-snapshots.js';
 import { registerCaregiverProfile } from './caregiver-profile.js';
 import { registerProfileHistory } from './profile-history.js';
 import { registerCredentials } from './credentials.js';
@@ -43,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['[data-admin-consents]',registerAdminConsents],
     ['[data-child-manager]',registerChildren],
     ['[data-demand-manager]',registerCareDemands],
+    ['[data-demand-snapshots]',registerDemandSnapshots],
     ['[data-profile-manager]',registerCaregiverProfile],
     ['[data-profile-history]',registerProfileHistory],
     ['[data-credential-manager]',registerCredentials],
