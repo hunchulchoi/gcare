@@ -149,5 +149,7 @@ TLS는 프록시/컨테이너에서 종료한다. 프록시는 `X-Forwarded-Prot
 - `compose.deploy.yaml`과 `deploy/Dockerfile`로 Portainer Git 스택을 만든다. 이미지는 Maven(JDK 8)으로 빌드한 WAR를 Tomcat 9(JDK 8)에 `ROOT`로 올린다.
 - DB 접속 정보와 데이터 암호화 키는 Portainer 스택 환경변수로만 넣는다(`compose.deploy.yaml` 머리말 참고). 저장소와 이미지에는 비밀값이 없다.
 - TLS는 Cloudflare 터널과 Traefik에서 끝난다. Tomcat은 `RemoteIpValve`로 `X-Forwarded-Proto`를 받아 HSTS·Secure 쿠키를 적용한다.
-- 태그를 Forgejo에 푸시하면 Forgejo 웹훅이 Portainer 스택 웹훅을 호출해 다시 빌드·배포한다.
+- 태그를 Forgejo에 푸시하면 Forgejo 웹훅(생성 이벤트)이 Portainer 스택 웹훅을 호출해 다시 빌드·배포한다. Portainer 스택은 `refs/heads/main`을 빌드하므로 `git push origin main` 다음에 태그를 푸시한다. 예: `git tag -a demo-2026.10.15.2 -m "..." && git push origin main demo-2026.10.15.2`.
+- 2026-10-15 구성: Portainer 스택 `gcare-demo`(id 56, 자동 업데이트 웹훅·강제 재빌드), Forgejo 웹훅(id 38, create 이벤트), Cloudflare 터널 공용 설정에 `gcare-demo.devfor.link` → Traefik(443) 규칙과 CNAME 추가(변경 전 설정은 호스트에 `config.yml.bak-gcare-demo-<시각>`으로 백업). DB는 같은 서버 base-infra의 `postgres`(스테이지 DB)에 내부 네트워크로 연결한다.
+- 공개 데모에는 시험 계정과 시험 데이터만 있다. 시험 계정 비밀번호와 암호화 키는 저장소 밖에 보관한다.
 - 로컬 확인: `docker build -f deploy/Dockerfile -t gcare-demo:local .` 후 `tools/stage-run` 구성으로 실행한다.
