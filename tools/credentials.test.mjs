@@ -11,8 +11,8 @@ test('empty and over-limit file are rejected; exact limit is allowed', () => {
   assert.match(validateCredentialUpload({ size:4097 },'QUALIFICATION',policy),/용량/);
   assert.equal(validateCredentialUpload({ size:4096 },'QUALIFICATION',policy),null);
 });
-test('AV passed does not tell user the file is released', () => {
-  assert.match(inspectionLabel('AV_PASSED'),/사용할 수 없습니다/);
+test('AV passed tells user the file moved to inspection complete; failures keep quarantine', () => {
+  assert.match(inspectionLabel('AV_PASSED'),/검사 완료/);assert.doesNotMatch(inspectionLabel('AV_PASSED'),/사용할 수 없습니다/);
   assert.match(inspectionLabel('MALWARE_FOUND'),/차단/);
   assert.match(inspectionLabel('SCANNER_UNAVAILABLE'),/격리/);
 });

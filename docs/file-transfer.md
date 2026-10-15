@@ -54,4 +54,5 @@
   - `BoundedMultipartTest`: 바운드 이내 정상 읽기, 바운드 초과 시 TooLarge 예외 검증 완료.
   - `FileTransferResponsesTest`: Content-Disposition ASCII/UTF-8 인코딩, BOM 바이트 주입, CSV 셀 이스케이프, 헤더 검증 완료.
   - `tools/file-transfer.test.mjs`: Content-Disposition 파싱, 파일 라벨 포맷팅, FormData 첨부, Blob 다운로드 트리거 Node 환경 검증 완료.
+- 증빙 파일 다운로드(`ICARE-50`)는 `FileTransferResponses.attachment`로 `no-store`·RFC 5987 파일명 헤더를 적용한다. 계약은 [증빙 문서](credentials.md#clean-증빙-파일-다운로드--icare-50)를 따른다.
 - 바우처 청구 엑셀 발췌(`ICARE-40`) 및 운영 통계 엑셀 발췌(`ICARE-45`) 구현 시 위 `FileTransferResponses.excelCsv` 및 `file-transfer.js`를 재사용한다.

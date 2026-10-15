@@ -29,7 +29,8 @@ public class CredentialController {
     private final CredentialService service;
     private final CredentialInspectionWorkflow workflow;
     private final CredentialInspectionTransactions inspections;
-    public CredentialController(CredentialService service,CredentialInspectionWorkflow workflow,CredentialInspectionTransactions inspections) { this.service = service;this.workflow=workflow;this.inspections=inspections; }
+    private final kr.gcare.service.CredentialContentService contents;
+    public CredentialController(CredentialService service,CredentialInspectionWorkflow workflow,CredentialInspectionTransactions inspections,kr.gcare.service.CredentialContentService contents) { this.service = service;this.workflow=workflow;this.inspections=inspections;this.contents=contents; }
 
     @ModelAttribute public void cache(HttpServletResponse response) { response.setHeader("Cache-Control", "no-store"); }
 
@@ -55,8 +56,18 @@ public class CredentialController {
     public Map<String,Object> formPolicy(Authentication auth){return service.formPolicy(auth);}
     @GetMapping("/api/caregiver/credentials/versions/{id}")
     public Map<String,Object> detail(Authentication authentication,@PathVariable("id") String id){return service.detail(authentication,id);}
-    @GetMapping("/api/caregiver/credentials/versions/{id}/content")
-    public void content(Authentication authentication,@PathVariable("id") String id){service.requireDownload(authentication,id);}
+    @GetMapping(value="/api/caregiver/credentials/versions/{id}/content",produces={"application/json","application/pdf","image/png","image/jpeg"})
+    public void content(Authentication authentication,@PathVariable("id") String id,HttpServletResponse response) throws java.io.IOException {
+        write(response,contents.own(authentication,id));
+    }
+    @GetMapping(value="/api/admin/profile-submissions/{submissionId}/credentials/{id}/content",produces={"application/json","application/pdf","image/png","image/jpeg"})
+    public void submittedContent(Authentication authentication,@PathVariable("submissionId") String submission,@PathVariable("id") String id,HttpServletResponse response) throws java.io.IOException {
+        write(response,contents.submitted(authentication,submission,id));
+    }
+    private void write(HttpServletResponse response,kr.gcare.service.CredentialContentService.Content content) throws java.io.IOException {
+        try {kr.gcare.support.FileTransferResponses.attachment(response,content.mediaType,content.filename,content.body());}
+        finally {content.clear();}
+    }
     @PostMapping(value="/api/caregiver/credentials/versions/{id}/inspections",consumes="application/json")
     public Map<String,Object> inspect(Authentication auth,@PathVariable("id") String id,@RequestHeader("Idempotency-Key") String key,@RequestBody kr.gcare.service.ProfileSubmissionInput input){
         if(input==null||input.expectedRevision==null||input.expectedRevision<0)throw new CredentialFailure(400,"INVALID_CREDENTIAL_REVISION");

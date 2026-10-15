@@ -41,4 +41,5 @@ public class CredentialDoc {
  public boolean isArchived(){return archivedAt!=null;}
  public void archive(){archivedAt=new Date();}
  public void rejectMalware(){scanStatus="REJECTED";}
+ public boolean releaseQuarantine(){if(!"QUARANTINED".equals(scanStatus))return false;scanStatus="CLEAN";return true;}
 }

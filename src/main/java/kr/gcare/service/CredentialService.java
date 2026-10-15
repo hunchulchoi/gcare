@@ -77,7 +77,6 @@ public class CredentialService {
    return specific;
   }catch(ConsentFailure ignored){return false;}
  }
- public void requireDownload(Authentication auth,String id){detail(auth,id);throw new CredentialFailure(423,"CREDENTIAL_QUARANTINED");}
  public Map<String,Object> selection(Authentication auth,String type){String owner=owner(auth);consent(auth);typeCode(type);return selectionView(owner,type);}
  @Transactional public Map<String,Object> select(Authentication auth,String type,CredentialSelectionInput input) {
   String owner=owner(auth);consent(auth);policy(type);

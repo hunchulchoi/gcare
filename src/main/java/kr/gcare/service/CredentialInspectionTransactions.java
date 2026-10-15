@@ -18,10 +18,12 @@ public class CredentialInspectionTransactions {
   credentials.detail(auth,id);String owner=((MemberPrincipal)auth.getPrincipal()).getMemberId();profiles.find(owner,true);
   if(key==null||!key.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")||expected<0)throw new CredentialFailure(400,"INVALID_CREDENTIAL_INSPECTION_REQUEST");
   CredentialInspection previous=attempts.request(owner,key);
-  if(previous!=null){if(!id.equals(previous.getCredentialId())||expected!=previous.getSourceRevision())throw new CredentialFailure(409,"CREDENTIAL_INSPECTION_KEY_CONFLICT");if(!previous.isComplete())throw new CredentialFailure(409,"CREDENTIAL_INSPECTION_PENDING");return previous;}
+  if(previous!=null){if(!id.equals(previous.getCredentialId())||expected!=previous.getSourceRevision())throw new CredentialFailure(409,"CREDENTIAL_INSPECTION_KEY_CONFLICT");if(!previous.isComplete()&&!recoverStale(previous))throw new CredentialFailure(409,"CREDENTIAL_INSPECTION_PENDING");return previous;}
   CredentialDoc document=files.owned(owner,id);if(document.isArchived())throw new CredentialFailure(423,"CREDENTIAL_ARCHIVED");
   if(document.getRevision()!=expected)throw new CredentialFailure(409,"CREDENTIAL_REVISION_CONFLICT");
   String policy=environment.getProperty("gcare.credential.scanner.policy-version");if(policy==null||!policy.matches("[A-Za-z0-9_-]{1,64}"))throw new CredentialFailure(503,"CREDENTIAL_SCANNER_POLICY_UNAVAILABLE");
+  if(!"QUARANTINED".equals(document.getScanStatus()))throw new CredentialFailure(409,"CREDENTIAL_INSPECTION_CLOSED");
+  for(CredentialInspection active:attempts.unfinished(owner,id))if(!recoverStale(active))throw new CredentialFailure(409,"CREDENTIAL_INSPECTION_PENDING");
   CredentialInspection value=new CredentialInspection(owner,document,key,policy);attempts.insert(value);return value;
  }
  public Map<String,Object> finish(Authentication auth,String attemptId,CredentialInspectionProbe.Result result,String error) {
@@ -41,13 +43,24 @@ public class CredentialInspectionTransactions {
     else outcome="SCANNER_UNAVAILABLE";
    }
    else if(result.outcome==ClamavScanner.Outcome.MALWARE_FOUND){
-    outcome="MALWARE_FOUND";document.rejectMalware();
-    CredentialSelection selected=files.selection(owner,document.getDocumentType());
-    if(selected!=null&&document.getCredentialId().equals(selected.getCredentialId()))working.evidenceChanged();
+    outcome="MALWARE_FOUND";document.rejectMalware();evidenceChanged(owner,working,document);
    }
-   else outcome="AV_PASSED";
+   else {outcome="AV_PASSED";if(document.releaseQuarantine())evidenceChanged(owner,working,document);}
   }
   attempt.complete(outcome,error);attempts.flush();return view(attempt);
+ }
+ private void evidenceChanged(String owner,CaregiverProfileWorking working,CredentialDoc document){
+  CredentialSelection selected=files.selection(owner,document.getDocumentType());
+  if(selected!=null&&document.getCredentialId().equals(selected.getCredentialId()))working.evidenceChanged();
+ }
+ // An unfinished attempt older than the configured lease is treated as abandoned by a stopped process.
+ // Without a lease the attempt is never presumed abandoned, so a new inspection stays blocked (fail closed).
+ private boolean recoverStale(CredentialInspection attempt){
+  String configured=environment.getProperty("gcare.credential.scanner.pending-lease-ms");if(configured==null)return false;
+  long lease;try{lease=Long.parseLong(configured);if(lease<120000||lease>86400000)throw new NumberFormatException();}
+  catch(NumberFormatException failure){throw new CredentialFailure(503,"CREDENTIAL_SCANNER_POLICY_UNAVAILABLE");}
+  if(System.currentTimeMillis()-attempt.getStartedAt().getTime()<lease)return false;
+  attempt.complete("SCANNER_UNAVAILABLE","CREDENTIAL_INSPECTION_ABANDONED");attempts.flush();return true;
  }
  @Transactional(readOnly=true) public Map<String,Object> history(Authentication auth,String doc,int page,int size) {
   return history(auth,doc,page,size,"","","","startedAt,desc");
