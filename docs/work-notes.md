@@ -78,3 +78,41 @@
 - **화면**: 신청 내역(`/user/match-requests`)과 받은 신청(`/caregiver/match-requests`)의 취소·승인·거절·확정 SweetAlert2 확인창에 선택 메모(`textarea`)와 공개 범위(당사자·관리자 공개 / 관리자 전용(내부))를 두었다. 공개 메모에 연락처·상세주소·아이 민감정보를 적지 말라는 안내만 표시하고 차단하지 않는다(정책 미결). 입력이 잘못되면 대화상자 안에서 안내하고 요청하지 않는다. 메모를 비우면 본문 없이 보낸다. 행마다 "업무 기록" 링크가 있고 `/user/match-requests/{id}/work-notes`, `/caregiver/match-requests/{id}/work-notes` 페이지가 같은 타임라인 조각(`work-note-fragments :: timeline('MATCH_REQUEST', …)`)을 보여준다. 페이지는 당사자가 아니면 404이고 API가 다시 검사한다.
 - **TDD 기록(체크포인트 2)**: RED `MatchRequestApiTest` 51건 중 5건 실패(`note` 본문 400, 연결 메모 없음 등) 후 구현으로 GREEN. 화면 모듈 테스트는 구현 후 작성했다(JS 모듈과 테스트를 같은 단계에서 작성). 결과는 이슈 댓글에 기록한다.
 - **남은 작업**: 체크포인트 3 첨부(ICARE-50 통합 후), 4 바우처 청구·관리자 정정. 실제 브라우저·키보드·스크린리더 검수는 미검증이다.
+
+## 체크포인트 3 — 첨부 파일 (ICARE-58)
+
+메모는 그대로 추가 전용이며 첨부는 별도 `WorkNoteAttachment`(`gcare_work_note_attachment`, [데이터 모델](data-model.md#worknoteattachment-업무-메모-첨부--icare-58-체크포인트-3))가 `note_id`를 참조한다. 증빙(ICARE-50)·이미지 파생본(ICARE-59)의 규칙을 재사용했고 새 업로드 규칙은 만들지 않았다.
+
+### 선택한 방식과 개발 가정
+
+- **별도 업로드 호출**: `POST /api/work-notes/{noteId}/attachments`(multipart, 파일 1개). 메모 생성 JSON 호출에 multipart를 섞지 않아 메모의 멱등 재전송 계약을 유지했다. 화면은 메모 저장 후 파일을 한 개씩 올린다. 파일마다 별도 `Idempotency-Key`를 쓴다.
+- **누가·언제**: 그 메모의 작성자 본인만, 시간 제한 없이 올릴 수 있다. 작성자가 아닌 열람자는 403 `WORK_NOTE_ATTACHMENT_AUTHOR_ONLY`, 열람 불가 메모는 404다. 한도는 메모당 3개(`WorkNoteAttachmentService.MAX_PER_NOTE`)이며 정책 확정 전 개발 가정이다. 개수 검사는 같은 메모 동시 업로드에서 엄격하지 않다(가정, 필요하면 DB 제약으로 보강).
+- **형식·크기**: 증빙과 같은 설정 `gcare.credential.allowed-formats`(PDF·PNG·JPEG), `max-bytes`, `image-max-pixels`를 `CredentialFileValidation`으로 검증한다(확장자·시그니처·이미지 디코딩/픽셀 한도, 파일명 규칙). 공통 검증기를 추출하지 않고 그대로 주입해 쓰며 `CredentialFailure` 코드를 업무 메모 코드(400/413/503)로 바꾼다. 설정이 없으면 503 `WORK_NOTE_ATTACHMENT_POLICY_UNAVAILABLE`.
+- **저장**: 내용과 원본 파일명을 `SensitiveFieldCipher`(AES-GCM)로 암호화하고 SHA-256·크기·판정한 media type을 함께 저장한다. 파일명·내용은 URL과 로그에 넣지 않는다. 내려받기 파일명은 `Content-Disposition` 헤더로만 전달한다.
+
+### 검사(안티바이러스)와 공개
+
+- 업로드 직후 같은 요청 안에서 `ClamavScanner`로 검사를 시도한다(DB 트랜잭션 밖). 통과(`AV_PASSED`)하면 QUARANTINED→CLEAN, 검출(`MALWARE_FOUND`)이면 REJECTED다.
+- 스캐너 미설정·장애·만료(`SCANNER_UNAVAILABLE`), 무결성 불일치(`INTEGRITY_FAILED`), 정책 변경 등으로 검증 실패(`FILE_VALIDATION_FAILED`)는 fail closed로 QUARANTINED에 남고 화면에 "검사 대기"로 표시한다. 업로드 응답은 201이며 상태로 판단한다.
+- 작성자는 `POST .../attachments/{id}/inspection`(화면의 "검사 다시 시도")으로 QUARANTINED 파일 검사를 다시 시도할 수 있다. 검사기는 동시 1건만 받으며 바쁘면 429다. CLEAN·REJECTED는 되돌릴 수 없다(409).
+- CLEAN이 된 이미지는 표시용(DISPLAY)·섬네일(THUMBNAIL) 파생본을 만든다(`owner_kind=WORK_NOTE_ATTACHMENT`, 암호화 저장, 실패해도 CLEAN은 유지하고 첫 variant 요청에서 다시 생성). 파생본은 모든 이미지 업로드에 적용된다는 사용자 지시를 따른다.
+
+### 내려받기
+
+`GET /api/work-notes/{noteId}/attachments/{id}/content[?variant=thumbnail|display]`는 먼저 메모 단건 조회와 같은 검사(동의, 당사자·관리자, INTERNAL은 관리자와 작성자)를 통과해야 하고, 첨부가 그 메모에 속하지 않거나 열람 불가면 404다. CLEAN이 아니면 423이며, 내려줄 때 복호화 후 크기·SHA-256을 다시 확인해 불일치면 503이다. 응답은 `Cache-Control: no-store`이다.
+
+### 화면
+
+메모 입력 폼에 선택 파일 입력(PDF·PNG·JPG, 최대 3개)을 두었다. 타임라인에는 첨부 목록(파일명은 텍스트 노드, 용량, 검사 상태)을 보이고 CLEAN 파일만 다운로드 링크(컨텍스트 경로 포함)와 이미지 섬네일을 표시한다. 일부 파일 업로드가 실패하면 메모는 저장되었다는 안내와 실패한 파일을 SweetAlert2로 알린다. 실패한 파일은 새 메모로 다시 첨부해야 한다.
+
+### TDD 기록 (체크포인트 3)
+
+- RED(Java): `WorkNoteAttachmentApiTest` 7건 모두 실패(엔드포인트·테이블 없음). GREEN: 7건 통과.
+- RED(JS): `tools/work-notes.test.mjs`가 새 export 부재로 로드 실패. GREEN: 14건 통과.
+- 검증 항목: 암호화 저장, 작성자 전용, 열람 규칙(PUBLIC/INTERNAL/타 메모/비당사자), QUARANTINED·REJECTED 423, 스캐너 미설정 fail closed와 재검사, 멱등 재전송·키 충돌, 3개 한도, 형식·크기 검증, 이미지 파생본과 variant 규칙, 무결성 불일치.
+
+### 미검증·남은 작업
+
+- 실제 ClamAV·실제 브라우저 파일 선택, 키보드·스크린리더 검수, 대용량 파일의 메모리 사용, 운영 DB의 LOB 매핑은 미검증이다. 운영 스키마 마이그레이션은 미작성이다.
+- 첨부 삭제·교체 API는 없다(추가 전용 정책, 보존 정책 미결).
+- 체크포인트 4: 바우처 청구·관리자 정정 연결.
