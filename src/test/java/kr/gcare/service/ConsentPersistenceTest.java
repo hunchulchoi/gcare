@@ -181,6 +181,8 @@ public class ConsentPersistenceTest {
         service.changeOwn(user, "terms", 1, ConsentState.AGREED, -1L);
         mvc.perform(get("/account/consents").with(authentication(user)))
             .andExpect(status().isOk()).andExpect(content().string(containsString("data-consent-card")))
+            .andExpect(content().string(containsString("data-consent-history-toggle")))
+            .andExpect(content().string(containsString("data-history-url=\"/api/me/consents/terms/history\"")))
             .andExpect(content().string(containsString("&lt;script&gt;synthetic text&lt;/script&gt;")))
             .andExpect(content().string(not(containsString("<script>synthetic text</script>"))));
         mvc.perform(get("/admin/consents").with(authentication(admin)))

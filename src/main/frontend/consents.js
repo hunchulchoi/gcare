@@ -14,6 +14,17 @@ export function consentItemsError(items,codes){
   return null;
 }
 
+export function consentHistoryError(events){
+  if(!Array.isArray(events))return 'INVALID_HISTORY';
+  for(const event of events){
+    if(!event||!['AGREED','DISAGREED','WITHDRAWN'].includes(event.action)||!Number.isSafeInteger(event.documentVersion)||event.documentVersion<1
+      ||!Number.isSafeInteger(event.actedAt)||!Number.isFinite(new Date(event.actedAt).getTime())||!Number.isSafeInteger(event.revision))return 'INVALID_HISTORY';
+  }
+  return null;
+}
+
+const historyPageSize=20;
+
 export function registerConsents(doc, dialog) {
   const root = doc.querySelector('[data-consent-manager]');
   if (!root) return () => {};
@@ -68,7 +79,69 @@ export function registerConsents(doc, dialog) {
       card.querySelector('[data-consent-current]').textContent='';card.querySelector('[data-consent-feedback]').textContent='';
       for(const input of card.querySelectorAll('input[name="choice"]'))input.checked=false;
       card.querySelector('[data-consent-withdraw]').hidden=true;card.querySelector('[data-consent-hint]').hidden=true;
+      resetHistory(card);
     }
+  }
+  const historyState=new WeakMap();
+  function historyParts(card){
+    return {list:card.querySelector('[data-consent-history-list]'),toggle:card.querySelector('[data-consent-history-toggle]'),
+      more:card.querySelector('[data-consent-history-more]'),status:card.querySelector('[data-consent-history-status]')};
+  }
+  function resetHistory(card){
+    const state=historyState.get(card);if(state){state.controller?.abort();historyState.delete(card);}
+    const {list,toggle,more,status}=historyParts(card);
+    if(list){list.textContent='';list.hidden=true;}
+    if(status)status.textContent='';
+    if(more)more.hidden=true;
+    if(toggle){toggle.setAttribute?.('aria-expanded','false');toggle.textContent='동의 이력 보기';}
+  }
+  async function loadHistory(card,reset){
+    const {list,toggle,more,status}=historyParts(card);
+    if(!list||!card.dataset.historyUrl)return;
+    let state=historyState.get(card);
+    if(state)state.controller.abort();
+    const previous=state;
+    state={controller:new AbortController(),page:reset||!previous?0:previous.page,open:true};
+    historyState.set(card,state);
+    if(reset)list.textContent='';
+    list.hidden=false;toggle.setAttribute('aria-expanded','true');toggle.textContent='동의 이력 닫기';
+    status.textContent='이력을 불러오는 중입니다.';more.hidden=true;
+    const signal=state.controller.signal;
+    const abort=()=>controller.signal.aborted||signal.aborted;
+    const onAbort=()=>state.controller.abort();
+    controller.signal.addEventListener('abort',onAbort,{once:true});
+    try{
+      const response=await fetch(`${card.dataset.historyUrl}?page=${state.page}&size=${historyPageSize}`,{
+        headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal});
+      if(abort())return;
+      if(response.status===401){window.location.assign(root.dataset.loginUrl);return;}
+      if(!response.ok)throw failure('이력을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      const events=await response.json();
+      if(abort())return;
+      if(consentHistoryError(events))throw failure('이력을 불러오지 못했습니다. 응답을 확인하지 못했습니다.');
+      for(const event of events){
+        const row=doc.createElement('li');
+        const date=new Date(event.actedAt).toLocaleString('ko-KR');
+        row.textContent=`${stateLabels[event.action]} · 문안 버전 ${event.documentVersion} · ${date}`;
+        list.append(row);
+      }
+      status.textContent=events.length||state.page?'':'이력이 없습니다.';
+      state.page+=1;
+      more.hidden=events.length<historyPageSize;
+    }catch(error){
+      if(abort()||error.name==='AbortError')return;
+      status.textContent=error.userMessage||'이력을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    }finally{controller.signal.removeEventListener('abort',onAbort);}
+  }
+  function historyClick(event){
+    const toggle=event.target.closest('[data-consent-history-toggle]');
+    const more=event.target.closest('[data-consent-history-more]');
+    const card=(toggle||more)?.closest('[data-consent-card]');
+    if(!card||!cards.includes(card)||!active)return false;
+    if(more)loadHistory(card,false);
+    else if(historyState.get(card)?.open){resetHistory(card);toggle.focus?.();}
+    else loadHistory(card,true);
+    return true;
   }
   function disposed(){if(!active)throw new DOMException('Consent disposed','AbortError');}
   function accessLost(status){clearPrivate();needsRefresh=true;enableControls();if(status===401)window.location.assign(root.dataset.loginUrl);}
@@ -145,6 +218,7 @@ export function registerConsents(doc, dialog) {
       await refresh();
       disposed();
       feedback.textContent = `${stateLabels[state]} 상태를 저장했습니다.`;
+      if(historyState.get(card)?.open)loadHistory(card,true);
     } catch (error) {
       if (!active || error.name === 'AbortError') return;
       const uncertain = writeStarted && error instanceof TypeError;
@@ -173,6 +247,7 @@ export function registerConsents(doc, dialog) {
     change(card, card.querySelector('input[name="choice"]:checked')?.value, card.querySelector('button[type="submit"]'));
   }
   function withdraw(event) {
+    if(historyClick(event))return;
     const button = event.target.closest('[data-consent-withdraw]');
     if (button && root.contains(button)) change(button.closest('[data-consent-card]'), 'WITHDRAWN', button);
   }

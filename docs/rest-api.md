@@ -37,7 +37,7 @@ Spring 4의 기본 suffix pattern과 path-extension content negotiation을 비�
 
 ## 화면과 전송 경계
 
-동의 API의 구현 경로·본문·revision·이력·권한·잔여 범위는 [동의 API 계약](consent.md)에 별도로 기록했다. `persistence` profile에서 활성화하며 실제 DB 동작은 아직 미검증이다.
+동의 API의 구현 경로·본문·revision·이력·권한·잔여 범위는 [동의 API 계약](consent.md)에 별도로 기록했다. `persistence` profile에서 활성화하며 실제 DB 동작은 아직 미검증이다. 본인 이력(`GET /api/me/consents/{itemCode}/history?page=&size=`)은 `/account/consents`의 이력 보기에서 사용한다.
 
 아이 API의 실제 등록 요청 키·revision·If-Match와 동의/암호화·정책 경계는 [아이 API 계약](children.md)에 기록했다. `/api/children/**`의 USER URL ACL 및 인가 경계는 [아이정보 접근 경계](access-control.md#아이정보-rest-접근-경계--icare-18)를 따른다. H2 합성 데이터 검증과 운영 DB 검수를 구분한다.
 
