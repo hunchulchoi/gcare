@@ -77,6 +77,7 @@ export function buildNoteForm(doc, prefix) {
   const radios = {};
   for (const [value, text] of Object.entries(WORK_NOTE_VISIBILITY)) {
     const wrap = doc.createElement('div');
+    wrap.className = 'krds-form-check';
     const radio = doc.createElement('input');
     radio.type = 'radio';
     radio.name = `${prefix}-visibility`;

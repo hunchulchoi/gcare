@@ -2,6 +2,7 @@
  * Voucher claims of the user (ICARE-39): claimable usages in a TanStack core table with row selection, an amount preview,
  * a SweetAlert2 confirmation, an idempotent submission and the user's own claims, which the user can cancel while they are SUBMITTED. All filtering and paging is done by the server.
  */
+import { krdsCheck } from './krds-check.js';
 const MESSAGES = {
   VOUCHER_CLAIM_NOT_ELIGIBLE: '바우처 지원 대상자로 승인된 이용자만 청구할 수 있습니다.',
   VOUCHER_ACCOUNT_REQUIRED: '입금계좌를 먼저 등록해 주세요.',
@@ -116,8 +117,7 @@ export function registerVoucherClaims(doc, swal) {
       const select = doc.createElement('td'), box = doc.createElement('input');
       box.type = 'checkbox'; box.dataset.id = value.matchRequestId; box.setAttribute('data-claim-select', '');
       box.checked = selected.has(value.matchRequestId);
-      box.setAttribute('aria-label', `${value.caregiverId} ${date(value.careStartAt)} 이용내역 선택`);
-      select.append(box); tr.append(select);
+      select.append(krdsCheck(doc, box, '선택', `${value.caregiverId} ${date(value.careStartAt)} 이용내역 선택`)); tr.append(select);
       cell(tr, date(value.careStartAt)); cell(tr, date(value.careEndAt)); cell(tr, value.caregiverId); cell(tr, value.categoryCode);
       cell(tr, value.amount === null ? '규칙 없음' : won(value.amount));
       body.append(tr);

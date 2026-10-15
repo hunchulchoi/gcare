@@ -1,5 +1,6 @@
 import { showDemoNotification } from './demo-notification.js';
 import { cellText } from './table-cell.js';
+import { krdsCheck } from './krds-check.js';
 
 /** Admin activity-report and satisfaction-review registration view: TanStack core table with server search/filter/sort and a manual reminder action. */
 const statusLabels = {
@@ -161,12 +162,10 @@ export function registerAdminActivityReviews(doc, swal) {
       const pick = doc.createElement('td');
       const box = doc.createElement('input');
       box.type = 'checkbox';
-      box.className = 'krds-check-input';
       box.dataset.remindSelect = String(row.original.matchRequestId);
       box.checked = selected.has(box.dataset.remindSelect);
       box.disabled = sending || !reminderEligible(row.original);
-      box.setAttribute('aria-label', `${row.original.matchRequestId} 독려 대상 선택`);
-      pick.append(box);
+      pick.append(krdsCheck(doc, box, '선택', `${row.original.matchRequestId} 독려 대상 선택`));
       tr.append(pick);
       for (const cell of row.getVisibleCells()) {
         const td = doc.createElement('td');

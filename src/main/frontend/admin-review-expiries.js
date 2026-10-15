@@ -1,4 +1,5 @@
 import { showDemoNotification } from './demo-notification.js';
+import { krdsCheck } from './krds-check.js';
 
 /** Admin review-expiry list: TanStack core table with server search/filter/sort and an expiry notice action. */
 export const noticeLabels = { NONE: '미안내', PENDING: '발송 대기', NOTIFIED: '안내함', FAILED: '발송 실패' };
@@ -47,8 +48,8 @@ export function registerAdminReviewExpiries(doc, swal) {
     &&Object.prototype.hasOwnProperty.call(expiryStates,row.expiryStatus)&&Number.isSafeInteger(row.daysUntilExpiry)&&Object.prototype.hasOwnProperty.call(noticeLabels,row.noticeStatus);}
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
     for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');
-      const cell=doc.createElement('td'),box=doc.createElement('input'),key=value.memberId+'|'+value.validTo;box.type='checkbox';box.className='krds-check-input';box.dataset.expirySelect=key;box.checked=selected.has(key);
-      box.setAttribute('aria-label',value.memberId+' 안내 대상 선택');rowTargets.set(key,{memberId:value.memberId,validTo:value.validTo});cell.append(box);tr.append(cell);
+      const cell=doc.createElement('td'),box=doc.createElement('input'),key=value.memberId+'|'+value.validTo;box.type='checkbox';box.dataset.expirySelect=key;box.checked=selected.has(key);
+      rowTargets.set(key,{memberId:value.memberId,validTo:value.validTo});cell.append(krdsCheck(doc,box,'선택',value.memberId+' 안내 대상 선택'));tr.append(cell);
       for(const text of [value.decisionId,value.submissionId,value.memberId,value.categoryCode,value.categoryName,value.itemKey,value.validTo,dayLabel(value.daysUntilExpiry),value.validFrom,dateTime(value.decidedAt),expiryStates[value.expiryStatus],noticeLabels[value.noticeStatus]]){const td=doc.createElement('td');td.textContent=String(text);tr.append(td);}body.append(tr);}
   }
   function defaults(){const from=filters.elements.validToFrom,to=filters.elements.validToTo;if(from.value&&to.value)return;const now=new Date();const pad=n=>String(n).padStart(2,'0');
