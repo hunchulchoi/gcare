@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('돌보미 찾기')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/user}" class="krds-btn small tertiary">이용자 메뉴로 돌아가기</a>
+  <h1>돌보미 찾기</h1>
+  <p>관리자 심사에서 현재 승인된 돌보미만 조회합니다. 조건은 모두 충족해야 하며 점수나 퍼센트로 순위를 매기지 않습니다. 표에는 공개 범위로 허용된 정보만 표시합니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
+    <p th:text="${unavailableMessage}">돌보미 검색을 준비 중입니다.</p>
+    <a th:href="@{/user/caregivers}" class="krds-btn medium secondary">다시 불러오기</a>
+  </div>
+  <section th:if="${unavailableMessage == null}" data-caregiver-search class="admin-consents"
+           th:attr="data-api-url=@{/api/caregivers},data-profile-url=@{/api/caregivers},data-match-url=@{/api/match-requests},data-demands-url=@{/api/care-demands},data-login-url=@{/login}">
+    <h2 class="consent-section-title">신청할 돌봄 수요</h2>
+    <form data-search-filters class="table-filters">
+      <div class="table-filter"><label for="cs-snapshot">돌봄 수요 사본</label>
+        <select id="cs-snapshot" name="demandSnapshotId" class="krds-form-select" aria-describedby="cs-snapshot-help"><option value="">선택 안 함 (검색만)</option></select>
+        <p id="cs-snapshot-help" class="consent-notice">선택하면 사본의 돌봄 일정으로 일정 조건을 적용하고 잔여 요청 슬롯을 표시하며 매칭 요청에 사용합니다.</p></div>
+
+      <h2 class="consent-section-title">조회 조건</h2>
+      <div class="table-filter"><label for="cs-q">검색어 (식별자·자기소개·자격·경력)</label>
+        <input id="cs-q" name="q" type="search" maxlength="100" class="krds-input"></div>
+      <div class="table-filter"><label for="cs-region">활동 지역 코드</label>
+        <input id="cs-region" name="regionCode" type="text" maxlength="64" class="krds-input"></div>
+      <div class="table-filter"><label for="cs-type">돌봄 유형</label>
+        <input id="cs-type" name="careType" type="text" maxlength="64" class="krds-input"></div>
+      <div class="table-filter"><label for="cs-qual">자격</label>
+        <input id="cs-qual" name="qualification" type="text" maxlength="64" class="krds-input"></div>
+      <div class="table-filter"><label for="cs-age">돌봄 가능 연령대</label>
+        <input id="cs-age" name="ageBand" type="text" maxlength="64" class="krds-input"></div>
+      <div class="table-filter"><label for="cs-rate">희망 시급 상한 (원)</label>
+        <input id="cs-rate" name="maxHourlyRate" type="number" min="0" step="100" class="krds-input"></div>
+      <div class="table-filter"><label for="cs-start">돌봄 시작</label>
+        <input id="cs-start" name="careStartAt" type="datetime-local" class="krds-input"></div>
+      <div class="table-filter"><label for="cs-end">돌봄 종료</label>
+        <input id="cs-end" name="careEndAt" type="datetime-local" class="krds-input"></div>
+      <div class="table-filter"><label for="cs-declared"><input id="cs-declared" name="declaredAvailable" type="checkbox"> 기간 전체를 가능 일정으로 등록한 돌보미만</label></div>
+      <div class="table-filter"><label for="cs-size">페이지당 표시</label>
+        <select id="cs-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
+        <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
+    </form>
+    <p>기간을 입력하면 불가 일정이 겹치거나 확정 일정이 겹치는 돌보미는 제외합니다. 가능 일정을 등록하지 않은 돌보미는 제외하지 않고 &quot;가능 일정 미등록&quot;으로 표시합니다. 공개 범위에 없는 항목은 조건으로 쓸 수 없습니다.</p>
+    <noscript><p class="consent-notice">돌보미를 조회하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
+    <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
+    <p data-sort-basis role="status" aria-live="polite"></p>
+    <p data-slot-status role="status" aria-live="polite"></p>
+    <p data-feedback role="status" aria-live="polite" tabindex="-1"></p>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="돌보미 검색 결과 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table class="data-table" data-caregiver-table aria-busy="true"><caption>현재 승인된 돌보미 검색 결과</caption><thead></thead><tbody></tbody></table>
+    </div>
+    <nav class="table-pagination" aria-label="검색 결과 페이지">
+      <button type="button" class="krds-btn medium secondary" data-table-prev disabled>이전 페이지</button>
+      <span data-table-page>아직 조회하지 않았습니다.</span>
+      <button type="button" class="krds-btn medium secondary" data-table-next disabled>다음 페이지</button>
+    </nav>
+    <section data-detail class="consent-notice" aria-labelledby="cs-detail-title" tabindex="-1" hidden>
+      <h2 id="cs-detail-title" class="consent-section-title">돌보미 상세</h2>
+      <p data-detail-status role="status" aria-live="polite"></p>
+      <dl data-detail-list></dl>
+      <button type="button" class="krds-btn medium tertiary" data-detail-close>상세 닫기</button>
+    </section>
+  </section>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js" integrity="sha384-kirKJf/CjHUoz4JUBezJfBvj6UXqOg2hiKVn+9in2eiT9+QZgjh9JPd2Dk9rx0DY" crossorigin="anonymous"></script>
+<footer th:replace="fragments :: footer"></footer>
+</body></html>

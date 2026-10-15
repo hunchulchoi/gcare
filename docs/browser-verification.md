@@ -187,3 +187,20 @@ Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridg
 ## ICARE-53 CSP·SRI 브라우저 검증 상태
 
 CSP(`'unsafe-inline'`/`'unsafe-eval'` 허용 포함)와 CDN SRI 해시를 추가했으나 실제 브라우저(BrowserFixtureServer) 실행은 하지 않았다. 위험: SRI 해시 오류나 CDN 응답 변경 시 KRDS CSS, htmx, Alpine.js, SweetAlert2, TanStack 로드가 막힌다. 정책과 해시는 헤더·정적 테스트로만 확인했다. 배포 전 PC 브라우저에서 개발자 도구 콘솔의 CSP/integrity 오류가 없는지, 대표 화면(로그인, 표 화면, 확인 대화상자)이 동작하는지 확인해야 한다. 상세는 [access-control.md](access-control.md#icare-53-전송세션cspsri-헤더)를 따른다.
+
+## 돌보미 찾기 화면 — ICARE-19
+
+경로 `/user/caregivers`(USER 전용, 메뉴 "돌보미 찾기"). 자동 검증: `CaregiverSearchPageTest`(KRDS·컨텍스트 경로 URL·SRI·차단 대화상자 부재), `WebBoundaryTest`(영속성 없는 503), `NavigationCatalogTest`, `tools/caregiver-search.test.mjs`(쿼리 구성·오류 문구·필드 표시).
+
+| 항목 | 상태 |
+|---|---|
+| 조건 변경 시 즉시 재조회, 텍스트 입력은 300ms debounce 후 재조회 | 코드 구현, 브라우저 미검증 |
+| 이전 요청 취소와 응답 순서 검증(오래된 응답이 최신 결과를 덮지 않음) | 코드 구현, 브라우저 미검증 |
+| 로딩·빈 결과·오류·다시 조회 상태, 헤더 `aria-sort`, 정렬 근거 문구 | 코드 구현, 브라우저 미검증 |
+| 정렬 가능한 열은 희망 시급·일정 가능(기간 필요)·프로필 발행이며 공개 범위에 없는 항목의 조건·정렬은 비활성 | 코드 구현, 브라우저 미검증 |
+| 돌봄 수요 사본 선택 시 잔여 요청 슬롯 표시, 매칭 요청 시 SweetAlert2 확인 후에만 `POST /api/match-requests` 전송, 409 코드 5종 한글 안내 | 코드 구현, 브라우저 미검증 |
+| 확인 취소·닫기 시 요청 없음, 처리 중 중복 요청 차단, 결과 안내 영역으로 초점 이동 | 코드 구현, 브라우저 미검증 |
+| 모바일 폭에서 표 가로 스크롤(`data-table-scroll`) | 브라우저 미검증 |
+
+실제 브라우저(Edge·Chrome·Whale·Firefox·Safari) 확인은 수행하지 않았다. 위 항목은 실제 브라우저 확인 전까지 검수 완료로 보지 않는다.
+
