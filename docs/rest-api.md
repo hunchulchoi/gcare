@@ -11,7 +11,7 @@
 | 수요 목록·등록 | `/api/care-demands` | GET / POST |
 | 수요 상세·수정·삭제 | `/api/care-demands/{demandId}` | GET / PATCH / DELETE |
 | 돌보미 검색·상세 | `/api/caregivers`, `/api/caregivers/{caregiverId}` | GET |
-| 관심 돌보미 등록·해제 | `/api/me/favorite-caregivers/{caregiverId}` | PUT / DELETE |
+| 관심 돌보미 등록·해제·목록(구현 v0) | `/api/user/favorite-caregivers`, `/api/user/favorite-caregivers/{caregiverId}` | GET / PUT / DELETE |
 | 돌보미별 매칭 요청 | `/api/match-requests` | POST |
 | 매칭 조회·허용된 상태 전이 | `/api/match-requests/{matchRequestId}` | GET / PATCH |
 | 심사 결정 등록·조회 | `/api/caregivers/{caregiverId}/review-decisions` | POST / GET |
@@ -347,3 +347,16 @@ ADMIN 전용, CSRF 필요, 응답 `Cache-Control: no-store`. 규칙은 [바우�
 
 - 정책 인터페이스와 임시 기준은 [바우처 청구 §8.6](voucher-claims.md#86-정책-인터페이스와-취소재청구)와 [정책 협의 목록](policy-consultation.md)을 따른다.
 - ADMIN 조회·승인·반려·지급은 ICARE-40/41 범위이며 이 사용자 API에서는 제공하지 않는다.
+
+## 관심 돌보미 — ICARE-20 (구현 v0)
+
+USER 전용이며 필수 동의가 필요하다(역할 URL 규칙 `/api/user/**`). 응답은 `Cache-Control: no-store`이고 본문에 회원 식별자를 받지 않는다.
+
+| 메서드·경로 | 동작 | 응답 |
+|---|---|---|
+| `PUT /api/user/favorite-caregivers/{caregiverId}` | 멱등 등록. 현재 승인되고 공개 프로필이 있는 돌보미만 가능 | 200 `{caregiverId, favorite:true}` / 400 `INVALID_CAREGIVER_IDENTIFIER` / 404 `FAVORITE_CAREGIVER_NOT_FOUND`(본인 포함) / 409 `FAVORITE_LIMIT_REACHED`(100명 초과, 개발 가정) |
+| `DELETE /api/user/favorite-caregivers/{caregiverId}` | 멱등 해제. 승인이 끝난 돌보미도 해제 가능 | 204 |
+| `GET /api/user/favorite-caregivers` | 목록. `q`(식별자 부분 일치), `status`(`AVAILABLE`/`UNAVAILABLE`), `sort`(`createdAt`/`caregiverId` + `,asc|desc`, 기본 `createdAt,desc`), `page`, `size`(1~100) | `{items,total,page,size,limit,savedCount}`; 항목 `{caregiverId, createdAt, status, fields?, approval?}`. `UNAVAILABLE` 항목에는 `fields`·`approval`이 없다 |
+
+- `GET /api/caregivers`의 각 항목에 `favorite`(본인 기준 boolean)가 추가되고 `favoriteOnly=true` 조건으로 관심 돌보미만 조회한다(그 외 값은 400 `INVALID_CAREGIVER_FILTER`).
+- 스키마: `gcare_favorite_caregiver`(`uk_favorite_member_caregiver (member_id, caregiver_id)`), 마이그레이션 `V2__favorite_caregiver.sql`.

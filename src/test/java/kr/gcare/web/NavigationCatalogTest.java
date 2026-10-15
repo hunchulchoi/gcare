@@ -30,7 +30,7 @@ public class NavigationCatalogTest {
 
         // Unimplemented menus must not have links
         assertThat(links, hasEntry("돌보미 찾기", "/user/caregivers"));
-        assertThat(links.containsKey("관심 돌보미"), is(false));
+        assertThat(links, hasEntry("관심 돌보미", "/user/favorite-caregivers"));
         assertThat(links, hasEntry("신청 내역", "/user/match-requests"));
         assertThat(links, hasEntry("만족도·후기", "/user/satisfaction-reviews"));
         assertThat(links, hasEntry("바우처 청구", "/user/voucher-claims"));
@@ -118,7 +118,7 @@ public class NavigationCatalogTest {
         assertThat(userMenus, hasItem("돌봄·아이정보"));
 
         // Confirm unlinked menus remain without paths
-        for (String pending : Arrays.asList("관심 돌보미")) {
+        for (String pending : Arrays.asList("준비 중 메뉴")) {
             assertThat(userLinks.containsKey(pending), is(false));
         }
     }

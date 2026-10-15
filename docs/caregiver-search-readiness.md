@@ -108,3 +108,6 @@
 ### 6.3 남은 범위
 - 매칭 요청 생성은 돌보미 일정(AVAILABLE/BLOCKED)을 검사하지 않는다. 검색 목록이 갱신된 뒤에도 동시 요청은 기존 확정 겹침 규칙으로만 차단된다.
 - 회원 디렉터리의 CAREGIVER 역할·활동/미활동 상태는 풀 조건에 포함하지 않았다(해당 원천 없음). 만족도·평점은 미연동이다.
+
+### 6.4 관심 돌보미 연동 (ICARE-20)
+- `GET /api/caregivers` 항목에 `favorite`이 추가되고 `favoriteOnly=true`로 본인 관심 돌보미만 조회할 수 있다. 관심 등록·해제·목록은 [favorite-caregivers.md](favorite-caregivers.md) 참고.

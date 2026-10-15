@@ -1,13 +1,9 @@
 /** USER caregiver search: TanStack core table with server search/filter/sort, public profile detail and match request action. */
 import { formatTime } from './admin-activity-reviews.js';
+import { fieldLabels, setFavorite, writeErrorMessage } from './favorite-caregivers.js';
 
 const filterNames = ['q', 'regionCode', 'careType', 'qualification', 'ageBand', 'maxHourlyRate'];
 const debounced = new Set(filterNames);
-const fieldLabels = {
-  gender: '성별', birthYearMonth: '생년월', qualifications: '자격', experiences: '경력', availableAgeBands: '돌봄 가능 연령대',
-  careTypes: '돌봄 유형', regionCodes: '활동 지역', activityTime: '활동 가능 시간', desiredHourlyRate: '희망 시급',
-  emergencyCareAvailable: '긴급 돌봄 가능', selfIntroduction: '자기소개',
-};
 const matchMessages = {
   MATCH_LIMIT_REACHED: '같은 자녀·일정에 요청할 수 있는 돌보미는 최대 3명입니다. 기존 요청을 취소한 뒤 다시 시도해 주세요.',
   DUPLICATE_MATCH_REQUEST: '이미 이 돌보미에게 같은 일정으로 요청했습니다.',
@@ -62,6 +58,7 @@ export function searchParams(state) {
   if (start != null) params.set('careStartAt', String(start));
   if (end != null) params.set('careEndAt', String(end));
   if (state.declaredAvailable) params.set('declaredAvailable', 'true');
+  if (state.favoriteOnly) params.set('favoriteOnly', 'true');
   if (state.demandSnapshotId) params.set('demandSnapshotId', state.demandSnapshotId);
   const sort = state.sorting[0];
   params.set('sort', `${sort.id},${sort.desc ? 'desc' : 'asc'}`);
@@ -79,6 +76,7 @@ const columns = [
   { id: 'approval', header: '승인 유효기간', enableSorting: false, accessorFn: row => approvalText(row.approval) },
   { id: 'availability', header: '일정 가능', accessorFn: row => availabilityText(row.availability) },
   { id: 'publishedAt', header: '프로필 발행', accessorFn: row => formatTime(row.publishedAt) },
+  { id: 'favorite', header: '관심', enableSorting: false, accessorFn: row => (row.favorite ? '관심 돌보미' : '-') },
   { id: 'requested', header: '요청 상태', enableSorting: false, accessorFn: row => (row.alreadyRequested ? '요청함' : '-') },
   { id: 'actions', header: '관리', enableSorting: false, accessorFn: () => '' },
 ];
@@ -121,6 +119,7 @@ export function registerCaregiverSearch(doc, dialog) {
   let writeController;
   let debounce;
   let hasPeriod = false;
+  const favorites = new Map();
   let sortable = ['publishedAt', 'availability'];
 
   const table = core.createTable({
@@ -149,6 +148,7 @@ export function registerCaregiverSearch(doc, dialog) {
       values[name] = control.disabled ? '' : control.value;
     }
     values.declaredAvailable = form.elements.declaredAvailable.checked;
+    values.favoriteOnly = form.elements.favoriteOnly.checked;
     values.demandSnapshotId = snapshotSelect.value;
     return values;
   }
@@ -159,6 +159,19 @@ export function registerCaregiverSearch(doc, dialog) {
   function selectedSnapshotLabel() {
     return snapshotSelect.selectedOptions[0]?.textContent || '';
   }
+  function favoriteButton(id, size) {
+    const on = favorites.get(id) === true;
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = `krds-btn ${size} ${on ? 'primary' : 'secondary'}`;
+    button.dataset.action = 'favorite';
+    button.dataset.id = id;
+    button.setAttribute('aria-pressed', String(on));
+    button.setAttribute('aria-label', `${id} 관심 돌보미`);
+    button.textContent = on ? '관심 해제' : '관심 등록';
+    button.disabled = busy;
+    return button;
+  }
   function render() {
     for (const header of element.querySelectorAll('th[data-sort-column]')) {
       const column = table.getColumn(header.dataset.sortColumn);
@@ -168,13 +181,16 @@ export function registerCaregiverSearch(doc, dialog) {
       button.textContent = column.columnDef.header + (sorted === 'asc' ? ' ↑' : sorted === 'desc' ? ' ↓' : '');
       button.disabled = !(sortable.includes(column.id) && (column.id !== 'availability' || hasPeriod));
     }
+    for (const old of detailList.querySelectorAll('button[data-action="favorite"]')) old.replaceWith(favoriteButton(old.dataset.id, 'medium'));
     body.replaceChildren();
     const rows = table.getRowModel().rows;
     for (const row of rows) {
       const tr = doc.createElement('tr');
       for (const cell of row.getVisibleCells()) {
         const td = doc.createElement('td');
-        if (cell.column.id === 'actions') {
+        if (cell.column.id === 'favorite') {
+          td.append(favoriteButton(row.original.caregiverId, 'small'));
+        } else if (cell.column.id === 'actions') {
           for (const [action, label] of [['detail', '상세'], ['request', '매칭 요청']]) {
             const button = doc.createElement('button');
             button.type = 'button';
@@ -262,6 +278,7 @@ export function registerCaregiverSearch(doc, dialog) {
         return false;
       }
       applyResponseMeta(result);
+      for (const item of result.items) favorites.set(item.caregiverId, item.favorite === true);
       table.setOptions(options => ({ ...options, data: result.items, rowCount: result.total }));
       status.textContent = result.total ? `조회 결과 ${result.total.toLocaleString('ko-KR')}명입니다.` : '조건에 맞는 승인 돌보미가 없습니다.';
       return true;
@@ -328,7 +345,7 @@ export function registerCaregiverSearch(doc, dialog) {
       request.dataset.action = 'request';
       request.dataset.id = id;
       request.textContent = '이 돌보미에게 매칭 요청';
-      detailList.append(request);
+      detailList.append(request, favoriteButton(id, 'medium'));
     } catch (error) {
       if (!active || error.name === 'AbortError') return;
       detailStatus.textContent = error.message;
@@ -340,6 +357,35 @@ export function registerCaregiverSearch(doc, dialog) {
     detail.hidden = true;
     detailList.replaceChildren();
     detailStatus.textContent = '';
+  }
+
+  async function toggleFavorite(id, origin) {
+    if (!active || busy || loading) return;
+    const on = favorites.get(id) !== true;
+    busy = true;
+    render();
+    writeController = new AbortController();
+    try {
+      await setFavorite(doc, root.dataset.favoritesUrl, id, on, writeController.signal);
+      favorites.set(id, on);
+      await load();
+      if (active) say(on ? `${id}을(를) 관심 돌보미로 저장했습니다.` : `${id}을(를) 관심 돌보미에서 해제했습니다.`);
+    } catch (error) {
+      if (!active || error.name === 'AbortError') return;
+      if (error.status === 401) {
+        view.location.assign(root.dataset.loginUrl);
+        return;
+      }
+      await load();
+      if (active) say(writeErrorMessage(error.status, error.code));
+    } finally {
+      if (active) {
+        busy = false;
+        render();
+        const again = [...root.querySelectorAll('button[data-action="favorite"]')].find(button => button.dataset.id === id);
+        (again || origin)?.focus();
+      }
+    }
   }
 
   async function requestMatch(id, origin) {
@@ -442,6 +488,7 @@ export function registerCaregiverSearch(doc, dialog) {
     const action = event.target.closest('button[data-action]');
     if (action && !action.disabled) {
       if (action.dataset.action === 'detail') showDetail(action.dataset.id, action);
+      else if (action.dataset.action === 'favorite') toggleFavorite(action.dataset.id, action);
       else requestMatch(action.dataset.id, action);
     }
   }

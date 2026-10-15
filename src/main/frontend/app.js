@@ -9,6 +9,7 @@ import { registerAdminActivityReviews } from './admin-activity-reviews.js';
 import { registerAdminVoucherClaims } from './admin-voucher-claims.js';
 import { registerAdminNotificationDispatches } from './admin-notification-dispatches.js';
 import { registerCaregiverSearch } from './caregiver-search.js';
+import { registerFavoriteCaregivers } from './favorite-caregivers.js';
 import { registerChildren } from './children.js';
 import { registerCareDemands } from './care-demands.js';
 import { registerDemandSnapshots } from './care-demand-snapshots.js';
@@ -62,6 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['[data-admin-voucher-claims]',registerAdminVoucherClaims],
     ['[data-admin-notification-dispatches]',registerAdminNotificationDispatches],
     ['[data-caregiver-search]',registerCaregiverSearch],
+    ['[data-favorite-caregivers]',registerFavoriteCaregivers],
     ['[data-child-manager]',registerChildren],
     ['[data-demand-manager]',registerCareDemands],
     ['[data-demand-snapshots]',registerDemandSnapshots],

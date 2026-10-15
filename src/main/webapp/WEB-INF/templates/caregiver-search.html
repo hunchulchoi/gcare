@@ -12,7 +12,7 @@
     <a th:href="@{/user/caregivers}" class="krds-btn medium secondary">다시 불러오기</a>
   </div>
   <section th:if="${unavailableMessage == null}" data-caregiver-search class="admin-consents"
-           th:attr="data-api-url=@{/api/caregivers},data-profile-url=@{/api/caregivers},data-match-url=@{/api/match-requests},data-demands-url=@{/api/care-demands},data-login-url=@{/login}">
+           th:attr="data-api-url=@{/api/caregivers},data-profile-url=@{/api/caregivers},data-match-url=@{/api/match-requests},data-demands-url=@{/api/care-demands},data-favorites-url=@{/api/user/favorite-caregivers},data-login-url=@{/login}">
     <h2 class="consent-section-title">신청할 돌봄 수요</h2>
     <form data-search-filters class="table-filters">
       <div class="table-filter"><label for="cs-snapshot">돌봄 수요 사본</label>
@@ -37,6 +37,7 @@
       <div class="table-filter"><label for="cs-end">돌봄 종료</label>
         <input id="cs-end" name="careEndAt" type="datetime-local" class="krds-input"></div>
       <div class="table-filter"><label for="cs-declared"><input id="cs-declared" name="declaredAvailable" type="checkbox"> 기간 전체를 가능 일정으로 등록한 돌보미만</label></div>
+      <div class="table-filter"><label for="cs-fav"><input id="cs-fav" name="favoriteOnly" type="checkbox"> 관심 돌보미만</label></div>
       <div class="table-filter"><label for="cs-size">페이지당 표시</label>
         <select id="cs-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>

@@ -109,13 +109,13 @@ JDK8 ./mvnw -B clean verify Java160건 실패/오류/스킵0·WAR 성공, node -
 
 | 역할 | 현재 연결된 화면 (URL) | 준비 중 메뉴 |
 | --- | --- | --- |
-| 이용자 | 동의 관리 (`/account/consents`), 아이정보 관리 (`/user/children`, [USER URL ACL·서비스 소유권 경계](access-control.md#아이정보-rest-접근-경계--icare-18)), 돌봄 수요 관리 (`/user/care-demands`, [페이지 역할·소유권 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17), 항목별 사본 이력 `/user/care-demands/{demandId}/snapshots`), 신청 내역 (`/user/match-requests`, [매칭 요청 계약](match-requests.md)·[URL ACL](access-control.md#매칭-요청-rest-url-acl--icare-21), API+화면 구현·브라우저 미검수), 돌보미 찾기 (`/user/caregivers`), 만족도·후기 (`/user/satisfaction-reviews`), 바우처 청구 (`/user/voucher-claims`), 입금계좌 관리 (`/user/voucher-account`) | 관심 돌보미 |
+| 이용자 | 동의 관리 (`/account/consents`), 아이정보 관리 (`/user/children`, [USER URL ACL·서비스 소유권 경계](access-control.md#아이정보-rest-접근-경계--icare-18)), 돌봄 수요 관리 (`/user/care-demands`, [페이지 역할·소유권 경계](access-control.md#돌봄-수요-및-사본-접근-경계--icare-17), 항목별 사본 이력 `/user/care-demands/{demandId}/snapshots`), 신청 내역 (`/user/match-requests`, [매칭 요청 계약](match-requests.md)·[URL ACL](access-control.md#매칭-요청-rest-url-acl--icare-21), API+화면 구현·브라우저 미검수), 돌보미 찾기 (`/user/caregivers`), 관심 돌보미 (`/user/favorite-caregivers`), 만족도·후기 (`/user/satisfaction-reviews`), 바우처 청구 (`/user/voucher-claims`), 입금계좌 관리 (`/user/voucher-account`) | - |
 | 돌보미 | 동의 관리 (`/account/consents`), 프로필·심사 (`/caregiver/profile`), 증빙 관리 (`/caregiver/credentials`), 일정 캘린더 (`/caregiver/calendar`), 받은 신청 (`/caregiver/match-requests`, [매칭 요청 계약](match-requests.md#돌보미-승인거절--icare-23-a)·[URL ACL](access-control.md#돌보미-매칭-승인거절-url-acl--icare-23), API+화면 구현·브라우저 미검수), 활동 실적 (`/caregiver/activity-reports`) | - |
 | 관리자 | 동의 이력 (`/admin/consents`), 돌보미 심사 (`/admin/profile-submissions`), 심사 기준·공개 범위 (`/admin/review-categories`), 돌보미 일정 (`/admin/calendar`), 프로필 공개 범위 (`/admin/profile-visibility`), 돌보미 현황 (`/admin/caregivers`), 심사 만료자 (`/admin/review-expiries`), 수요자 현황 (`/admin/care-users`), 매칭 내역 (`/admin/match-requests`, 조회 전용), 바우처 지원 분류·금액규칙 (`/admin/voucher-categories` → 분류 변경 이력 → `/admin/voucher-categories/{code}/amount-rules`), 지원 대상자 명단 (`/admin/voucher-eligible-users`), 활동 실적·만족도·후기 (`/admin/activity-reviews`, 조회 전용), 발송 업무 이벤트 (`/admin/notification-events`), 발송 템플릿 작성본 (`/admin/notification-templates`), 알림 발송 이력 (`/admin/notification-dispatches`, 데모 발송) | 바우처 청구 현황, 운영 통계·엑셀 (매칭 정정 기능은 미구현) |
 
 연결 여부는 화면 경로가 구현됐다는 뜻이며 SSO/DB/정책 미연계 상태에서 해당 업무가 운영 가능하다는 보장은 아니다. 각 화면의 503/403/미완료 안내는 유지한다. 미구현 메뉴는 링크 없이 준비 중 텍스트로 표시한다. 이용자 메인의 “돌봄·아이정보” 그룹은 `NavigationCatalog.linksFor(USER)`에 등록된 `아이정보 관리`(`/user/children`) 및 `돌봄 수요 관리`(`/user/care-demands`), `신청 내역`(`/user/match-requests`)의 실경로를 `menuLinks`를 통해 동적으로 참조하도록 연결했다. 돌보미 메뉴 역시 `NavigationCatalog.linksFor(CAREGIVER)`에 `받은 신청`(`/caregiver/match-requests`)을 연결하여 승인·거절 수신함 화면으로 진입할 수 있다. 동의/증빙 진입을 추가했고 기존 역할별 경로·서버 역할 검사를 유지한다. 역할별 서비스 메인과 사이트맵은 같은 fragment 및 링크 목록을 사용한다.
 
-TDD RED/GREEN: `NavigationCatalogTest`를 통해 `linksFor(USER)`의 `아이정보 관리`·`돌봄 수요 관리`·`신청 내역` 경로와 `linksFor(CAREGIVER)`의 `받은 신청` 경로 연결을 확인했다. `linksFor`는 구현 완료된 페이지만 등록되며 미구현 메뉴(`돌보미 찾기`, `관심 돌보미`, `활동 실적` 등)는 '준비 중'으로 안전하게 격리된다. `MatchRequestPageTest` 및 `CaregiverMatchRequestPageTest`(받은 신청 목록·승인/거절 폼·익명 401·비CAREGIVER 403·서비스 부재 503), `WebBoundaryTest`, `RoleBoundaryTest`가 모두 통과했다. 화면 컨트롤러와 Thymeleaf 템플릿은 구현되었으나 실제 브라우저 조작·접근성 검수는 미완료(브라우저 미검수) 상태다.
+TDD RED/GREEN: `NavigationCatalogTest`를 통해 `linksFor(USER)`의 `아이정보 관리`·`돌봄 수요 관리`·`신청 내역` 경로와 `linksFor(CAREGIVER)`의 `받은 신청` 경로 연결을 확인했다. `linksFor`는 구현 완료된 페이지만 등록되며 미구현 메뉴(`활동 실적` 등)는 '준비 중'으로 안전하게 격리된다. `MatchRequestPageTest` 및 `CaregiverMatchRequestPageTest`(받은 신청 목록·승인/거절 폼·익명 401·비CAREGIVER 403·서비스 부재 503), `WebBoundaryTest`, `RoleBoundaryTest`가 모두 통과했다. 화면 컨트롤러와 Thymeleaf 템플릿은 구현되었으나 실제 브라우저 조작·접근성 검수는 미완료(브라우저 미검수) 상태다.
 
 Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridge의 실제 Thymeleaf/CDN/원본 CSS를 확인했다. 사용자 사이트맵은 이용자 섹션 한 개, 다른 역할 링크 없음, 동의/아이/수요 경로 `/gcare` 유지다. 같은 origin에서 해당 세 링크를 fetch하여 모두 HTTP 200과 정확한 h1(동의 관리/아이정보 관리/돌봄 수요 관리)을 확인했다. 이는 네이티브 마우스 클릭에 의한 이동 검수가 아니다. summary 초점과 DOM click으로 닫힘/다시 펼침을 확인했다. Orca Enter/Space 호출은 성공 반환했지만 open 상태가 바뀌지 않아 실제 키보드 조작 통과로 기록하지 않는다. 스크린 리더도 미검증이다.
 
@@ -143,7 +143,7 @@ Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridg
 ### 사이트맵 및 탐색 정합성
 * **일관된 진입 경로**: 이용자 서비스 메인(`/user`) 및 사이트맵(`/sitemap`)의 `돌봄·아이정보` 그룹에서 `돌봄 수요 관리`(`/user/care-demands`)로 직접 연결된다.
 * **수요별 사본 이력 진입**: 돌봄 수요 관리 화면의 등록 수요 목록 각 항목에 `사본 이력` 링크를 배치하여 개별 수요의 불변 사본 화면(`/user/care-demands/{demandId}/snapshots`)으로 바로 진입할 수 있다.
-* **미구현 메뉴 격리 유지**: 돌보미 찾기, 관심 돌보미, 만족도·후기, 바우처 청구 등 미구현 메뉴는 링크 없이 '준비 중' 텍스트를 엄격히 유지한다.
+* **미구현 메뉴 격리 유지**: 활동 실적 등 미구현 메뉴는 링크 없이 '준비 중' 텍스트를 엄격히 유지한다.
 
 ### 비민감 원칙 및 화면 계약
 * **민감필드 완전 배제**: 상세주소, 주소 암호문, 아이 상세 민감정보는 화면 어디에도 표시하지 않는다.
@@ -231,3 +231,17 @@ CSP(ICARE-55 이후 `script-src`는 `'unsafe-eval'`만 허용, 스타일은 `'un
 
 - 구현: `/admin/voucher-claims`(TanStack Table Core 서버 필터·정렬·페이지, 상세 패널, 계좌사본 내려받기, 현재 조회 조건의 CSV 내려받기). 단위 테스트(`tools/admin-voucher-claims.test.mjs`)와 MockMvc 통합 테스트만 수행했다.
 - 미검증(실제 브라우저에서 확인할 것): 필터 변경·검색 debounce 후 표와 합계 갱신, 연속 조회에서 오래된 응답 무시, 정렬 헤더 `aria-sort`, 상세 열기·닫기 시 초점 이동과 복귀, 계좌사본 내려받기, CSV를 Excel로 열었을 때 한글·수식 방지(`'` 접두), 413 안내 문구, 모바일 폭 가로 스크롤, 키보드만으로 조작, 스크린리더 안내, Edge·Chrome·Whale·Firefox·Safari.
+
+## 관심 돌보미 화면 — ICARE-20
+
+경로 `/user/favorite-caregivers`(USER 전용, 메뉴 "관심 돌보미")와 돌보미 찾기(`/user/caregivers`)의 관심 토글. 자동 검증: `FavoriteCaregiverApiTest`(등록·해제 멱등, 승인 대상 검증, 소유권, 100명 제한, 검색 연동), `FavoriteCaregiverPageTest`(KRDS·컨텍스트 경로 URL·SRI·차단 대화상자 부재), `WebBoundaryTest`, `NavigationCatalogTest`, `PostgresDdlContractTest`, `tools/favorite-caregivers.test.mjs`.
+
+| 항목 | 상태 |
+|---|---|
+| 검색어 debounce 후 재조회, 상태 필터·정렬·페이지 변경 즉시 재조회, 이전 요청 취소 | 코드 구현, 브라우저 미검증 |
+| 관심 해제는 SweetAlert2 확인 후에만 `DELETE` 전송, 취소 시 무요청, 성공 후 표 재조회와 결과 안내로 초점 이동 | 코드 구현, 브라우저 미검증 |
+| 승인이 끝난 돌보미는 "현재 이용 불가"로 표시하고 상세 없이 해제만 제공 | 코드 구현, 브라우저 미검증 |
+| 돌보미 찾기 표·상세의 관심 버튼 `aria-pressed` 갱신과 토글 후 초점 유지 | 코드 구현, 브라우저 미검증 |
+| 모바일 폭에서 표 가로 스크롤 | 브라우저 미검증 |
+
+실제 브라우저 확인은 수행하지 않았다.

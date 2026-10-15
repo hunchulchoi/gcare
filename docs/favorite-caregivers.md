@@ -2,7 +2,9 @@
 
 [데이터 모델 FavoriteCaregiver](data-model.md#35-consent--consenthistory--favoritecaregiver)와 [돌보미 검색 선행 갭(ICARE-19)](caregiver-search-readiness.md)을 전제로 한 **문서 우선 계약 초안**이다. 공단 최종 합의·운영 검수·구현 완료를 의미하지 않는다.
 
-> **구현 경계**: ICARE-14(공개 범위·ProfilePublic)·ICARE-19(승인 검색)가 미완이므로 이 문서만으로 Favorite/공개프로필 REST를 강제 구현하지 않는다. 가짜 엔드포인트·임의 공개 프로젝션·검색 우회를 추가하지 않는다. [REST 경로 표의 관심 돌보미 행](rest-api.md)은 설계 후보이며 구현된 endpoint 목록이 아니다.
+> **구현 상태(ICARE-20)**: 선행 갭이던 ICARE-14·19가 구현되어 아래 [7. 구현 결과](#7-구현-결과--icare-20-개발-가정)의 v0를 구현했다. 본문 2~6절의 `/api/me/...` 경로와 미구현 표기는 초안 당시 기록이며 현재 경로는 7절을 따른다. 공단 합의·운영 검수는 완료되지 않았다.
+>
+> **(초안 당시) 구현 경계**: ICARE-14(공개 범위·ProfilePublic)·ICARE-19(승인 검색)가 미완이므로 이 문서만으로 Favorite/공개프로필 REST를 강제 구현하지 않는다. 가짜 엔드포인트·임의 공개 프로젝션·검색 우회를 추가하지 않는다. [REST 경로 표의 관심 돌보미 행](rest-api.md)은 설계 후보이며 구현된 endpoint 목록이 아니다.
 
 ---
 
@@ -108,3 +110,18 @@
 4. ICARE-35: 평균만족 산식·카드 노출 시점 합의 후 검색/관심 표시 연결.
 
 문서 체크포인트만으로 Favorite·공개프로필·검색 API 구현이나 메뉴 연결을 완료 처리하지 않는다.
+
+---
+
+## 7. 구현 결과 — ICARE-20 (개발 가정)
+
+- 경로(USER 전용, 필수 동의): `PUT|DELETE /api/user/favorite-caregivers/{caregiverId}`, `GET /api/user/favorite-caregivers`. 상세 계약은 [rest-api.md](rest-api.md#관심-돌보미--icare-20-구현-v0). 화면은 `/user/favorite-caregivers`(USER 메뉴 "관심 돌보미")이며 돌보미 찾기 표에도 관심 토글(`aria-pressed`)과 "관심 돌보미만" 조건이 있다.
+- 저장: `gcare_favorite_caregiver`(행 id, member_id, caregiver_id, created_at, member/caregiver 유니크). 초안의 복합 PK 대신 대리 키와 유니크 제약을 썼다. 마이그레이션 `V2__favorite_caregiver.sql`.
+- 등록 대상 검증(2.1): 현재 승인(`CaregiverApprovalService`)되고 공개본이 있는 돌보미만 등록한다. 아니면 404 `FAVORITE_CAREGIVER_NOT_FOUND`이며 본인 식별자도 같다. 재등록은 409가 아니라 200(멱등)으로 정했다.
+- 해제(2.2): 목록에 없어도 204(멱등). 승인이 끝난 돌보미도 해제할 수 있다.
+- 만료·비공개 표현(4.1): 후보 1을 개발 가정으로 채택했다. 목록에 남기되 `status=UNAVAILABLE`로 표시하고 공개 필드·승인 정보·상세 링크를 제공하지 않는다. 공단 합의 전 가정이다.
+- 개수 제한: 사용자당 최대 100명(초과 409 `FAVORITE_LIMIT_REACHED`)은 개발 가정이다.
+- 목록 정렬 기본값 `createdAt,desc`, 동률은 돌보미 식별자 오름차순. 검색·필터·정렬·페이지는 서버에서 처리한다. 평균 만족도 노출(4.2)은 하지 않는다.
+- 매칭 요청은 돌보미 찾기 화면의 기존 기능을 사용한다(관심 돌보미 화면에서 링크). 관심 돌보미 화면에서 직접 요청하지 않는다.
+- 동시 등록 경합은 유니크 제약이 한 행만 남기고 컨트롤러가 한 번 재시도하는 방식이나, 자동 테스트로는 확인하지 않았다.
+- 미검증: 실제 브라우저·접근성·스테이지 DB 적용.
