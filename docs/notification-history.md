@@ -152,3 +152,21 @@
 - [관리자 실적·후기 조회 및 미등록 독려 정책 초안 (ICARE-34)](admin-activity-reviews.md)
 - [운영 통계 지표 초안 — 실시간 알림 모니터링 (ICARE-44)](operational-statistics.md#3-실시간-운영-모니터링-지표-관리자-대시보드-요약-카드)
 - [원문 및 PRD 검수 기준 — SFR-17](https://plane.devfor.link/zodiac/projects/9f792987-5f4e-4e1c-88de-3c86fe4c0fe5/pages/fb963b3f-423e-4e7f-aa78-4b4628b15d69/)
+
+---
+
+## 5. 구현 체크포인트 (ICARE-43 조회·통계)
+
+> 본 절은 ICARE-42에서 구현된 `NotificationDispatch` / `NotificationDispatchAttempt`를 기준으로 한 **구현 사실**이다. 위 1~3절의 초안 용어(`sendMode`, `NotificationAttempt`, 마스킹된 수신자 전화번호, `/api/admin/notification-statistics` 등)와 다른 부분은 이 절이 우선한다. 공단 정책 합의를 의미하지 않는다.
+
+- **조회 API**: `GET /api/admin/notification-dispatches`(목록), `/{id}`(Dispatch와 Attempt 타임라인, SMS 대체 발송 연결), `/stats`(통계). 계약은 [REST API](rest-api.md)를 따른다. 모두 ADMIN 전용이며 읽기 전용이다.
+- **연락처·본문**: 수신자는 `recipientMemberId`만 노출한다. 연락처와 메시지 본문은 발송 순간 메모리에서만 쓰이고 저장되지 않으므로 이력 화면에도 없다. 초안의 `recipientPhoneMasked`와 평문 열람 권한(쟁점 5)은 연락처 저장 정책이 정해질 때까지 구현하지 않는다.
+- **발송 구분**: 현재 Dispatch는 자동 업무 이벤트에서만 생성된다. 관리자 수동 발송 구분(`sendMode`)은 해당 기능이 생길 때 추가한다.
+- **집계 기준**:
+  - 모든 통계는 목록과 같은 조건(상태, 채널, 이벤트 종류, 기간, 수신자, 업무 키)에 해당하는 Dispatch 집합에 대해 계산한다. 기간은 Dispatch 생성 시각(`createdAt`) 기준이다.
+  - Dispatch 수준(`total`, `byStatus`, `byChannel`, `byEventKind`, `byChannelStatus`): Dispatch 행의 현재 상태를 센다. 알림톡 실패 후 만들어진 SMS 대체 발송은 별도 Dispatch이므로 따로 센다. 하나의 업무 이벤트에 대한 최종 성공 여부로 합치지 않는다.
+  - Attempt 수준(`attemptsByResult`): 위 Dispatch 집합에 속한 모든 시도 행을 결과(`SENT`/`FAILED`/`NOT_SENT`)별로 센다. 재시도마다 행이 늘어나므로 Dispatch 수와 다르다. `NOT_SENT`는 업체 미설정 등으로 보내지 않은 기록이며 실패 횟수에 넣지 않는다.
+  - 성공률 같은 파생 지표는 `SENT`와 `GIVEN_UP`을 종결로 볼지 등 정의가 미합의여서 제공하지 않고 건수만 제공한다. 운영 통계·엑셀(ICARE-44)과 합칠 때 합의된 기준을 따른다.
+  - 모든 상태·채널 코드는 0건이어도 0으로 반환한다.
+- **데모 발송**: 현재 빌드의 기본 발송기는 데모(`gcare.notification.sender=demo`)이며 실제로 보내지 않는다. 데모 시도는 결과 `DEMO`, Dispatch는 `DEMO_SENT`로 남고 통계에서 실제 성공(`SENT`)과 따로 집계한다. 데모 완료는 성공률 계산에 넣지 않는다. 운영 전에 실제 발송기로 교체해야 하며 교체 후에도 과거 `DEMO` 기록은 그대로 남는다. 미리보기 API는 [REST API](rest-api.md)를 따른다.
+- **관리자 화면**: `/admin/notification-dispatches`에서 위 조건으로 서버 조회하고 통계 카드와 상세 타임라인을 보며, 기한이 된 Dispatch를 1회 처리하는 `POST /api/admin/notification-dispatches/process-due`를 확인 후 실행할 수 있다. 자동 스케줄러는 없다.

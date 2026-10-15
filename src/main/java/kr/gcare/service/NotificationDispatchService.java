@@ -20,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class NotificationDispatchService {
-    public static final class Summary { public int claimed,sent,retrying,givenUp,notSent; }
+    public static final class Summary { public int claimed,sent,retrying,givenUp,notSent,demo; }
     private static final class Claimed { String dispatchId,channel,recipient,eventKind;int attemptCount; }
     private static final class Outcome { String result,code,message,vendorRef;boolean counted,permanent; }
 
@@ -84,12 +84,17 @@ public class NotificationDispatchService {
         Outcome o=new Outcome();
         try {
             if(!sender.isEnabled())return notSent(o,"SENDER_DISABLED");
-            if(!resolver.isConfigured())return notSent(o,"CONTACT_SOURCE_UNCONFIGURED");
-            Optional<String> contact=resolver.resolve(c.recipient,c.channel);
-            if(!contact.isPresent()){o.result=NotificationDispatchAttempt.FAILED;o.code="CONTACT_UNAVAILABLE";o.counted=o.permanent=true;return o;}
-            NotificationSender.SendResult r=sender.send(new NotificationSender.SendRequest(c.dispatchId,c.attemptCount+1,c.channel,c.eventKind,contact.get()));
+            String contact=null;
+            if(!sender.isDemo()) {
+                if(!resolver.isConfigured())return notSent(o,"CONTACT_SOURCE_UNCONFIGURED");
+                Optional<String> resolved=resolver.resolve(c.recipient,c.channel);
+                if(!resolved.isPresent()){o.result=NotificationDispatchAttempt.FAILED;o.code="CONTACT_UNAVAILABLE";o.counted=o.permanent=true;return o;}
+                contact=resolved.get();
+            }
+            NotificationSender.SendResult r=sender.send(new NotificationSender.SendRequest(c.dispatchId,c.attemptCount+1,c.channel,c.eventKind,contact));
             o.counted=true;o.code=safeCode(r.code);o.message=safeMessage(r.message);o.vendorRef=r.vendorRef==null?null:safeCode(r.vendorRef);
-            o.result=r.outcome==NotificationSender.SendResult.Outcome.SENT?NotificationDispatchAttempt.SENT:NotificationDispatchAttempt.FAILED;
+            o.result=r.outcome==NotificationSender.SendResult.Outcome.SENT?NotificationDispatchAttempt.SENT
+                :r.outcome==NotificationSender.SendResult.Outcome.DEMO?NotificationDispatchAttempt.DEMO:NotificationDispatchAttempt.FAILED;
             o.permanent=r.outcome==NotificationSender.SendResult.Outcome.PERMANENT_FAILURE;
         } catch(RuntimeException e) {
             // Only the class name is kept: exception messages can contain the contact.
@@ -106,6 +111,7 @@ public class NotificationDispatchService {
             repository.insertAttempt(new NotificationDispatchAttempt(d,attemptNo,repository.lastAttemptId(c.dispatchId),o.result,o.code,o.message,o.vendorRef,now,now));
             int count=d.getAttemptCount()+(o.counted?1:0);
             if(NotificationDispatchAttempt.SENT.equals(o.result)){d.settle(NotificationDispatch.SENT,count,null,o.code,null,now);summary.sent++;}
+            else if(NotificationDispatchAttempt.DEMO.equals(o.result)){d.settle(NotificationDispatch.DEMO_SENT,count,null,o.code,null,now);summary.demo++;}
             else if(!o.counted){d.settle(NotificationDispatch.PENDING,count,plus(now,minutes("disabled-recheck-minutes",15)),o.code,null,now);summary.notSent++;}
             else if(!o.permanent&&count<maxAttempts()){d.settle(NotificationDispatch.FAILED,count,plus(now,backoff(count)),o.code,o.message,now);summary.retrying++;}
             else {

@@ -203,6 +203,7 @@ public class WebBoundaryTest {
             .andExpect(content().string(containsString("href=\"/admin/voucher-eligible-users\"")))
             .andExpect(content().string(containsString("지원 대상자 명단")))
             .andExpect(content().string(containsString("href=\"/admin/activity-reviews\"")))
+            .andExpect(content().string(containsString("href=\"/admin/notification-dispatches\"")))
             .andExpect(content().string(not(containsString("href=\"/user/children\""))));
     }
     @Test public void multiRoleSitemapListsOnlyGrantedRoleSections() throws Exception {

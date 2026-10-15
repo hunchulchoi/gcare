@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('알림 발송 이력')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
+  <h1>알림 발송 이력 <span class="demo-badge">데모 버전</span></h1>
+  <p class="demo-banner" role="note">데모 버전입니다 — 실제로 발송되지 않습니다. 발송 시도는 &lsquo;데모&rsquo;로 기록되며 실제 발송 성공과 따로 집계합니다. 연락처와 메시지 본문은 저장하지 않으며 이 화면에서 어떤 정보도 수정하지 않습니다. 운영 전에 실제 발송 업체 연동으로 교체해야 합니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
+    <p th:text="${unavailableMessage}">조회 서비스를 준비 중입니다.</p>
+    <a th:href="@{/admin/notification-dispatches}" class="krds-btn medium secondary">다시 불러오기</a>
+  </div>
+  <section th:if="${unavailableMessage == null}" data-admin-notification-dispatches class="admin-consents"
+           th:attr="data-api-url=@{/api/admin/notification-dispatches},data-login-url=@{/login}">
+    <h2 class="consent-section-title">집계</h2>
+    <p data-stats-status role="status" aria-live="polite">통계를 준비하고 있습니다.</p>
+    <ul class="stat-cards" data-stats-list aria-label="발송 집계" aria-busy="true"></ul>
+
+    <h2 class="consent-section-title">기한 도래 발송 처리</h2>
+    <div class="table-filter-actions">
+      <button type="button" class="krds-btn medium primary" data-process-due disabled>재처리(기한 도래 건 처리 실행)</button>
+    </div>
+    <p>자동 스케줄러가 없어 기한이 된 발송 건을 관리자가 직접 1회 처리합니다. 실행 전에 확인을 거칩니다.</p>
+
+    <h2 class="consent-section-title">조회 조건</h2>
+    <form data-table-filters class="table-filters">
+      <div class="table-filter"><label for="nd-status">상태</label>
+        <select id="nd-status" name="status" class="krds-form-select"><option value="">전체</option><option value="PENDING">발송 대기</option><option value="SENDING">처리 중</option>
+          <option value="SENT">발송 성공</option><option value="DEMO_SENT">데모 완료(미발송)</option><option value="FAILED">재시도 대기</option><option value="GIVEN_UP">발송 포기</option></select></div>
+      <div class="table-filter"><label for="nd-channel">채널</label>
+        <select id="nd-channel" name="channel" class="krds-form-select"><option value="">전체</option><option value="ALIMTALK">알림톡</option><option value="SMS">문자</option></select></div>
+      <div class="table-filter"><label for="nd-kind">이벤트 종류</label>
+        <input id="nd-kind" name="eventKind" type="search" maxlength="64" class="krds-input" placeholder="예: REVIEW_ITEM_DECIDED (정확히 일치)"></div>
+      <div class="table-filter"><label for="nd-recipient">수신자 식별값</label>
+        <input id="nd-recipient" name="recipientMemberId" type="search" maxlength="255" class="krds-input" placeholder="정확히 일치"></div>
+      <div class="table-filter"><label for="nd-query">업무 발송 키 검색</label>
+        <input id="nd-query" name="q" type="search" maxlength="180" class="krds-input" placeholder="키 앞부분"></div>
+      <div class="table-filter"><label for="nd-from">생성일 시작</label>
+        <input id="nd-from" name="createdFrom" type="date" class="krds-input"></div>
+      <div class="table-filter"><label for="nd-to">생성일 종료</label>
+        <input id="nd-to" name="createdTo" type="date" class="krds-input"></div>
+      <div class="table-filter"><label for="nd-size">페이지당 표시</label>
+        <select id="nd-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
+        <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
+    </form>
+    <noscript><p class="consent-notice">목록을 조회하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
+    <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="발송 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table class="data-table" data-dispatch-table aria-busy="true"><caption>알림 발송 이력</caption><thead></thead><tbody></tbody></table>
+    </div>
+    <nav class="table-pagination" aria-label="목록 페이지">
+      <button type="button" class="krds-btn medium secondary" data-table-prev disabled>이전 페이지</button>
+      <span data-table-page>아직 조회하지 않았습니다.</span>
+      <button type="button" class="krds-btn medium secondary" data-table-next disabled>다음 페이지</button>
+    </nav>
+
+    <section data-detail hidden tabindex="-1" aria-labelledby="nd-detail-title">
+      <h2 id="nd-detail-title" class="consent-section-title">발송 상세와 시도 타임라인</h2>
+      <div data-detail-body></div>
+    </section>
+  </section>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js" integrity="sha384-kirKJf/CjHUoz4JUBezJfBvj6UXqOg2hiKVn+9in2eiT9+QZgjh9JPd2Dk9rx0DY" crossorigin="anonymous"></script>
+<footer th:replace="fragments :: footer"></footer>
+</body></html>

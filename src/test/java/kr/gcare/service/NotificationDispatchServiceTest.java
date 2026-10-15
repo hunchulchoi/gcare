@@ -130,6 +130,7 @@ public class NotificationDispatchServiceTest {
     }
 
     @Test public void disabledDefaultsFailClosedWithoutSendingOrThrowing() {
+        props.put("gcare.notification.sender","disabled");
         NotificationDispatchService.Summary summary=defaultService.processDue(base,10);
         assertEquals(1,summary.claimed);assertEquals(1,summary.notSent);assertEquals(0,summary.sent);
         Map<String,Object> attempt=jdbc.queryForMap("select * from gcare_notification_attempt");
@@ -192,6 +193,7 @@ public class NotificationDispatchServiceTest {
     }
 
     @Test public void processDueEndpointIsAdminOnlyAndCsrfProtected() throws Exception {
+        props.put("gcare.notification.sender","disabled");
         MockMvc mvc=webAppContextSetup(context).apply(springSecurity()).build();
         Authentication admin=member("dispatch-admin","Synthetic",MemberRole.ADMIN),caregiver=member("cg-1","Synthetic",MemberRole.CAREGIVER);
         mvc.perform(post("/api/admin/notification-dispatches/process-due").with(authentication(caregiver)).with(csrf())).andExpect(status().isForbidden());

@@ -36,6 +36,7 @@ public class NavigationCatalog {
             links.put("발송 템플릿 작성본","/admin/notification-templates");
             links.put("매칭 내역","/admin/match-requests");
             links.put("활동 실적·만족도·후기","/admin/activity-reviews");
+            links.put("알림 발송 이력","/admin/notification-dispatches");
             links.put("심사 만료자","/admin/review-expiries");
             links.put("돌보미 현황","/admin/caregivers");links.put("수요자 현황","/admin/care-users");
         }else if(role==MemberRole.CAREGIVER){

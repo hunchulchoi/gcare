@@ -6,6 +6,8 @@ public interface NotificationSender {
     boolean isEnabled();
     /** Sends one message. May throw; the pipeline treats an exception as a retryable failure. */
     SendResult send(SendRequest request);
+    /** True for the demo build: nothing is sent, no contact is resolved, and attempts are recorded as DEMO. Must be replaced before production. */
+    default boolean isDemo(){return false;}
 
     final class SendRequest {
         public final String dispatchId,channel,eventKind,recipientContact;public final int attemptNo;
@@ -19,10 +21,11 @@ public interface NotificationSender {
     }
 
     final class SendResult {
-        public enum Outcome { SENT, RETRYABLE_FAILURE, PERMANENT_FAILURE }
+        public enum Outcome { SENT, RETRYABLE_FAILURE, PERMANENT_FAILURE, DEMO }
         public final Outcome outcome;public final String code,message,vendorRef;
         private SendResult(Outcome outcome,String code,String message,String vendorRef){this.outcome=outcome;this.code=code;this.message=message;this.vendorRef=vendorRef;}
         public static SendResult sent(String vendorRef){return new SendResult(Outcome.SENT,"OK",null,vendorRef);}
+        public static SendResult demo(){return new SendResult(Outcome.DEMO,"DEMO",null,null);}
         public static SendResult retryable(String code,String message){return new SendResult(Outcome.RETRYABLE_FAILURE,code,message,null);}
         public static SendResult permanent(String code,String message){return new SendResult(Outcome.PERMANENT_FAILURE,code,message,null);}
     }

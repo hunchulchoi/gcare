@@ -7,7 +7,7 @@ import javax.persistence.*;
 /** Append-only record of one try of a dispatch. Never stores a contact number or message body. */
 @Entity @Table(name="gcare_notification_attempt",uniqueConstraints=@UniqueConstraint(name="uk_notification_attempt_no",columnNames={"dispatch_id","attempt_no"}))
 public class NotificationDispatchAttempt {
-    public static final String SENT="SENT",FAILED="FAILED",NOT_SENT="NOT_SENT";
+    public static final String SENT="SENT",FAILED="FAILED",NOT_SENT="NOT_SENT",DEMO="DEMO";
     @Id @Column(name="attempt_id",length=36,updatable=false) private String attemptId;
     @ManyToOne(optional=false,fetch=FetchType.LAZY) @JoinColumn(name="dispatch_id",nullable=false,updatable=false) private NotificationDispatch dispatch;
     @Column(name="attempt_no",nullable=false,updatable=false) private int attemptNo;
