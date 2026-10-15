@@ -25,6 +25,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
 
 @RunWith(SpringJUnit4ClassRunner.class)
 @WebAppConfiguration
@@ -134,6 +135,15 @@ public class WebBoundaryTest {
             .andExpect(content().string(containsString("돌보미 활동 절차")))
             .andExpect(content().string(containsString("최종 확정된 돌보미에게만")))
             .andExpect(content().string(containsString("데모 계정으로 둘러보기")));
+    }
+
+    @Test public void serviceGuideIsAnInfographicFlowWithDecorativeIconsAndTextSteps() throws Exception {
+        String html = mvc.perform(get("/")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String guide = html.substring(html.indexOf("id=\"service-guide\""), html.indexOf("id=\"home-trust-title\""));
+        assertTrue(guide.contains("class=\"flow\""));
+        assertEquals(10, guide.split("class=\"flow-icon\"", -1).length - 1);
+        assertEquals(10, guide.split("<svg aria-hidden=\"true\"", -1).length - 1);
+        assertTrue(guide.contains("flow-meet"));
     }
 
     @Test public void protectedPageRequiresLogin() throws Exception {

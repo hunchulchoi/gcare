@@ -172,16 +172,34 @@ textarea.krds-input { height: auto; min-height: 10rem; padding-block: var(--krds
 .home-section { display: flex; flex-direction: column; gap: var(--krds-gap-7); }
 .home-section h2 { font-size: var(--krds-pc-font-size-heading-large); }
 .home-section h3 { font-size: var(--krds-pc-font-size-heading-small); }
-.home-section p, .home-steps span { word-break: keep-all; }
+.home-section p { word-break: keep-all; }
 .home-lead { max-width: 64rem; font-size: var(--krds-pc-font-size-body-large); }
 .home-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: var(--krds-gap-5); list-style: none; margin: 0; padding: 0; }
 .home-cards li { display: flex; flex-direction: column; gap: var(--krds-gap-3); padding: var(--krds-padding-8); border: 1px solid var(--krds-light-color-border-gray-light); border-radius: var(--krds-radius-large2); background: var(--krds-light-color-surface-white); }
-.home-guides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 40rem), 1fr)); gap: var(--krds-gap-7); }
-.home-guide { display: flex; flex-direction: column; gap: var(--krds-gap-5); padding: var(--krds-padding-8); border-radius: var(--krds-radius-large2); background: var(--krds-light-color-surface-white); }
-.home-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--krds-gap-5); }
-.home-steps li { counter-increment: step; display: grid; grid-template-columns: 3.6rem 1fr; column-gap: var(--krds-gap-4); row-gap: var(--krds-gap-1); }
-.home-steps li::before { content: counter(step); grid-row: span 2; display: flex; align-items: center; justify-content: center; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--krds-light-color-button-primary-fill, #256ef4); color: #fff; font-weight: 700; }
-.home-steps span { color: var(--krds-light-color-text-subtle); }
+/* Service guide infographic: two role flows that meet at the matching step. */
+.flows { display: flex; flex-direction: column; gap: var(--krds-gap-5); }
+.flow-row { --flow-accent: var(--krds-light-color-text-primary, #256ef4); --flow-soft: var(--krds-light-color-surface-primary-subtler, #ecf2fe); display: flex; flex-direction: column; gap: var(--krds-gap-6); padding: var(--krds-padding-8); border-radius: var(--krds-radius-large2); background: var(--krds-light-color-surface-white); }
+.flow-caregiver { --flow-accent: var(--krds-light-color-text-success, #228738); --flow-soft: var(--krds-light-color-surface-success-subtler, #eaf6ec); }
+.flow-row h3 { display: flex; align-items: center; gap: var(--krds-gap-3); }
+.flow-role { padding: 0.2rem 1rem; border-radius: 99px; background: var(--flow-soft); color: var(--flow-accent); font-size: var(--krds-pc-font-size-body-small); }
+.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--krds-gap-5); }
+.flow li { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--krds-gap-2); text-align: center; }
+.flow li:not(:last-child)::after { content: ""; position: absolute; top: 3.6rem; left: calc(50% + 4.4rem); right: calc(-50% + 4.4rem - var(--krds-gap-5)); border-top: 2px dashed var(--flow-accent); opacity: .5; }
+.flow li:not(:last-child)::before { content: ""; position: absolute; top: calc(3.6rem - 0.5rem); right: calc(-50% + 4.4rem - var(--krds-gap-5)); border-left: 0.8rem solid var(--flow-accent); border-block: 0.5rem solid transparent; opacity: .7; }
+.flow-icon { display: flex; align-items: center; justify-content: center; width: 7.2rem; height: 7.2rem; margin-bottom: var(--krds-gap-2); border-radius: 50%; background: var(--flow-soft); color: var(--flow-accent); }
+.flow-no { color: var(--flow-accent); font-size: var(--krds-pc-font-size-body-small); font-weight: 700; }
+.flow-desc { color: var(--krds-light-color-text-subtle); font-size: var(--krds-pc-font-size-body-small); word-break: keep-all; }
+.flow-meet { display: flex; align-items: center; justify-content: center; gap: var(--krds-gap-4); margin: 0; font-weight: 700; }
+.flow-meet span:not([aria-hidden]) { padding: var(--krds-padding-2) var(--krds-padding-5); border: 1px solid var(--krds-light-color-border-gray-light); border-radius: 99px; background: var(--krds-light-color-surface-white); }
+.flow-meet span[aria-hidden] { font-size: 2.4rem; color: var(--krds-light-color-text-subtle); }
+@media (max-width: 1023px) {
+  .flow { grid-template-columns: 1fr; gap: var(--krds-gap-6); }
+  .flow li { display: grid; grid-template-columns: 5.6rem 1fr; column-gap: var(--krds-gap-5); align-items: start; text-align: left; }
+  .flow li > :not(.flow-icon) { grid-column: 2; }
+  .flow-icon { grid-row: span 3; width: 5.6rem; height: 5.6rem; margin: 0; }
+  .flow li:not(:last-child)::after { top: 5.6rem; left: 2.8rem; right: auto; bottom: calc(-1 * var(--krds-gap-6)); border-top: 0; border-left: 2px dashed var(--flow-accent); }
+  .flow li:not(:last-child)::before { display: none; }
+}
 .home-cta { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .home-cta > div:first-child { flex: 1 1 40rem; display: flex; flex-direction: column; gap: var(--krds-gap-3); }
 #service-guide { scroll-margin-top: var(--krds-padding-8); }
@@ -189,7 +207,7 @@ textarea.krds-input { height: auto; min-height: 10rem; padding-block: var(--krds
 @media (max-width: 767px) {
   .home-band { padding-block: var(--krds-padding-8); }
   .home-section h2 { font-size: var(--krds-mobile-font-size-heading-large); }
-  .home-cards li, .home-guide { padding: var(--krds-padding-6); }
+  .home-cards li, .flow-row { padding: var(--krds-padding-6); }
 }
 
 /* Caregiver profile form: sections, code checkbox groups, birth selects and unit suffix. */

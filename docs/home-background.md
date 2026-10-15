@@ -31,6 +31,13 @@ Use case: photorealistic-natural. Asset type: wide homepage hero background phot
 
 사용자 요청("첫화면에 서비스 안내 랜딩이 있어야 할것 같아")에 따라 홈 히어로 아래에 다음 구역을 추가했다. 문구는 AGENTS.md와 PRD에 확정된 규칙(승인·활동 돌보미만 검색, 확정 전 최대 3명 요청, 상세주소·아이 민감정보는 최종 확정 돌보미에게만 공개)만 사실로 적는다. 확정 순서, 바우처 지급, 취소 정책처럼 아직 정해지지 않은 정책은 적지 않는다.
 
-- 서비스 소개 카드 3개, 이용자(보호자) 이용 절차·돌보미 활동 절차 5단계(`#service-guide`, 히어로의 "이용 안내 보기"로 이동), 안심 이용 카드 3개, 데모 계정 안내와 로그인 버튼.
+- 서비스 소개 카드 3개, 이용자(보호자) 이용 절차·돌보미 활동 절차 5단계 인포그래픽(`#service-guide`, 히어로의 "이용 안내 보기"로 이동), 안심 이용 카드 3개, 데모 계정 안내와 로그인 버튼.
 - KRDS 토큰만 사용했다. 1440·820·390px에서 가로 넘침이 없음을 Chromium으로 확인했다.
 - 테스트: `WebBoundaryTest#homeIsAPublicServiceLandingWithGuidesForBothRoles` (RED: `#service-guide` 링크 없음으로 실패 → GREEN).
+
+### 이용 안내 인포그래픽 (2026-10-16)
+
+- 사용자 요청("이용안내는 인포그래픽으로 넣어줘")에 따라 두 역할의 절차를 아이콘 원·단계 번호·점선 화살표로 이은 흐름도로 바꿨다. 두 흐름 사이에 "매칭 요청 ⇄ 요청 승인·확정" 연결 표시를 둔다.
+- 아이콘은 직접 작성한 인라인 SVG(장식, `aria-hidden`)이고 단계 제목·설명은 텍스트 목록(`ol`)으로 유지해 화면 낭독기에서 읽힌다. 외부 아이콘 라이브러리를 추가하지 않았다.
+- 이용자는 KRDS primary 계열, 돌보미는 success 계열 토큰으로 구분한다. 1024px 미만에서는 세로 타임라인으로 바뀐다.
+- 테스트: `WebBoundaryTest#serviceGuideIsAnInfographicFlowWithDecorativeIconsAndTextSteps` (RED: 흐름도 구조 없음 → GREEN). Chromium 1440·820·390px 가로 넘침 0.
