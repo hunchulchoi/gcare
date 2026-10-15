@@ -221,14 +221,68 @@ public class CredentialApiTest {
         assertEquals("CREDENTIAL_INTEGRITY_FAILURE",error.getCode());
         assertEquals("QUARANTINED",jdbc.queryForObject("select scan_status from gcare_credential_doc where credential_id=?",String.class,id));
     }
-    @Test public void inspectionStreamsAuthenticatedBytesAndDoesNotReleaseQuarantine() throws Exception {
-        inspectionRoundTrip("stream: OK\0","AV_PASSED","QUARANTINED",0);
+    @Test public void validatedCleanScanReleasesQuarantineToClean() throws Exception {
+        inspectionRoundTrip("stream: OK\0","AV_PASSED","CLEAN",1);
+    }
+    @Test public void cleanFileIsNotInspectedAgainAndSameKeyReturnsOriginalResult() throws Exception {
+        String[] done=inspectionRoundTrip("stream: OK\0","AV_PASSED","CLEAN",1);String uri="/api/caregiver/credentials/versions/"+done[0]+"/inspections";
+        mvc.perform(post(uri).with(authentication(user)).with(csrf().asHeader()).header("Idempotency-Key",done[1])
+            .contentType("application/json").content("{\"expectedRevision\":0}"))
+            .andExpect(status().isOk()).andExpect(content().string(containsString(done[2])));
+        mvc.perform(post(uri).with(authentication(user)).with(csrf().asHeader()).header("Idempotency-Key",UUID.randomUUID().toString())
+            .contentType("application/json").content("{\"expectedRevision\":1}"))
+            .andExpect(status().isConflict()).andExpect(content().string(containsString("CREDENTIAL_INSPECTION_CLOSED")));
+        assertEquals(Integer.valueOf(1),jdbc.queryForObject("select count(*) from gcare_credential_inspection",Integer.class));
+        assertEquals("CLEAN",jdbc.queryForObject("select scan_status from gcare_credential_doc where credential_id=?",String.class,done[0]));
+    }
+    @Test public void stalePendingInspectionIsRecoveredOnceAndActivePendingBlocksDuplicates() throws Exception {
+        working();String id=upload(UUID.randomUUID().toString(),"synthetic.pdf").get("credentialId").asText();
+        policy.put("gcare.credential.scanner.policy-version","synthetic-v1");String firstKey=UUID.randomUUID().toString();
+        kr.gcare.persistence.credential.CredentialInspection first=inspectionTransactions.begin(user,id,firstKey,0);
+        assertEquals("CREDENTIAL_INSPECTION_PENDING",assertThrows(kr.gcare.service.CredentialFailure.class,
+            ()->inspectionTransactions.begin(user,id,UUID.randomUUID().toString(),0)).getCode());
+        policy.put("gcare.credential.scanner.pending-lease-ms","120000");
+        assertEquals("CREDENTIAL_INSPECTION_PENDING",assertThrows(kr.gcare.service.CredentialFailure.class,
+            ()->inspectionTransactions.begin(user,id,UUID.randomUUID().toString(),0)).getCode());
+        // Simulates a process that stopped after recording the start of the attempt.
+        Timestamp started=jdbc.queryForObject("select started_at from gcare_credential_inspection where inspection_id=?",Timestamp.class,first.getInspectionId());
+        jdbc.update("update gcare_credential_inspection set started_at=? where inspection_id=?",new Timestamp(started.getTime()-600000),first.getInspectionId());
+        String secondKey=UUID.randomUUID().toString();
+        kr.gcare.persistence.credential.CredentialInspection second=inspectionTransactions.begin(user,id,secondKey,0);
+        assertNotEquals(first.getInspectionId(),second.getInspectionId());assertFalse(second.isComplete());
+        Map<String,Object> abandoned=jdbc.queryForMap("select outcome,failure_code,finished_at from gcare_credential_inspection where inspection_id=?",first.getInspectionId());
+        assertEquals("SCANNER_UNAVAILABLE",abandoned.get("OUTCOME"));assertEquals("CREDENTIAL_INSPECTION_ABANDONED",abandoned.get("FAILURE_CODE"));assertNotNull(abandoned.get("FINISHED_AT"));
+        assertEquals("CREDENTIAL_INSPECTION_PENDING",assertThrows(kr.gcare.service.CredentialFailure.class,
+            ()->inspectionTransactions.begin(user,id,UUID.randomUUID().toString(),0)).getCode());
+        Map<String,Object> late=inspectionTransactions.finish(user,first.getInspectionId(),null,null);
+        assertEquals("SCANNER_UNAVAILABLE",late.get("outcome"));assertEquals("CREDENTIAL_INSPECTION_ABANDONED",late.get("failureCode"));
+        assertTrue(inspectionTransactions.begin(user,id,firstKey,0).isComplete());
+        assertEquals("SCANNER_UNAVAILABLE",inspectionTransactions.finish(user,second.getInspectionId(),null,"CREDENTIAL_SCANNER_UNAVAILABLE").get("outcome"));
+        assertFalse(inspectionTransactions.begin(user,id,UUID.randomUUID().toString(),0).isComplete());
+        assertEquals(Integer.valueOf(3),jdbc.queryForObject("select count(*) from gcare_credential_inspection",Integer.class));
+        assertEquals(Integer.valueOf(1),jdbc.queryForObject("select count(*) from gcare_credential_inspection where finished_at is null",Integer.class));
+        assertEquals("QUARANTINED",jdbc.queryForObject("select scan_status from gcare_credential_doc where credential_id=?",String.class,id));
+    }
+    @Test public void concurrentInspectionStartsForSameFileCreateOneAttempt() throws Exception {
+        working();String id=upload(UUID.randomUUID().toString(),"synthetic.pdf").get("credentialId").asText();
+        policy.put("gcare.credential.scanner.policy-version","synthetic-v1");
+        java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(4);
+        java.util.concurrent.CountDownLatch start=new java.util.concurrent.CountDownLatch(1);
+        try {
+            List<java.util.concurrent.Future<String>> results=new ArrayList<>();
+            for(int index=0;index<4;index++)results.add(pool.submit(()->{start.await();
+                try{inspectionTransactions.begin(user,id,UUID.randomUUID().toString(),0);return "STARTED";}
+                catch(kr.gcare.service.CredentialFailure failure){return failure.getCode();}}));
+            start.countDown();List<String> codes=new ArrayList<>();for(java.util.concurrent.Future<String> result:results)codes.add(result.get(10,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1,Collections.frequency(codes,"STARTED"));assertEquals(3,Collections.frequency(codes,"CREDENTIAL_INSPECTION_PENDING"));
+            assertEquals(Integer.valueOf(1),jdbc.queryForObject("select count(*) from gcare_credential_inspection",Integer.class));
+        } finally {pool.shutdownNow();}
     }
     @Test public void malwareResultRejectsFileAndAdvancesSelectedWorkingVersion() throws Exception {
         inspectionRoundTrip("stream: Synthetic-Signature FOUND\0","MALWARE_FOUND","REJECTED",1);
     }
-    private void inspectionRoundTrip(String reply,String outcome,String status,long revision) throws Exception {
-        working();String id=upload(UUID.randomUUID().toString(),"synthetic.pdf").get("credentialId").asText();
+    private String[] inspectionRoundTrip(String reply,String outcome,String status,long revision) throws Exception {
+        working();String id=upload(UUID.randomUUID().toString(),"synthetic.pdf").get("credentialId").asText();String key=UUID.randomUUID().toString();
         try(java.net.ServerSocket server=new java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))){
             java.util.concurrent.ExecutorService executor=java.util.concurrent.Executors.newSingleThreadExecutor();
             java.util.concurrent.Future<byte[]> received=executor.submit(()->{try(java.net.Socket socket=server.accept()){
@@ -244,7 +298,7 @@ public class CredentialApiTest {
             policy.put("gcare.credential.scanner.policy-version","synthetic-v1");
             try {
                 JsonNode result=json.readTree(mvc.perform(post("/api/caregiver/credentials/versions/"+id+"/inspections")
-                    .with(authentication(user)).with(csrf().asHeader()).header("Idempotency-Key",UUID.randomUUID().toString())
+                    .with(authentication(user)).with(csrf().asHeader()).header("Idempotency-Key",key)
                     .contentType("application/json").content("{\"expectedRevision\":0}"))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
                 assertEquals(outcome,result.get("outcome").asText());
@@ -253,6 +307,7 @@ public class CredentialApiTest {
                 assertEquals(status,jdbc.queryForObject("select scan_status from gcare_credential_doc where credential_id=?",String.class,id));
                 assertEquals(Long.valueOf(revision),jdbc.queryForObject("select revision from gcare_credential_doc where credential_id=?",Long.class,id));
                 assertEquals(Long.valueOf(1+revision),jdbc.queryForObject("select revision from gcare_profile_working where member_id=?",Long.class,"credential-owner"));
+                return new String[]{id,key,result.get("inspectionId").asText()};
             } finally {executor.shutdownNow();}
         }
     }

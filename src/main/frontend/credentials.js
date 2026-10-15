@@ -1,5 +1,5 @@
 import { appendFileField, fileSelectedLabel } from './file-transfer.js';
-const inspectionLabels={PENDING:'검사 진행 중',AV_PASSED:'악성파일 검사에서 탐지되지 않았습니다. 전체 검사 완료 전에는 사용할 수 없습니다.',MALWARE_FOUND:'악성파일이 탐지되어 차단했습니다.',OUTDATED:'파일 정보가 변경되어 결과를 적용하지 않았습니다.',POLICY_CHANGED:'검사 기준이 변경되어 결과를 적용하지 않았습니다.',AUTHORIZATION_CHANGED:'동의 또는 권한이 변경되어 결과를 적용하지 않았습니다.',INTEGRITY_FAILED:'파일 원본 검증에 실패했습니다.',FILE_VALIDATION_FAILED:'파일 형식 또는 이미지 한도 검증에 실패했습니다. 파일은 계속 격리 상태입니다.',SCANNER_UNAVAILABLE:'검사 서비스를 이용하지 못했습니다. 파일은 계속 격리 상태입니다.'};
+const inspectionLabels={PENDING:'검사 진행 중',AV_PASSED:'파일 검증과 악성파일 검사를 통과하여 검사 완료 상태로 전환했습니다.',MALWARE_FOUND:'악성파일이 탐지되어 차단했습니다.',OUTDATED:'파일 정보가 변경되어 결과를 적용하지 않았습니다.',POLICY_CHANGED:'검사 기준이 변경되어 결과를 적용하지 않았습니다.',AUTHORIZATION_CHANGED:'동의 또는 권한이 변경되어 결과를 적용하지 않았습니다.',INTEGRITY_FAILED:'파일 원본 검증에 실패했습니다.',FILE_VALIDATION_FAILED:'파일 형식 또는 이미지 한도 검증에 실패했습니다. 파일은 계속 격리 상태입니다.',SCANNER_UNAVAILABLE:'검사 서비스를 이용하지 못했습니다. 파일은 계속 격리 상태입니다.'};
 export function inspectionLabel(outcome){return typeof inspectionLabels[outcome]==='string'?inspectionLabels[outcome]:'검사 결과를 확인해 주세요.';}
 export function validateCredentialUpload(file,type,policy){if(!file||file.size===0)return '파일을 선택해 주세요.';if(!policy.documentTypes.includes(type))return '증빙 유형을 선택해 주세요.';if(file.size>policy.maxBytes)return '허용 파일 용량을 초과했습니다.';return null;}
 
@@ -84,7 +84,7 @@ export function registerCredentials(doc, dialog) {
           for(const [action,label,enabled] of [
             ['select',row.original.selected?'현재 선택':'현재 증빙으로 선택',!row.original.archived&&!row.original.selected&&policy.selectionAvailable&&policy.documentTypes.includes(row.original.documentType)],
             ['archive','보관 삭제',!row.original.archived&&policy.archiveAvailable],
-            ['inspect','검사 요청',!row.original.archived&&policy.inspectionAvailable],['history','검사 이력',true]]) {
+            ['inspect','검사 요청',!row.original.archived&&row.original.scanStatus==='QUARANTINED'&&policy.inspectionAvailable],['history','검사 이력',true]]) {
             const button=doc.createElement('button');button.type='button';button.className='krds-btn small tertiary';button.textContent=label;
             button.dataset.credentialAction=action;button.dataset.credentialId=row.original.credentialId;button.disabled=busy||needsReload||!enabled;
             button.setAttribute('aria-label',`${row.original.filename} · ${label}`);td.append(button);
@@ -238,7 +238,7 @@ export function registerCredentials(doc, dialog) {
       if(kind==='upload'){if(!policy.uploadAvailable)return;file=upload.elements.file.files[0];const problem=validateCredentialUpload(file,upload.elements.type.value,policy);if(problem){feedback.textContent=problem;return;}}
       else if(kind==='select'){if(!policy.selectionAvailable||!policy.documentTypes.includes(row.documentType)||row.archived||row.selected)return;selection=await request(`${root.dataset.apiUrl}/${encodeURIComponent(row.documentType)}/selection`);}
       else if(kind==='archive'&&(!policy.archiveAvailable||row.archived))return;
-      else if(kind==='inspect'&&(!policy.inspectionAvailable||row.archived))return;
+      else if(kind==='inspect'&&(!policy.inspectionAvailable||row.archived||row.scanStatus!=='QUARANTINED'))return;
       const title={upload:'새 증빙 버전을 업로드하시겠습니까?',select:'이 파일을 현재 증빙으로 선택하시겠습니까?',archive:'파일을 보관 삭제하시겠습니까?',inspect:'파일 검사를 요청하시겠습니까?'}[kind];
       if(!(await ask({title,text:kind==='upload'?file.name:row.filename,showCancelButton:true,confirmButtonText:kind==='inspect'?'검사 요청':'확인'}))?.isConfirmed||!active)return;
       let result;

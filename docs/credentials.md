@@ -65,7 +65,7 @@ GET/PUT /api/caregiver/credentials/{type}/selection을 제공한다. PUT JSON은
 
 DELETE /api/caregiver/credentials/versions/{id}는 강한 If-Match와 명시적 gcare.credential.deletion-mode=ARCHIVE를 요구한다. 미설정은 503, revision 불일치는 412다. 삭제는 archivedAt을 기록하고 현재 선택이면 해제하며 파일명/암호문/해시·버전·과거 제출 참조는 남긴다. 목록/상세에 archived/selected를 제공한다. 물리 파기·보존 기간·과거 심사 열람 정책은 확정하지 않았다.
 
-선택된 격리/보관/소유자·유형 불일치 파일은 프로필 신규 제출에 사용할 수 없다. 증빙 사용 동의는 일반 필수 동의와 별도로 검사한다. CLEAN은 향후 신뢰 검사 결과 연계용 기술 상태이며 현재 운영에서 설정하는 API/작업자는 없다. 테스트의 DB 직접 CLEAN 설정은 FK 경로를 확인하는 합성 fixture이며 실제 검사/안전 승인 증거가 아니다.
+선택된 격리/보관/소유자·유형 불일치 파일은 프로필 신규 제출에 사용할 수 없다. 증빙 사용 동의는 일반 필수 동의와 별도로 검사한다. CLEAN은 이 체크포인트 당시 운영에서 설정하는 경로가 없었다. 현재는 [ICARE-50 검사 통과 전환](#검사-통과-clean-전환미완료-검사-복구--icare-50)이 검사 결과 기록 시 설정한다. 테스트의 DB 직접 CLEAN 설정은 FK 경로를 확인하는 합성 fixture이며 실제 검사/안전 승인 증거가 아니다.
 
 프로필 제출은 선택된 파일 버전 FK를 gcare_profile_submission_credential에 보존한다. 내용은 복사하지 않고 파일 버전을 참조하며 파일 교체/보관 삭제로 이전 제출 조건을 바꾸지 않는다. cascade 삭제와 제출 후 참조 변경 메서드는 없다. Working payload 삭제는 선택 포인터를 지우고 기존 파일/제출 FK를 보존한다.
 
@@ -178,3 +178,53 @@ Tomcat 9.0.123·JDK 8의 실제 Part 파서·Spring MVC/Security/JPA에서 정�
 같은 컨테이너를 Orca 내장 브라우저에서 열어 실제 Thymeleaf/CDN/원본 모듈을 확인했다. 정상 PNG 등록 후 2→3행과 성공/검사 미완료 안내, file input 0개 및 “선택된 파일이 없습니다.” 상태를 확인했다. 3×2 PNG는 413 한도 안내·Swal 오류, 9바이트 PNG는 400 입력 안내·실제 POST 상태를 확인하고 모두 3행을 유지했다. 업로드 확인을 취소했을 때 관찰한 POST는 기존 400 한 건에서 증가하지 않았다. 브라우저 console 수집값은 0건이었다. 파일은 Orca upload로 실제 input에 지정하고 requestSubmit/Swal.clickConfirm/Swal.clickCancel으로 처리했으므로 OS 파일 선택기·마우스 클릭 검증으로 표현하지 않는다. 전체 모바일/접근성·지원 브라우저는 잔여다.
 
 처음 도구 컴파일은 CATALINA_BASE를 클래스 경로로 지정하여 Catalina 클래스 누락으로 실패했다. 프로세스 시작 전의 컴파일 실패였으며 설치 디렉터리의 기존 Tomcat jar로 수정 후 실행했다. 제품 변경이 없는 검수/합성 fixture 설정이므로 업무 TDD 신규 대상은 아니며 실제 HTTP/assert 검수로 증거를 추가했다. 기존 Java 180건/JS 86건/WAR 결과를 유지하며 테스트 건수를 새로 부풀리지 않는다. 운영 DB/JNDI/SSO·실제 AV·PDF/모든 프레임/메타데이터 전체 구조·CLEAN/다운로드/저장·보존/파기 정책과 자원 격리/부하 검수는 남아 있다. ICARE-12/3은 In Progress를 유지한다.
+
+## 검사 통과 CLEAN 전환·미완료 검사 복구 — ICARE-50
+
+감사에서 운영 코드에 증빙 파일을 `CLEAN`으로 바꾸는 경로가 없다는 점이 확인됐다. 테스트의 JDBC 직접 갱신만 CLEAN을 만들었으므로 운영에서는 증빙이 포함된 제출이 423으로 막히고 심사 승인(ICARE-13)도 진행할 수 없었다. 이번 체크포인트는 기존 본인 검사 요청 경로(`POST /api/caregiver/credentials/versions/{id}/inspections`)에 전환과 복구 규칙을 추가했다.
+
+### 파일 상태와 검사 시도 상태
+
+| 대상 | 상태 | 의미 |
+| --- | --- | --- |
+| 파일(`scan_status`) | `QUARANTINED` | 업로드 직후 기본값. 검사 미완료 또는 검사 실패 |
+| 파일 | `CLEAN` | 현재 파일 정책 검증과 ClamAV `stream: OK`를 모두 통과 |
+| 파일 | `REJECTED` | ClamAV가 악성 서명을 탐지 |
+| 검사 시도(`outcome`) | `PENDING` | 시작 기록 후 결과 미기록. 진행 중이거나 프로세스가 중단됨 |
+| 검사 시도 | `AV_PASSED` 외 | 최초 한 번만 기록되는 완료 결과 |
+
+- 결과 기록 트랜잭션은 Working 잠금 뒤 동의·파일 revision/해시/보관·정책 버전·probe 원본 식별을 다시 확인한다. 모두 일치하고 결과가 `MALWARE_NOT_FOUND`이면 `AV_PASSED`를 기록하고 파일을 `QUARANTINED`→`CLEAN`으로 바꾼다. 현재 선택 파일이면 Working 버전도 갱신하여 제출 가능 상태 변경을 알린다.
+- `FILE_VALIDATION_FAILED`·`INTEGRITY_FAILED`·`SCANNER_UNAVAILABLE`·`OUTDATED`·`POLICY_CHANGED`·`AUTHORIZATION_CHANGED`는 파일을 `QUARANTINED`로 유지하고 이력에 outcome/failureCode를 남긴다. `MALWARE_FOUND`는 기존 규칙대로 `REJECTED`다. 단순 재검사로 `REJECTED`를 해제하지 않는다.
+- `CLEAN`·`REJECTED` 파일에 새 키로 검사를 요청하면 409 `CREDENTIAL_INSPECTION_CLOSED`다. 같은 키 재시도는 기존 완료 결과를 그대로 반환한다. 반복 요청이 새 결과를 만들지 않는다.
+- 스캐너 미설정·연결 실패는 기존처럼 `SCANNER_UNAVAILABLE` 완료 이력이고 파일은 `QUARANTINED`다. 복구는 본인이 새 Idempotency-Key로 다시 검사를 요청하는 것이다.
+
+### 미완료(PENDING) 검사의 단일 실행과 복구
+
+- 검사 시작은 Working 행 잠금 안에서 같은 파일의 미완료 시도를 잠금 조회한다. 미완료 시도가 있으면 409 `CREDENTIAL_INSPECTION_PENDING`이고 새 시도를 만들지 않는다. 같은 파일의 동시 시작 4건에서 시도 1건만 생성됨을 확인했다. 기존 JVM 내 동시 검사 1건 제한(429)은 유지한다.
+- `gcare.credential.scanner.pending-lease-ms`(120000~86400000ms)를 설정하면 시작 시각이 이 시간보다 오래된 미완료 시도를 중단된 시도로 보고 `SCANNER_UNAVAILABLE` + failureCode `CREDENTIAL_INSPECTION_ABANDONED`로 한 번만 완료 처리한 뒤 새 시도를 만든다. 같은 키로 중단된 시도를 재요청하면 복구된 완료 결과를 반환한다. 최소값은 스캐너 timeout 상한 60000ms의 두 배로 정한 기술 하한이며 운영 값이 아니다.
+- 설정이 없으면 미완료 시도를 중단으로 추정하지 않고 계속 409로 막는다(fail closed). 형식·범위가 잘못된 값은 503 `CREDENTIAL_SCANNER_POLICY_UNAVAILABLE`이다.
+- 중단 처리된 시도의 원래 프로세스가 늦게 결과를 보내도 결과 기록은 최초 완료 결과를 반환하고 파일 상태를 바꾸지 않는다. 시작 시각은 DB에 저장된 값이며 인스턴스 간 시계 차이는 lease 값에 여유를 두어 흡수해야 한다.
+
+### 개발 가정(합의 필요)
+
+- 검사 실행 주체는 기존 구현과 같이 **돌보미 본인의 동기 검사 요청**이다. 업로드 시 자동 검사, 비동기 작업자/스케줄 재검사, 관리자 재검사 요청은 문서·코드에서 결정 근거를 찾지 못해 구현하지 않았다.
+- 파일 정책 검증과 AV 탐지 없음만으로 CLEAN을 부여한다. PDF는 시작 시그니처만 확인하며 문서 구조·활성 콘텐츠 검사는 하지 않는다. 이미지도 첫 프레임 디코딩만 한다. 이 수준을 격리 해제 기준으로 인정할지는 공단 보안 정책 합의가 필요하다.
+- 검사 서버 주소·TLS gateway·인증서는 외부 운영 정보다. 기존 설정이 없으면 스캐너는 작동하지 않고 CLEAN 전환도 일어나지 않는다. 임의 호스트나 기본값을 만들지 않았다.
+
+### 화면
+
+목록 상태 `CLEAN`은 기존 표기 “검사 완료”를 사용한다. 검사 요청 버튼은 미보관 `QUARANTINED` 파일에만 활성화한다. 결과 안내와 이력 필터의 `AV_PASSED` 표기를 검사 완료 전환 의미로 바꿨다.
+
+### TDD 기록
+
+- RED: `./mvnw -B -q -Dtest=CredentialApiTest test` 24건 중 4건 실패. AV 통과 후 `QUARANTINED` 유지(기대 CLEAN), CLEAN 파일 재검사 허용, 미완료 시도 중 새 시도 허용(`CREDENTIAL_INSPECTION_PENDING` 미발생), 동시 시작 4건 모두 생성(기대 1). JS `node --test tools/credentials.test.mjs`에서 AV_PASSED 안내가 “사용할 수 없습니다”를 포함하는 실패 확인.
+- 처음 GREEN 시도에서 중단 시도 복구 테스트가 실패했다. 테스트가 JDBC로 기록한 시각과 Hibernate `jdbc.time_zone=UTC` 저장 시각의 기준이 달랐다. 테스트가 저장된 값을 읽어 10분 전으로 이동하도록 수정했다. 제품 코드 원인은 아니었다.
+- GREEN: `CredentialApiTest` 24건, `CredentialFileValidationTest` 11건, `ClamavScannerTest` 4건 통과. `npm run -s test:ui` 102건 통과. JDK 8 `./mvnw -B verify` 348건 중 다른 작업자 소유의 기존 실패 `WebBoundaryTest.adminSitemapIncludesImplementedAdminRoutesAndPendingFunctions` 1건 외 통과.
+- 검사 서버는 루프백 합성 Socket 서버이며 실제 ClamAV 엔진·EICAR·원격 TLS gateway·운영 DB의 잠금 동작은 미검증이다. H2 메모리 DB의 비관적 잠금으로 동시 시작을 확인했다.
+
+### 남은 작업
+
+- 관리자(심사)·본인 CLEAN 파일 열람/다운로드 API와 화면(다음 체크포인트).
+- PDF 구조·활성 콘텐츠 검사, 이미지 전체 프레임/메타데이터 검사.
+- 업로드 직후 자동 검사 또는 비동기 작업자, 본인이 다시 오지 않는 미완료 파일의 일괄 재검사 주체 합의.
+- 실제 ClamAV/TLS gateway·서명 갱신·운영 DB 잠금/다중 인스턴스 검수.
