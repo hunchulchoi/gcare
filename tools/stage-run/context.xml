@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Context>
+  <WatchedResource>WEB-INF/web.xml</WatchedResource>
+  <Resource name="jdbc/gcare" auth="Container" type="javax.sql.DataSource"
+            driverClassName="org.postgresql.Driver"
+            url="jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}"
+            username="${POSTGRES_USER}" password="${POSTGRES_PASSWORD}"
+            maxTotal="10" maxIdle="3" maxWaitMillis="10000" validationQuery="select 1"/>
+</Context>

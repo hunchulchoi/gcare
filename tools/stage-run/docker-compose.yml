@@ -1,0 +1,17 @@
+name: gcare-stage
+services:
+  clamav:
+    image: clamav/clamav-debian:1.4
+    ports: ["127.0.0.1:18080:8080"]
+  tomcat:
+    image: tomcat:9.0-jdk8-temurin
+    network_mode: "service:clamav"
+    depends_on: [clamav]
+    env_file:
+      - ${GCARE_REPO}/.env
+      - ${GCARE_STAGE_APP_ENV}
+    volumes:
+      - ./postgresql-42.7.4.jar:/usr/local/tomcat/lib/postgresql-42.7.4.jar:ro
+      - ./context.xml:/usr/local/tomcat/conf/context.xml:ro
+      - ./setenv.sh:/usr/local/tomcat/bin/setenv.sh:ro
+      - ${GCARE_REPO}/target/gcare.war:/usr/local/tomcat/webapps/gcare.war:ro
