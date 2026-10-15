@@ -20,19 +20,24 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class NotificationDispatchService {
-    public static final class Summary { public int claimed,sent,retrying,givenUp,notSent,demo; }
+    public static final class Summary { public int claimed,sent,retrying,givenUp,notSent,demo,deferred; }
     private static final class Claimed { String dispatchId,channel,recipient,eventKind;int attemptCount; }
     private static final class Outcome { String result,code,message,vendorRef;boolean counted,permanent; }
 
     private final TransactionTemplate tx;private final NotificationDispatchRepository repository;private final Environment environment;
-    private final AccessPolicy access;private final NotificationSender sender;private final NotificationContactResolver resolver;
+    private final AccessPolicy access;private final NotificationSender sender;private final NotificationContactResolver resolver;private final NoticeQuietHours quietHours;
 
     @Autowired public NotificationDispatchService(PlatformTransactionManager tm,NotificationDispatchRepository repository,Environment environment,AccessPolicy access,
-            ObjectProvider<NotificationSender> sender,ObjectProvider<NotificationContactResolver> resolver) {
-        this(tm,repository,environment,access,sender.getIfAvailable(),resolver.getIfAvailable());
+            ObjectProvider<NotificationSender> sender,ObjectProvider<NotificationContactResolver> resolver,ObjectProvider<NoticeQuietHours> quietHours) {
+        this(tm,repository,environment,access,sender.getIfAvailable(),resolver.getIfAvailable(),quietHours.getIfAvailable());
     }
     public NotificationDispatchService(PlatformTransactionManager tm,NotificationDispatchRepository repository,Environment environment,AccessPolicy access,
             NotificationSender sender,NotificationContactResolver resolver) {
+        this(tm,repository,environment,access,sender,resolver,null);
+    }
+    public NotificationDispatchService(PlatformTransactionManager tm,NotificationDispatchRepository repository,Environment environment,AccessPolicy access,
+            NotificationSender sender,NotificationContactResolver resolver,NoticeQuietHours quietHours) {
+        this.quietHours=quietHours!=null?quietHours:new ConfiguredNoticeQuietHours(environment);
         this.tx=new TransactionTemplate(tm);this.repository=repository;this.environment=environment;this.access=access;
         this.sender=sender!=null?sender:new NotificationSender() {
             public boolean isEnabled(){return false;}
@@ -57,9 +62,18 @@ public class NotificationDispatchService {
         Summary summary=new Summary();
         for(final String id:ids) {
             Claimed claimed=in(() -> claim(id,now));if(claimed==null)continue;
-            summary.claimed++;settle(claimed,deliver(claimed),now,summary);
+            summary.claimed++;if(defer(claimed,now,summary))continue;settle(claimed,deliver(claimed),now,summary);
         }
         return summary;
+    }
+
+    /** Reminder notices (next-day and manual) are not sent in quiet hours: the claim is returned to PENDING until the next allowed time, with no attempt recorded or counted. */
+    private boolean defer(final Claimed c,final Date now,Summary summary) {
+        if(!"ACTIVITY_REPORT_REMINDER".equals(c.eventKind)&&!"SATISFACTION_REVIEW_REMINDER".equals(c.eventKind))return false;
+        if(quietHours.allowedAt(now.toInstant()))return false;
+        final Date next=Date.from(quietHours.nextAllowed(now.toInstant()));
+        in(() -> {repository.find(c.dispatchId).settle(NotificationDispatch.PENDING,c.attemptCount,next,"QUIET_HOURS",null,now);return null;});
+        summary.deferred++;return true;
     }
 
     /** Finds or creates the dispatch for (event, recipient, channel). Safe to call concurrently and repeatedly. */

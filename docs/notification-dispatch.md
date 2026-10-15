@@ -139,6 +139,8 @@
 
 프로젝트에 스케줄러가 없어 `@Scheduled`를 추가하지 않았다. 관리자 전용 `POST /api/admin/notification-dispatches/process-due?limit=50`(CSRF 필요, limit 1~100)이 `processDue`를 1회 실행하고 `claimed/sent/retrying/givenUp/notSent` 건수를 반환한다. 주기 실행은 운영 환경 스케줄러(예: 서버 cron의 관리자 호출, 또는 승인된 `@Scheduled`)로 별도 결정한다.
 
+- 야간 제한(ICARE-33): `ACTIVITY_REPORT_REMINDER`, `SATISFACTION_REVIEW_REMINDER`는 `gcare.notice.quiet-hours`(기본 `21:00-08:00`, 임의 기본값) 동안 발송하지 않고 시도 횟수 없이 제한 종료 시각으로 미룬다. [익일 안내 §5.1](next-day-notices.md)
+
 ### 6.4 남은 일 · 합의 필요
 
 - 업체·프로토콜·템플릿 승인 후 `NotificationSender` 구현, 연락처 출처 확정 후 `NotificationContactResolver` 구현(둘 다 미결정).

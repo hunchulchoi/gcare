@@ -184,6 +184,24 @@ public class NotificationDispatchServiceTest {
         assertFalse(new NotificationSender.SendRequest("d",1,"SMS","K",CONTACT).toString().contains(CONTACT));
     }
 
+    private static Date seoul(int d,int h,int m){return Date.from(java.time.LocalDateTime.of(2030,1,d,h,m).atZone(java.time.ZoneId.of("Asia/Seoul")).toInstant());}
+    @Test public void reminderDispatchesInQuietHoursAreDeferredWithoutAttemptAndSentWhenAllowed() {
+        jdbc.update("update gcare_notification_event set event_kind='ACTIVITY_REPORT_REMINDER'");
+        Date night=seoul(2,22,30),morning=seoul(3,8,0);
+        FakeSender sender=new FakeSender();NotificationDispatchService service=service(sender,true,CONTACT);
+        NotificationDispatchService.Summary deferred=service.processDue(night,10);
+        assertEquals(1,deferred.deferred);assertEquals(0,deferred.sent);assertEquals(0,sender.calls.get());
+        assertEquals(0,count("gcare_notification_attempt"));
+        Map<String,Object> row=jdbc.queryForMap("select * from gcare_notification_dispatch");
+        assertEquals("PENDING",row.get("STATUS"));assertEquals(0,((Number)row.get("ATTEMPT_COUNT")).intValue());
+        assertEquals(0,service.processDue(plusMinutes(morning,-1),10).claimed);
+        assertEquals(1,service.processDue(morning,10).sent);assertEquals(1,sender.calls.get());
+    }
+    @Test public void nonReminderDispatchesAreNotDeferredByQuietHours() {
+        FakeSender sender=new FakeSender();
+        assertEquals(1,service(sender,true,CONTACT).processDue(seoul(2,22,30),10).sent);
+    }
+
     @Test public void staleClaimsAreReleasedForRetryWithoutCountingAnAttempt() {
         final String id=jdbc.queryForObject("select dispatch_id from gcare_notification_dispatch",String.class);
         assertEquals(Integer.valueOf(1),new org.springframework.transaction.support.TransactionTemplate(tm).execute(status -> repository.claim(id,base)));

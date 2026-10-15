@@ -115,12 +115,26 @@ WHERE mr.status = 'CONFIRMED'
 | 실발송 | 데모 발송기만 있으며 실제 문자·알림톡은 보내지 않는다. 링크는 `/caregiver/match-requests`, `/user/match-requests` 목록으로 안내 |
 
 정책·운영 결정 대기 (구현하지 않음):
-- **발송 시각**: 실행 시점에 바로 이벤트를 만든다. 익일 10:00 같은 고정 시각, `careEndAt + 24시간` 중 무엇인지는 미합의다.
-- **야간 발송 제한**: 20:00~08:00 제한과 주말·공휴일 유예는 구현하지 않았다.
+- **발송 시각**: 관리자 API는 호출 시점에 바로 이벤트를 만든다. 익일 10:00 같은 고정 시각, `careEndAt + 24시간` 중 무엇인지는 미합의이며 10:00은 임의 기본값이다.
+- **야간 발송 제한**: 21:00~08:00 미룸은 임의 기본값이다. 주말·공휴일 유예는 구현하지 않았다.
 - **복수일 기준**: `careEndAt` 날짜를 종료일로 보는 것은 개발 가정이다. 일별 발송과 최종 종료일 발송 중 선택은 미합의다.
 - **스케줄러**: 이 빌드에는 스케줄러가 없다. 하루 한 번 위 API를 호출하는 cron은 운영 결정 사항이며 호출 시각·계정·재시도는 정하지 않았다. 호출이 누락되면 `date`를 지정해 다시 호출하면 된다(중복 없음).
 - **N차 독려(3일·7일)와 최종 마감**: 원문에 없는 범위 외 후보로 남기고 구현하지 않았다.
 - **채널 대체 발송, 템플릿 문안**: ICARE-42/템플릿 관리 범위다.
+
+### 5.1 정책 인터페이스
+
+정책이 합의되지 않은 부분은 인터페이스로 분리하고 임의 기본 구현을 두었다. 협의 결과가 나오면 구현체나 설정값만 바꾼다. 임의 결정 목록은 [정책 협의 항목 §1](policy-consultation.md)에 있다.
+
+| 인터페이스 | 역할 | 기본 구현 | 설정 키 (기본값) |
+|---|---|---|---|
+| `NextDayNoticeSchedule` | 실행 시각(`nextRunAt`)과 실행 기준일(`runDate`) | `ConfiguredNextDayNoticeSchedule`: 매일 지정 시각, Asia/Seoul | `gcare.notice.next-day.run-time` (`10:00`) |
+| `NoticeQuietHours` | 발송 시간대(`allowedAt`, `nextAllowed`) | `ConfiguredNoticeQuietHours`: 시작~종료 구간 발송 금지, 자정을 넘길 수 있음. 시작=종료이면 제한 없음 | `gcare.notice.quiet-hours` (`21:00-08:00`) |
+| `NextDayBasisPolicy` | 돌봄 종료 시각이 속하는 안내 기준일 | `DayAfterCareEndBasisPolicy`: 돌봄 종료일(`careEndAt`)의 다음 날 | 없음 |
+
+- 스케줄러는 만들지 않았다. 나중에 스케줄러가 `NextDayNoticeService.runScheduled(now)`를 호출하면 `schedule.runDate(now)` 기준일로 기존 처리 로직을 실행한다(관리자 인증 없음, HTTP로 노출하지 않음). 관리자 처리 API 응답에는 다음 실행 예정 시각 `nextRunAt`이 추가된다.
+- 야간 제한은 `ACTIVITY_REPORT_REMINDER`, `SATISFACTION_REVIEW_REMINDER` 발송에만 적용한다. 제한 시간에 발송 대상이 된 전달은 시도 기록과 시도 횟수 없이 `PENDING`으로 돌아가고 `nextAttemptAt`이 제한 종료 시각으로 바뀐다. 다른 알림 종류는 영향이 없다. 설정값이 잘못되면 기본값을 쓴다.
+- 이 값들은 합의된 정책이 아니다.
 
 ---
 
