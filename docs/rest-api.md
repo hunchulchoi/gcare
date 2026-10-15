@@ -138,7 +138,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 
 ## 매칭 요청 — ICARE-21 (구현됨)
 
-돌보미별 매칭 요청 `POST /api/match-requests` 및 본인 요청 목록 `GET /api/match-requests`는 `persistence` 프로필에 구현되었으며, 동일 자녀·동일 일정 기준 활성 요청 최대 3명 제한·불변 사본(`CareDemandSnapshot`) 참조 등 개발 규칙은 [매칭 정책 구현 가정 v0](matching-policy-draft.md#구현-가정-v0--최대-3명-요청-icare-21-2026-10-14)을 적용했다.
+돌보미별 매칭 요청 `POST /api/match-requests` 및 본인 요청 목록 `GET /api/match-requests`는 `persistence` 프로필에 구현되었으며, 동일 자녀·동일 일정 기준 활성 요청 최대 3명 제한·불변 사본(`CareDemandSnapshot`) 참조 등 개발 규칙은 [매칭 정책 구현 가정 v0](matching-policy-draft.md#구현-가정-v0--최대-3명-요청-icare-21-2026-10-14)을 적용했다. 대상 돌보미가 최근 심사된 제출본의 모든 현재 항목에서 유효한 `APPROVE`를 받지 않았거나 존재하지 않으면 409 `MATCH_CAREGIVER_NOT_ELIGIBLE`이다([ICARE-49 계약](match-requests.md#대상-돌보미-승인-검증--icare-49)).
 
 본인 요청 취소 `POST /api/match-requests/{matchRequestId}/cancel`(본문 없음)이 구현되어 `REQUESTED` 상태의 요청을 `CANCELLED`로 원자적 전이하고 점유 슬롯을 즉시 반환한다(성공 200 및 슬롯 재계산, 타인/부재 404 `MATCH_REQUEST_NOT_FOUND`, 취소 불가 상태 409 `MATCH_NOT_CANCELLABLE`). 상세 영속성·REST 계약은 [매칭 요청 계약](match-requests.md)을 따른다.
 
@@ -161,7 +161,7 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 이용자의 매칭 확정 `POST /api/match-requests/{matchRequestId}/confirm` 및 돌보미의 매칭 확정 `POST /api/caregiver/match-requests/{matchRequestId}/confirm`(본문 없음)이 `persistence` 프로필에 구현되었다.
 - **접근·인가**: 이용자는 `/api/match-requests/**` USER URL ACL 및 본인 소유권을, 돌보미는 `/api/caregiver/**` CAREGIVER URL ACL 및 본인 `caregiverId`를 검사하며, 양측 모두 최신 필수 동의와 CSRF 토큰을 요구한다(미인증 401, 권한 부재/동의 미충족 403 `ACCESS_DENIED`, 타인/미존재 404 `MATCH_REQUEST_NOT_FOUND`, 잘못된 UUID 400).
 - **상태 및 전이**: `REQUESTED` 또는 `APPROVED` 상태에서 호출 가능하며(CANCELLED 등은 409 `MATCH_NOT_CONFIRMABLE`), 어느 쪽이 먼저 증거를 제출해도 된다. 첫 번째 호출은 현재 상태를 유지하며 `userConfirmed` 또는 `caregiverConfirmed` 증거와 시각을 기록한다. 두 번째 호출 시 양측 증거가 충족되어 `CONFIRMED`로 원자적 전이하고 `confirmedAt`을 기록한다. 이미 보존된 증거의 동일 당사자 재전송은 200 성공 및 기존 상태/시각을 유지한다.
-- **원자적 일정 점유 및 충돌 방지**: 두 번째 확정으로 `CONFIRMED` 전이 시 `MatchConfirmedSchedule`의 `(caregiverId, careStartAt, careEndAt)` unique 제약을 통해 정확히 같은 일정의 중복 점유를 원자적으로 차단한다. 이미 확정된 일정과 겹치면 409 `MATCH_SCHEDULE_CONFLICT`를 반환하고 실패한 전이의 모든 증거·상태를 롤백한다.
+- **원자적 일정 점유 및 충돌 방지**: 두 번째 확정으로 `CONFIRMED` 전이 시 `MatchConfirmedSchedule`의 `(caregiverId, careStartAt, careEndAt)` unique 제약을 통해 정확히 같은 일정의 중복 점유를 원자적으로 차단한다. 이미 확정된 일정과 겹치면 409 `MATCH_SCHEDULE_CONFLICT`를 반환하고 실패한 전이의 모든 증거·상태를 롤백한다. 요청의 자녀 중 하나라도 같은 일정(시작·종료 정확 동등)에 이미 `CONFIRMED` 요청이 있으면 돌보미가 달라도 409 `MATCH_ALREADY_CONFIRMED`를 반환하고 같은 방식으로 롤백한다(ICARE-48).
 - **응답 및 비민감 원칙**: 성공은 200과 비민감 view 필드, 양측 증거 플래그(`userConfirmed`, `caregiverConfirmed`), 증거 시각(`userConfirmedAt`, `caregiverConfirmedAt`, `confirmedAt`), `sensitiveAccessAvailable`를 반환하며 `Cache-Control: no-store`다. `sensitiveAccessAvailable`는 오직 확정된 당해 돌보미 본인이 최종 확정을 완료한 경우에만 `true`로 설정되며(이용자 확정 응답은 항상 `false`), 암호문 복호화는 수행하지 않는다(ICARE-10). 상세주소·아이 민감정보·소유자 연락처는 복호화하거나 공개하지 않는다.
 - 상세 계약과 검증은 [매칭 정책 초안 — 양측 확정](matching-policy-draft.md#구현-가정-v0--양측-확정-icare-24-a-2026-10-14) 및 [매칭 요청 계약](match-requests.md#양측-확정--icare-24-a)을 따른다.
 

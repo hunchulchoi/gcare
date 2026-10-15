@@ -25,6 +25,7 @@ public class MatchRequestService {
         String owner=owner(auth);validate(input,owner);consents.requireRequiredConsents(auth);
         List<Object[]> source=repository.snapshot(input.demandSnapshotId,owner);
         if(source.isEmpty())throw new MatchRequestFailure(404,"DEMAND_SNAPSHOT_NOT_FOUND");
+        requireEligibleCaregiver(input.caregiverId);
         long[] schedule=schedule((String)source.get(0)[1]);
         List<Object[]> copies=repository.childReferences(input.demandSnapshotId);
         if(copies.isEmpty()||copies.size()>100)throw new MatchRequestFailure(503,"MATCH_SNAPSHOT_UNAVAILABLE");
@@ -108,6 +109,9 @@ public class MatchRequestService {
             throw new MatchRequestFailure(409,"MATCH_NOT_CONFIRMABLE");
         if(!(caregiverSide?request.isCaregiverConfirmed():request.isUserConfirmed())) {
             boolean completes=caregiverSide?request.isUserConfirmed():request.isCaregiverConfirmed();
+            // Child locks taken above serialize final confirmations of the same child across caregivers.
+            if(completes)for(Object[] count:repository.counts(childIds,request.getCareStartAt(),request.getCareEndAt()))
+                if("CONFIRMED".equals(count[1]))throw new MatchRequestFailure(409,"MATCH_ALREADY_CONFIRMED");
             if(completes&&repository.hasConfirmedSchedule(request.getCaregiverId(),request.getCareStartAt(),request.getCareEndAt()))
                 throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
             request.confirmEvidence(caregiverSide);
@@ -193,6 +197,14 @@ public class MatchRequestService {
             throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
         if(input.caregiverId==null||!input.caregiverId.matches("[A-Za-z0-9][A-Za-z0-9._@:-]{0,254}")||owner.equals(input.caregiverId))
             throw new MatchRequestFailure(400,"INVALID_MATCH_CAREGIVER");
+    }
+    /** Development assumption v0: every current decision of the latest reviewed submission is APPROVE and valid today; one code avoids existence disclosure. */
+    private void requireEligibleCaregiver(String caregiver) {
+        List<Object[]> decisions=repository.currentReviewDecisions(caregiver);String today=java.time.LocalDate.now().toString();
+        boolean eligible=!decisions.isEmpty();
+        for(Object[] decision:decisions)if(!"APPROVE".equals(decision[0])||decision[1]!=null&&today.compareTo((String)decision[1])<0
+                ||decision[2]!=null&&today.compareTo((String)decision[2])>0)eligible=false;
+        if(!eligible)throw new MatchRequestFailure(409,"MATCH_CAREGIVER_NOT_ELIGIBLE");
     }
     private long[] schedule(String payload) {
         try{JsonNode node=new ObjectMapper().readTree(payload);JsonNode start=node.get("careStartAt"),end=node.get("careEndAt");

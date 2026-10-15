@@ -9,7 +9,7 @@ import kr.gcare.config.*;
 import kr.gcare.persistence.consent.ConsentState;
 import kr.gcare.security.MemberRole;
 import kr.gcare.service.ConsentService;
-import kr.gcare.support.PersistenceTestConfig;
+import kr.gcare.support.*;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,7 +35,7 @@ public class MatchRequestApiTest {
     @Autowired private WebApplicationContext context;
     @Autowired private DataSource dataSource;
     @Autowired private ConsentService consents;
-    private MockMvc mvc; private JdbcTemplate jdbc;
+    private MockMvc mvc; private JdbcTemplate jdbc; private ApprovedCaregiverFixture caregivers;
     private final ObjectMapper json=new ObjectMapper();
     private final Authentication user=member("match-owner","Test",MemberRole.USER);
     @Before public void setup() {
@@ -49,6 +49,7 @@ public class MatchRequestApiTest {
         Map<String,Object> policy=new HashMap<>();policy.put("gcare.demand.required-fields","NONE");
         policy.put("gcare.child.required-fields","NONE");
         ((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().addFirst(new MapPropertySource("match-test-policy",policy));
+        caregivers=new ApprovedCaregiverFixture(context,jdbc);caregivers.clearData();
         mvc=webAppContextSetup(context).apply(springSecurity()).build();
     }
     @After public void cleanup() {
@@ -56,6 +57,7 @@ public class MatchRequestApiTest {
         for(String table:Arrays.asList("gcare_match_confirmed_schedule","gcare_match_event","gcare_match_request_child","gcare_match_request","gcare_demand_child_snapshot","gcare_care_demand_snapshot","gcare_demand_child","gcare_care_demand","gcare_child"))
             if(!jdbc.queryForList("select table_name from information_schema.tables where table_name=?",table.toUpperCase(Locale.ROOT)).isEmpty())jdbc.update("delete from "+table);
         if(context!=null)((ConfigurableEnvironment)context.getEnvironment()).getPropertySources().remove("match-test-policy");
+        if(caregivers!=null){caregivers.cleanup();caregivers=null;}
     }
     private String child() throws Exception {return child(user);}
     private String child(Authentication actor) throws Exception {
@@ -74,6 +76,12 @@ public class MatchRequestApiTest {
         return jdbc.queryForObject("select demand_snapshot_id from gcare_care_demand_snapshot where demand_id=?",String.class,id);
     }
     private MvcResult request(Authentication actor,String snapshot,String caregiver,int expected) throws Exception {
+        if(eligibleTarget(actor,caregiver))caregivers.approve(caregiver);return rawRequest(actor,snapshot,caregiver,expected);
+    }
+    private boolean eligibleTarget(Authentication actor,String caregiver) {
+        return caregiver!=null&&caregiver.matches("[A-Za-z0-9][A-Za-z0-9._@:-]{0,254}")&&!caregiver.equals(((kr.gcare.security.MemberPrincipal)actor.getPrincipal()).getMemberId());
+    }
+    private MvcResult rawRequest(Authentication actor,String snapshot,String caregiver,int expected) throws Exception {
         Map<String,Object> body=new LinkedHashMap<>();body.put("demandSnapshotId",snapshot);body.put("caregiverId",caregiver);
         return mvc.perform(post("/api/match-requests").with(authentication(actor)).with(csrf()).contentType("application/json").content(json.writeValueAsString(body)))
             .andExpect(status().is(expected)).andReturn();
@@ -206,6 +214,30 @@ public class MatchRequestApiTest {
             .andExpect(status().isNotAcceptable());
         assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_request",Integer.class).intValue());
         request(user,UUID.randomUUID().toString(),"caregiver-a",404);
+    }
+    private void notEligible(String snapshot,String caregiver) throws Exception {
+        code(rawRequest(user,snapshot,caregiver,409),"MATCH_CAREGIVER_NOT_ELIGIBLE");
+        assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_request where caregiver_id=?",Integer.class,caregiver).intValue());
+    }
+    @Test public void requestRejectsUnknownUnreviewedRejectedSupplementAndExpiredCaregivers() throws Exception {
+        String snapshot=snapshot(child());java.time.LocalDate today=java.time.LocalDate.now();
+        notEligible(snapshot,"unknown-caregiver");
+        caregivers.resubmit("unreviewed-caregiver");notEligible(snapshot,"unreviewed-caregiver");
+        caregivers.approve("rejected-caregiver");caregivers.decide("rejected-caregiver","REJECT",null,null);notEligible(snapshot,"rejected-caregiver");
+        caregivers.decide("supplement-caregiver","SUPPLEMENT",null,null);notEligible(snapshot,"supplement-caregiver");
+        caregivers.decide("expired-caregiver","APPROVE","2000-01-01",today.minusDays(1).toString());notEligible(snapshot,"expired-caregiver");
+        caregivers.decide("future-caregiver","APPROVE",today.plusDays(1).toString(),"2999-12-31");notEligible(snapshot,"future-caregiver");
+        caregivers.approve("partial-caregiver");caregivers.decide("partial-caregiver","match-extra","REJECT",null,null);notEligible(snapshot,"partial-caregiver");
+        caregivers.decide("today-caregiver","APPROVE",today.toString(),today.toString());
+        rawRequest(user,snapshot,"today-caregiver",201);
+        assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_request",Integer.class).intValue());
+    }
+    @Test public void reviewedApprovalStaysEffectiveWhileNewerSubmissionAwaitsReview() throws Exception {
+        String snapshot=snapshot(child());caregivers.approve("resubmitting-caregiver");caregivers.resubmit("resubmitting-caregiver");
+        rawRequest(user,snapshot,"resubmitting-caregiver",201);
+        caregivers.decide("resubmitting-caregiver","REJECT",null,null);
+        code(rawRequest(user,snapshot(child()),"resubmitting-caregiver",409),"MATCH_CAREGIVER_NOT_ELIGIBLE");
+        assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_request",Integer.class).intValue());
     }
     private MvcResult cancel(Authentication actor,String id,int expected) throws Exception {
         return mvc.perform(post("/api/match-requests/"+id+"/cancel").with(authentication(actor)).with(csrf()))
@@ -574,6 +606,37 @@ public class MatchRequestApiTest {
             assertEquals(3,jdbc.queryForObject("select count(*) from gcare_match_event where evidence_snapshot is not null and evidence_snapshot not like '%SENSITIVE_ACCESS_ALLOWED%'",Integer.class).intValue());
         }finally{start.countDown();executor.shutdownNow();}
     }
+    @Test public void finalConfirmationRejectsWhenSameChildScheduleAlreadyConfirmedWithAnotherCaregiver()throws Exception {
+        Authentication first=caregiver("caregiver-a"),second=caregiver("caregiver-b"),third=caregiver("caregiver-c");
+        String a=child(),b=child(),snapshot=snapshot(a);
+        String winner=create(snapshot,"caregiver-a"),loser=create(snapshot,"caregiver-b"),partial=create(snapshot(a,b),"caregiver-c");
+        String later=create(snapshotAt(1001,2001,a),"caregiver-b");
+        confirmMatch(user,winner,false,200);confirmMatch(first,winner,true,200);
+        confirmMatch(user,loser,false,200);
+        code(confirmMatch(second,loser,true,409),"MATCH_ALREADY_CONFIRMED");
+        assertEquals("REQUESTED",jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,loser));
+        assertFalse(jdbc.queryForObject("select caregiver_confirmed from gcare_match_request where match_request_id=?",Boolean.class,loser));
+        confirmMatch(third,partial,true,200);code(confirmMatch(user,partial,false,409),"MATCH_ALREADY_CONFIRMED");
+        assertFalse(jdbc.queryForObject("select user_confirmed from gcare_match_request where match_request_id=?",Boolean.class,partial));
+        confirmMatch(user,later,false,200);confirmMatch(second,later,true,200);
+        assertEquals(2,jdbc.queryForObject("select count(*) from gcare_match_request where status='CONFIRMED'",Integer.class).intValue());
+        assertEquals(0,jdbc.queryForObject("select count(*) from gcare_match_event where match_request_id in (?,?) and to_status='CONFIRMED'",Integer.class,loser,partial).intValue());
+    }
+    @Test public void concurrentFinalConfirmationsOfSameChildByDifferentCaregiversHaveOneWinner()throws Exception {
+        Authentication first=caregiver("caregiver-a"),second=caregiver("caregiver-b");String snapshot=snapshot(child());
+        String one=create(snapshot,"caregiver-a"),two=create(snapshot,"caregiver-b");
+        confirmMatch(user,one,false,200);confirmMatch(user,two,false,200);
+        ExecutorService executor=Executors.newFixedThreadPool(2);CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
+        try {List<Future<MvcResult>> calls=new ArrayList<>();
+            for(Object[] call:new Object[][]{{one,first},{two,second}})calls.add(executor.submit(()->{ready.countDown();if(!start.await(10,TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                return mvc.perform(post("/api/caregiver/match-requests/"+call[0]+"/confirm").with(authentication((Authentication)call[1])).with(csrf())).andReturn();}));
+            assertTrue(ready.await(10,TimeUnit.SECONDS));start.countDown();List<Integer> statuses=new ArrayList<>();
+            for(Future<MvcResult> call:calls){MvcResult result=call.get(20,TimeUnit.SECONDS);int status=result.getResponse().getStatus();statuses.add(status);if(status==409)code(result,"MATCH_ALREADY_CONFIRMED");}
+            Collections.sort(statuses);assertEquals(Arrays.asList(200,409),statuses);
+            assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_request where status='CONFIRMED'",Integer.class).intValue());
+            assertEquals(1,jdbc.queryForObject("select count(*) from gcare_match_confirmed_schedule",Integer.class).intValue());
+        }finally{start.countDown();executor.shutdownNow();}
+    }
     @Test public void simultaneousBothSidesOnOneRequestPreserveBothEvidenceWithOneFinalEvent()throws Exception {
         Authentication actor=caregiver("caregiver-a");String id=create(snapshot(child()),"caregiver-a");
         ExecutorService executor=Executors.newFixedThreadPool(2);CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
@@ -588,6 +651,7 @@ public class MatchRequestApiTest {
     }
     @Test public void concurrentRequestsForLastSlotAcrossSnapshotsStayWithinThree() throws Exception {
         String a=child(),first=snapshot(a),second=snapshot(a);create(first,"caregiver-a");create(first,"caregiver-b");
+        caregivers.approve("race-0");caregivers.approve("race-1");
         ExecutorService executor=Executors.newFixedThreadPool(2);CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
         try {List<Future<Integer>> calls=new ArrayList<>();
             for(int i=0;i<2;i++){final String s=i==0?first:second,caregiver="race-"+i;
