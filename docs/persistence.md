@@ -96,7 +96,10 @@ export FLYWAY_USER="${POSTGRES_USER}" FLYWAY_PASSWORD="${POSTGRES_PASSWORD}"
 
 - JPA 엔티티 메타데이터에서 `kr.gcare.persistence.dialect.GcarePostgreSQLDialect`로 생성한 DDL이며 테이블 52개(엔티티 테이블과 `@ElementCollection` 테이블 포함)이다.
 - 테스트 `PostgresDdlContractTest`가 같은 메타데이터에서 DDL을 다시 생성해 커밋된 파일과 일치하는지, `oid` 컬럼이 없는지, 필수 유니크 제약 이름(확정 일정, 바우처 이용내역 잠금·지급·알림 발송/시도, 업무 메모, 이미지 파생본, 프로필 작업본)이 있는지 확인한다. DB 접속은 필요 없다.
-- V1을 스테이지에 적용하기 전에 엔티티를 바꾸면 아래 명령으로 V1을 다시 생성한다. 적용한 뒤에는 V1을 고정하고 변경분을 `V2` 이상으로 추가하며, 그 시점에 위 일치 테스트를 "누적 스크립트 대비 비교"로 바꾼다.
+- 2026-10-15 V1을 스테이지에 적용했다(flyway:migrate 성공, Hibernate validate 통과, 데이터 0행). V1은 이제 고정한다. `PostgresDdlContractTest.appliedBaselineIsFrozen`이 V1의 SHA-256을 확인한다.
+- 계약 테스트는 V1부터 마지막 버전까지 누적 적용한 스키마(테이블·컬럼·제약·인덱스)를 엔티티 메타데이터에서 생성한 DDL과 비교한다(`cumulativeMigrationsMatchEntityMetadata`). 엔티티를 바꾸면 이 테스트가 실패하므로 같은 변경에 `V<n>__설명.sql`을 추가한다. 버전은 1부터 빈 번호 없이 이어져야 한다.
+- 새 마이그레이션은 생성기 출력(`PostgresDdlGenerator`)과 같은 형식으로 쓴다. 해석 가능한 문장은 `create table`, `alter table ... add/drop column`, `alter column ... type/set not null/drop not null`, `add/drop constraint`, `create [unique] index`, `drop index`다. 기존 데이터가 있는 테이블에 not null 컬럼을 추가하면 기본값이나 데이터 이관 문장을 함께 둔다(이관 문장은 계약 비교 대상이 아니므로 별도 검토).
+- 병렬 작업에서는 각 작업자가 `V2__...`로 작성하고, 조정 담당이 병합할 때 번호를 순서대로 다시 매긴 뒤 스테이지에 적용한다.
 
 ```text
 ./mvnw -B -q test-compile dependency:build-classpath -Dmdep.outputFile=target/test.cp -Dmdep.includeScope=test
