@@ -90,7 +90,7 @@ RED는 전체 이력 페이지 404와 검색 미반영 total 2(기대 1)로 프�
 
 증빙 새 버전의 현재 선택·선택 변경·선택 파일 보관 삭제는 Working.evidenceRevision을 변경하여 @Version을 갱신한다. 현재 프로필 내용이 같더라도 파일 선택이 바뀌면 DRAFT로 구분되고 오래된 제출 조건은 409다. Working 삭제는 현재 선택만 지우고 증빙 버전/제출 FK를 보존한다.
 
-제출에는 선택된 각 파일의 소유자·유형·미보관·검사 CLEAN 상태와 최신 증빙 사용 동의를 요구한다. 현재 업로드는 모두 QUARANTINED이고 실제 검사 서비스는 아직 없어 신규 파일 제출은 423으로 차단된다. 격리 파일이 있어도 통과하던 201을 실패 테스트로 재현·수정했다. 선택 동의만 철회한 403 기대/201 실제도 재현·수정했다. form-policy의 credentialsBlocked/credentialsConsentMissing과 submissionAvailable로 화면 안내/버튼을 일치시킨다.
+제출에는 선택된 각 파일의 소유자·유형·미보관·검사 CLEAN 상태와 최신 증빙 사용 동의를 요구한다. 신규 업로드는 QUARANTINED로 시작하고 검사 CLEAN 전환(ICARE-50)을 거친 파일만 제출할 수 있다. CLEAN이 아닌 파일의 제출은 423으로 차단된다. 격리 파일이 있어도 통과하던 201을 실패 테스트로 재현·수정했다. 선택 동의만 철회한 403 기대/201 실제도 재현·수정했다. form-policy의 credentialsBlocked/credentialsConsentMissing과 submissionAvailable로 화면 안내/버튼을 일치시킨다.
 
 심사 제출 시 gcare_profile_submission_credential에 불변 파일 버전 FK를 보존한다. 이후 새 버전 업로드·현재 선택 변경·과거 파일 보관 삭제로 제출 FK를 바꾸지 않는다. 제출 응답/상세는 credentialIds를 제공한다. 목록 요약은 파일 참조를 조회하지 않아 행별 추가 쿼리를 만들지 않는다. blob을 읽지 않고 projection/getReference로 참조를 연결한다. 적용 DB query plan/경쟁은 별도 검수다.
 

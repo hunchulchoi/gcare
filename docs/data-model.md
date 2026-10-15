@@ -619,7 +619,9 @@ erDiagram
 | publicPayload | | Y | json | `ProfileVisibilityRule`로 걸러진 필드 |
 | publishedAt | | Y | timestamptz | |
 
-검색·상세 REST 리소스는 공개본만 반환한다. 현재 코드베이스에는 USER 조회용 공개본 엔티티/발행 경로가 없으며, 관심 명단·검색 카드와의 선행 갭은 [관심 돌보미 계약(ICARE-20 A)](favorite-caregivers.md#3-공개-요약상세--profilepublic--공개범위--검색-선행-갭) 및 [검색 준비 문서](caregiver-search-readiness.md#21-profilepublic공개-프로필의-부재-icare-14-연계-갭)를 본다. 논리 표만으로 공개프로필 구현 완료로 단정하지 않는다.
+구현 체크포인트(ICARE-14): 실제 테이블 `gcare_profile_public`은 논리 설계와 달리 caregiverId당 1행이 아니라 `(memberId, versionNo)` 이력 행을 append한다. 컬럼은 publicId PK, memberId, submission FK, versionNo, ruleRevision, rulePolicyVersion, 암호화된 공개 필드 JSON, publishedAt이며 수정하지 않는다. 제공 여부는 행 상태가 아니라 조회 시 [현재 승인 판정](review-categories.md#공개-범위-적용과-승인-공개본--icare-14)으로 결정한다. 읽기 API는 [REST](rest-api.md#승인-돌보미-공개-프로필--icare-14)를 본다. 승인 뱃지·검색 목록·연락처 공개 시점은 아직 구현하지 않았다.
+
+검색·상세 REST 리소스는 공개본만 반환한다. (이전 상태 메모: 관심 명단·검색 카드와의 선행 갭은 ICARE-14 구현으로 읽기 모델 부분이 해소되었다.) 관심 명단·검색 카드와의 선행 갭은 [관심 돌보미 계약(ICARE-20 A)](favorite-caregivers.md#3-공개-요약상세--profilepublic--공개범위--검색-선행-갭) 및 [검색 준비 문서](caregiver-search-readiness.md#21-profilepublic공개-프로필의-부재-icare-14-연계-갭)를 본다. 논리 표만으로 공개프로필 구현 완료로 단정하지 않는다.
 
 #### CredentialDoc (증빙 파일 버전 행, immutable)
 
@@ -1114,7 +1116,7 @@ ICARE-30 기존 BLOCKED 시간 정정/조건부 보관 폼·관리자 정정 이
 
 ICARE-14의 [공개 범위 작성본 REST](review-categories.md#프로필-공개-범위-작성본-api--icare-14)를 구현했다. 현재 `gcare_profile_visibility_rule`은 고정 current 키·JPA revision·필드 이름 목록·정책 버전·수정 시각이며, `gcare_profile_visibility_event`는 UUID·원본 FK·source_revision unique·당시 필드/정책·변경 관리자/시각을 보존한다. 필드 목록은 11개 기술 사전 내 환경 허용 부분집합이고 제한 CSV/String 매핑을 사용한다. 빈 목록은 [] 표식이며 운영 JSON 전용 타입/DDL을 추가하지 않았다. 원본/불변 이력의 원자 저장·동시 수정·재전송·감사 실패 롤백을 검사했다. 최초 설계의 effectiveAt/실제 발행 ruleVersion은 아직 구현하지 않은 공개 적용 계약이다.
 
-이 작성본은 CaregiverProfilePublic/검색/상세/배지의 적용 사본이 아니며 두 effectiveFor 플래그는 false다. 관리자 UI·승인된 공개 항목/필수 심사/만료/기존 승인 영향·불변 공개 적용 버전/FK·회원 디렉터리/연락처·운영 DB/마이그레이션/잠금 검수는 남아 있다. Java 192건/JS 86건/WAR 및 합성 브라우저 세션 REST 검수를 기록했고 운영 DB/.env·외부 발송·배포는 사용하지 않았다.
+작성본 저장 시점에는 공개본에 연결되지 않았으나 ICARE-14 이후 규칙 저장이 승인된 돌보미의 `CaregiverProfilePublic` 재발행을 일으키며 두 effectiveFor 플래그는 true다(검색 목록·배지는 미구현). 관리자 UI·승인된 공개 항목/필수 심사/만료/기존 승인 영향·불변 공개 적용 버전/FK·회원 디렉터리/연락처·운영 DB/마이그레이션/잠금 검수는 남아 있다. Java 192건/JS 86건/WAR 및 합성 브라우저 세션 REST 검수를 기록했고 운영 DB/.env·외부 발송·배포는 사용하지 않았다.
 
 ## WorkNote 업무 단계별 메모 — ICARE-58 체크포인트 1
 

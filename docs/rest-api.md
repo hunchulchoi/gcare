@@ -234,3 +234,10 @@ TanStack Table은 JSON fetch로 조회하고 현재 필터·검색·정렬·페�
 - 수정·삭제 메서드 없음(405). no-store, CSRF, `produces=application/json`(406).
 - 오류 코드: 400 `INVALID_WORK_NOTE_SUBJECT|INVALID_WORK_NOTE_BODY|INVALID_WORK_NOTE_VISIBILITY|INVALID_WORK_NOTE_INPUT|INVALID_WORK_NOTE_REQUEST_KEY|INVALID_WORK_NOTE_IDENTIFIER|INVALID_WORK_NOTE_PAGE|INVALID_WORK_NOTE_REQUEST`, 403 `REQUIRED_CONSENT_MISSING`, 404 `WORK_NOTE_SUBJECT_NOT_FOUND|WORK_NOTE_NOT_FOUND`, 409 `WORK_NOTE_KEY_CONFLICT|WORK_NOTE_WRITE_CONFLICT|WORK_NOTE_STAGE_CLOSED`, 503 `SENSITIVE_DATA_UNAVAILABLE|WORK_NOTE_STORAGE_UNAVAILABLE`.
 - 상태 전이 요청(심사 결정 PUT, 프로필 제출 POST)은 선택 `note: {body, visibility}`를 받아 같은 트랜잭션에 저장한다. 상세: [업무 기록](work-notes.md).
+
+## 승인 돌보미 공개 프로필 — ICARE-14
+
+- `GET /api/caregivers/{caregiverId}/public-profile`: USER 또는 ADMIN만 허용한다(CAREGIVER 403, 미인증 401). USER는 필수 동의를 확인한다. no-store.
+- 응답 `{caregiverId, publishedAt(epoch ms), fields}`. `fields`는 발행 시점의 공개 규칙에 허용된 필드만이며 검색 요약과 상세가 같은 값을 쓴다. 연락처·이름·주소·증빙은 포함하지 않는다.
+- 현재 승인(모든 최신 항목 결정이 APPROVE이고 유효)이 아니거나 공개 규칙이 없어 발행본이 없으면 404 `PUBLIC_PROFILE_NOT_FOUND`다. ADMIN은 최신 발행본을 승인 여부와 무관하게 볼 수 있고 `active`, `versionNo`, `submissionId`, `ruleRevision`, `rulePolicyVersion`이 추가된다.
+- 오류: 400 `INVALID_CAREGIVER_IDENTIFIER`, 403 `ACCESS_DENIED|REQUIRED_CONSENT_MISSING`, 404, 503 `PUBLIC_PROFILE_STORAGE_UNAVAILABLE`. 쓰기 메서드는 없다. 발행은 심사 결정 저장과 공개 규칙 저장이 내부에서 수행한다. 상세 가정은 [공개 범위 적용](review-categories.md#공개-범위-적용과-승인-공개본--icare-14).
