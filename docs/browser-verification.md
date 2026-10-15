@@ -186,7 +186,7 @@ Orca 내장 브라우저에서 합성 USER·무작위 H2/키·MockMvc HTTP bridg
 
 ## ICARE-53 CSP·SRI 브라우저 검증 상태
 
-CSP(`'unsafe-inline'`/`'unsafe-eval'` 허용 포함)와 CDN SRI 해시를 추가했으나 실제 브라우저(BrowserFixtureServer) 실행은 하지 않았다. 위험: SRI 해시 오류나 CDN 응답 변경 시 KRDS CSS, htmx, Alpine.js, SweetAlert2, TanStack 로드가 막힌다. 정책과 해시는 헤더·정적 테스트로만 확인했다. 배포 전 PC 브라우저에서 개발자 도구 콘솔의 CSP/integrity 오류가 없는지, 대표 화면(로그인, 표 화면, 확인 대화상자)이 동작하는지 확인해야 한다. 상세는 [access-control.md](access-control.md#icare-53-전송세션cspsri-헤더)를 따른다.
+CSP(ICARE-55 이후 `script-src`는 `'unsafe-eval'`만 허용, 스타일은 `'unsafe-inline'` 허용)와 CDN SRI 해시를 추가했으나 실제 브라우저(BrowserFixtureServer) 실행은 하지 않았다. 위험: SRI 해시 오류나 CDN 응답 변경 시 KRDS CSS, htmx, Alpine.js, SweetAlert2, TanStack 로드가 막힌다. 정책과 해시는 헤더·정적 테스트로만 확인했다. 배포 전 PC 브라우저에서 개발자 도구 콘솔의 CSP/integrity 오류가 없는지, 대표 화면(로그인, 표 화면, 확인 대화상자)이 동작하는지 확인해야 한다. 상세는 [access-control.md](access-control.md#icare-53-전송세션cspsri-헤더)를 따른다.
 
 ## ICARE-43 알림 발송 이력 화면 검증 상태
 
@@ -195,3 +195,17 @@ CSP(`'unsafe-inline'`/`'unsafe-eval'` 허용 포함)와 CDN SRI 해시를 추가
 ## 신청 내역·받은 신청 목록 필터와 확정 버튼 — ICARE-56
 
 `/user/match-requests`, `/caregiver/match-requests`의 필터·검색·정렬·확정 버튼은 Node 단위 테스트(DOM·table-core 대역)와 MockMvc 템플릿 계약으로만 확인했다. 실제 브라우저(Orca/native-container), 실제 TanStack 번들, htmx 루트 교체 후 재등록, 키보드 초점 이동, 태블릿·모바일 넘침은 **미검증**이다. 브라우저 검수 시 확인할 항목: 검색 debounce 후 단일 재조회, 상태·기간 변경의 즉시 재조회, 헤더 `aria-sort` 갱신, 확정 SweetAlert2 취소 시 무요청과 초점 복귀, 409 코드별 안내, 성공 후 표 재조회.
+
+## 인라인 모듈 외부화와 CSP script-src unsafe-inline 제거 — ICARE-55
+
+활동 실적, 관리자 회원 명부, 관리자 매칭 신청, 지원 대상자 명단, 심사 만료자, 바우처 금액 규칙, 만족도·후기 7개 화면의 인라인 모듈을 외부 ES module로 옮기고 `script-src`에서 `'unsafe-inline'`을 제거했다. 이 작업에서 실제 브라우저 검수는 하지 않았다. 확인한 것은 Java MockMvc 헤더·페이지 테스트와 가짜 DOM 노드 테스트뿐이다.
+
+브라우저에서 확인해야 할 항목은 다음과 같다.
+
+- 7개 화면과 대표 기존 화면(로그인, 돌봄 수요, 신청 내역)을 열어 개발자 도구 콘솔에 CSP 위반(`Refused to execute inline script`)과 SRI 오류가 없는지 확인한다.
+- 각 화면의 첫 목록 조회, 필터·검색(debounce)·정렬·페이지 이동, 빈 결과·오류·재시도 표시가 이전과 같은지 확인한다. 표 확장 스크립트(TanStack)가 app.js module보다 먼저 준비되어 목록이 뜨는지도 본다.
+- 활동 실적 등록, 후기 등록, 지원 대상자 등록·수정·삭제·업로드, 금액 규칙 등록의 SweetAlert2 확인창에서 취소하면 요청이 나가지 않고 확인하면 한 번만 나가는지, 처리 후 초점이 돌아오는지 확인한다.
+- htmx로 화면 영역을 교체하거나 뒤로 가기(BFcache)로 돌아왔을 때 목록이 한 번만 조회되고 이벤트가 중복되지 않는지 확인한다.
+- 세션 만료(401)에서 로그인 화면으로 이동하고 권한 오류(403) 안내가 나오는지 확인한다.
+- Edge, Chrome, Whale, Firefox, Safari에서 같은 항목을 확인하고 PC·태블릿·모바일 폭에서 표 넘침과 키보드 조작을 확인한다.
+- 남은 CSP 허용은 `script-src 'unsafe-eval'`(Alpine 표준 빌드)과 `style-src 'unsafe-inline'`(htmx indicator style)이다. 스타일 위반 경고가 새로 생기는지 함께 본다.

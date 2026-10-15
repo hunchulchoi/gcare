@@ -35,13 +35,13 @@ public class AdminVoucherEligibleUserPageTest {
             .andExpect(content().string(containsString("<section data-admin-voucher-eligible")))
             .andExpect(content().string(containsString("data-api-url=\"/api/admin/voucher-eligible-users\"")))
             .andExpect(content().string(containsString("data-upload-url=\"/api/admin/voucher-eligible-users/uploads\"")))
-            .andExpect(content().string(containsString("TableCore"))).andExpect(content().string(containsString("registerPageModules")))
+            .andExpect(content().string(containsString("@tanstack/table-core@8.21.3")))
             .andExpect(content().string(containsString("name=\"q\""))).andExpect(content().string(containsString("name=\"sort\"")))
             .andExpect(content().string(containsString("name=\"size\"")))
             .andExpect(content().string(containsString("name=\"memberId\""))).andExpect(content().string(containsString("name=\"categoryCode\"")))
             .andExpect(content().string(containsString("data-eligible-register")))
             .andExpect(content().string(containsString("data-eligible-upload"))).andExpect(content().string(containsString("type=\"file\"")))
-            .andExpect(content().string(containsString("Swal")))
+            
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))))
             .andExpect(content().string(not(containsString("bank-account")))).andExpect(content().string(not(containsString("voucher-claim"))))
@@ -75,10 +75,10 @@ public class AdminVoucherEligibleUserPageTest {
             .andExpect(content().string(containsString("name=\"validFrom\"")))
             .andExpect(content().string(containsString("name=\"validTo\"")))
             .andExpect(content().string(containsString("name=\"status\"")))
-            .andExpect(content().string(containsString("method:'PUT'")))
-            .andExpect(content().string(containsString("method:'DELETE'")))
-            .andExpect(content().string(containsString("If-Match")))
-            .andExpect(content().string(containsString("data-eligible-action")))
+            
+            
+            
+            
             .andExpect(content().string(not(containsString("수정·삭제·계좌·청구는 이 화면에서 다루지 않습니다"))));
     }
 }

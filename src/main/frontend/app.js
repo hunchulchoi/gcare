@@ -19,6 +19,13 @@ import { registerReviewCategories } from './review-categories.js';
 import { registerNotificationTemplateEditor } from './notification-templates.js';
 import { registerReviewDecisionEditor } from './review-decisions.js';
 import { registerWorkNotes } from './work-notes.js';
+import { registerActivityReports } from './activity-reports.js';
+import { registerAdminMemberDirectory } from './admin-member-directory.js';
+import { registerAdminMatchRequests } from './admin-match-requests.js';
+import { registerAdminVoucherEligibleUsers } from './admin-voucher-eligible-users.js';
+import { registerAdminReviewExpiries } from './admin-review-expiries.js';
+import { registerVoucherAmountRules } from './voucher-amount-rules.js';
+import { registerSatisfactionReviews } from './satisfaction-reviews.js';
 
 window.addEventListener('pageshow', event => {
   // pagehide clears sensitive fields and disposes controllers; restore through fresh server authorization.
@@ -61,5 +68,12 @@ document.addEventListener('DOMContentLoaded', () => {
     ['[data-review-decision-editor]',registerReviewDecisionEditor],
     ['[data-notification-template-editor]',registerNotificationTemplateEditor],
     ['[data-work-notes]',registerWorkNotes],
+    ['[data-activity-reports]',registerActivityReports],
+    ['[data-admin-directory]',registerAdminMemberDirectory],
+    ['[data-admin-match-requests]',registerAdminMatchRequests],
+    ['[data-admin-voucher-eligible]',registerAdminVoucherEligibleUsers],
+    ['[data-admin-review-expiries]',registerAdminReviewExpiries],
+    ['[data-voucher-amount-rules]',registerVoucherAmountRules],
+    ['[data-satisfaction-reviews]',registerSatisfactionReviews],
   ]);
 });

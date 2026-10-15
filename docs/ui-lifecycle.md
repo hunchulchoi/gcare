@@ -52,3 +52,13 @@ Orca 내장 브라우저·실제 Thymeleaf/원본 module/CDN/htmx API/MockMvc/Se
 ## 돌봄 수요 사본 이력 모듈 등록 — ICARE-51
 
 `care-demand-snapshots.html`의 인라인 스크립트를 `care-demand-snapshots.js`로 옮겨 `app.js`의 `registerPageModules`에 `[data-demand-snapshots]`로 등록했다. 루트 교체·pagehide 시 page-modules가 반환된 cleanup을 호출하며 cleanup은 목록/상세 요청 abort, debounce 해제, form/root 리스너 해제, 자녀 표 비우기를 수행하고 반복 호출해도 한 번만 실행한다. 모듈 자체는 pagehide 리스너를 따로 등록하지 않는다. 브라우저에서의 실제 htmx 교체 검수는 미검증이다. 상세는 [돌봄 수요 문서](care-demands.md#프런트엔드-스택--icare-51-개정)를 참고한다.
+
+## 잔여 인라인 모듈 외부화 — ICARE-55
+
+활동 실적, 관리자 회원 명부(돌보미·이용자), 관리자 매칭 신청, 지원 대상자 명단, 심사 만료자, 바우처 금액 규칙, 만족도·후기 화면의 `<script type="module" th:inline="none">`을 `src/main/frontend/<화면>.js`로 옮겼다. 동작은 바꾸지 않았다.
+
+- app.js 등록 선택자와 함수: `[data-activity-reports]` registerActivityReports, `[data-admin-directory]` registerAdminMemberDirectory, `[data-admin-match-requests]` registerAdminMatchRequests, `[data-admin-voucher-eligible]` registerAdminVoucherEligibleUsers, `[data-admin-review-expiries]` registerAdminReviewExpiries, `[data-voucher-amount-rules]` registerVoucherAmountRules, `[data-satisfaction-reviews]` registerSatisfactionReviews.
+- 계약: 각 함수는 `(doc, swal)`을 받고 정리 함수를 반환한다. 루트가 없으면 아무것도 하지 않고 빈 정리 함수를 반환한다. TanStack 코어와 `location`은 `doc.defaultView`에서 읽는다. URL은 Thymeleaf `@{...}`로 만든 `data-*` 속성에서 읽는다. 더 이상 `data-module-url`로 page-modules.js를 동적 import하지 않고, 화면별 `window.gcare*Release` 전역도 쓰지 않는다. 등록·교체·pagehide 정리는 page-modules.js가 맡는다.
+- 정리: 진행 중인 목록·상세·쓰기 요청 abort, debounce 해제, 추가한 리스너 해제, 표 데이터 비우기. 반복 호출해도 안전하다.
+- 템플릿의 코드가 있는 인라인 `<script>`와 인라인 이벤트 핸들러 속성은 `tools/inline-script-pages.test.mjs`가 막는다. JSON 데이터 블록(`application/json`)만 예외로 허용한다(현재 사용 없음). 이에 따라 CSP `script-src`에서 `'unsafe-inline'`을 제거했다([access-control.md](access-control.md#csp-결정과-절충-임시-허용)).
+- 모듈별 노드 테스트는 템플릿 계약, app.js 등록, 무관한 페이지 무시, 정리 시 요청 abort와 리스너 순증가 0을 가짜 DOM으로 확인한다. 실제 DOM 상호작용과 htmx 교체는 [browser-verification.md](browser-verification.md#인라인-모듈-외부화와-csp-script-src-unsafe-inline-제거--icare-55)에 미검증으로 남긴다.
