@@ -1,10 +1,12 @@
 package kr.gcare.service;
 
+import java.time.Clock;
 import java.util.*;
 import com.fasterxml.jackson.databind.*;
 import kr.gcare.persistence.audit.AdminAuditLog;
 import kr.gcare.persistence.child.ChildRepository;
 import kr.gcare.persistence.match.*;
+import kr.gcare.persistence.voucher.VoucherClaimRepository;
 import kr.gcare.persistence.worknote.WorkNoteSubjectType;
 import kr.gcare.security.*;
 import org.springframework.security.core.Authentication;
@@ -14,17 +16,21 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Administrator view of all match requests: list, detail with event timeline and audit entries, and the administrator cancellation (ICARE-28).
  *
- * <p>개발 가정 (docs/matching-policy-draft.md, 관리자 정정 v0): the only correction is the cancellation of a REQUESTED or APPROVED request; the reason is
- * required (at most {@value #REASON_MAX} characters) and stored encrypted in the audit entry; CONFIRMED requests are not cancelled here.
+ * <p>개발 가정 (docs/matching-policy-draft.md, 관리자 정정 v0): the only correction is the cancellation of a REQUESTED, APPROVED or CONFIRMED request (ICARE-27:
+ * a CONFIRMED one releases the caregiver's schedule and is refused while a voucher claim holds the usage); the reason is
+ * required (at most {@value #REASON_MAX} characters) and stored encrypted in the audit entry.
  */
 @Service @Transactional(readOnly=true)
 public class AdminMatchRequestService {
     public static final int REASON_MAX=500;
     public static final String REASON_FIELD="matchAdminCancelReason";
     private static final String UUID_PATTERN="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-    private static final String[] ROW_FIELDS={"matchRequestId","demandSnapshotId","memberId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause"};
+    private static final String[] ROW_FIELDS={"matchRequestId","demandSnapshotId","memberId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","confirmDeadlineAt"};
     private final AdminMatchRequestRepository repository;private final AccessPolicy access;
     private final ChildRepository children;private final SensitiveFieldCipher cipher;private final ActionNotifier notifier;private final WorkNoteService notes;
+    @org.springframework.beans.factory.annotation.Autowired private Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired private PostConfirmationCancelPolicy cancelPolicy;
+    @org.springframework.beans.factory.annotation.Autowired private VoucherClaimRepository claims;
     public AdminMatchRequestService(AdminMatchRequestRepository repository,AccessPolicy access,ChildRepository children,SensitiveFieldCipher cipher,ActionNotifier notifier,WorkNoteService notes) {
         this.repository=repository;this.access=access;this.children=children;this.cipher=cipher;this.notifier=notifier;this.notes=notes;
     }
@@ -50,6 +56,10 @@ public class AdminMatchRequestService {
         administrator(auth);requireId(id);
         Object[] row=repository.row(id);if(row==null)throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
         Map<String,Object> request=new LinkedHashMap<>();for(int i=0;i<ROW_FIELDS.length;i++)request.put(ROW_FIELDS[i],row[i]);
+        // Reason of a user's or caregiver's cancellation of a CONFIRMED match (ICARE-27); administrator reasons are in the audit entries.
+        byte[] partyReason=repository.partyCancelReason(id);
+        try{request.put("cancelReason",partyReason==null?null:cipher.decrypt(partyReason,id,(String)row[2],MatchRequestService.CANCEL_REASON_FIELD));}
+        catch(RuntimeException failure){throw new MatchRequestFailure(503,"SENSITIVE_DATA_UNAVAILABLE");}
         List<Map<String,Object>> events=new ArrayList<>();
         for(Object[] e:repository.events(id)) {
             Map<String,Object> item=new LinkedHashMap<>();item.put("eventId",e[0]);item.put("fromStatus",e[1]);item.put("toStatus",e[2]);item.put("actorMemberId",e[3]);item.put("actorRole",e[4]);
@@ -98,7 +108,11 @@ public class AdminMatchRequestService {
         }
         String before=request.getStatus();
         if(expected!=null&&!expected.equals(before))throw new MatchRequestFailure(409,"MATCH_STATE_CONFLICT");
-        if(!request.adminCancelRequested())throw new MatchRequestFailure(409,"MATCH_NOT_ADMIN_CANCELLABLE");
+        String denial=cancelPolicy.adminDenial("CONFIRMED".equals(before)&&claims.isClaimed(id));
+        if(denial!=null)throw new MatchRequestFailure(409,denial);
+        if(!request.adminCancelRequested(new Date(clock.millis())))throw new MatchRequestFailure(409,"MATCH_NOT_ADMIN_CANCELLABLE");
+        // A cancelled CONFIRMED match no longer holds the caregiver's schedule; the history stays in the events and the audit entry.
+        if("CONFIRMED".equals(before))repository.releaseConfirmedSchedule(id);
         MatchEvent event=repository.appendAdminCancellation(request,admin,before);
         AdminAuditLog log=AdminAuditLog.stateChange(admin,AdminMatchRequestRepository.AUDIT_TYPE,id,"ADMIN_CANCEL",repository.auditCount(id),before,"CANCELLED");
         log.protectReason(cipher.encrypt(reason,log.getAuditId(),id,REASON_FIELD));

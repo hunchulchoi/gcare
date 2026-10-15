@@ -411,7 +411,7 @@ public class MatchRequestApiTest {
         JsonNode page=received(actor,0,1);assertEquals(2,page.get("total").asInt());assertEquals(1,page.get("items").size());
         JsonNode item=page.get("items").get(0);assertEquals(second,item.get("matchRequestId").asText());slots(item,3,0);
         Set<String> fields=new HashSet<>();item.fieldNames().forEachRemaining(fields::add);
-        assertEquals(new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","userConfirmed","caregiverConfirmed","max","activeCount","remainingSlots")),fields);
+        assertEquals(new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","userConfirmed","caregiverConfirmed","confirmDeadlineAt","max","activeCount","remainingSlots")),fields);
         item=received(actor,1,1).get("items").get(0);assertEquals(first,item.get("matchRequestId").asText());slots(item,2,1);
         assertEquals(0,received(actor,2,1).get("items").size());assertEquals(0,received(caregiver("caregiver-empty"),0,20).get("total").asInt());
         decide(actor,second,"decline",200);item=received(actor,0,1).get("items").get(0);

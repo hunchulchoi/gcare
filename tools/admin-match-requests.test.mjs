@@ -25,18 +25,18 @@ test('cancellation waits for a SweetAlert2 reason, sends the CSRF header and the
   assert.doesNotMatch(source, /innerHTML|\balert\(|\bconfirm\(|hx-confirm/);
 });
 
-test('only requested and approved requests offer the administrator cancellation', async () => {
+test('requested, approved and confirmed requests offer the administrator cancellation', async () => {
   const { adminCancellable } = await load();
   assert.equal(adminCancellable('REQUESTED'), true);
   assert.equal(adminCancellable('APPROVED'), true);
-  assert.equal(adminCancellable('CONFIRMED'), false);
+  assert.equal(adminCancellable('CONFIRMED'), true);
   assert.equal(adminCancellable('CANCELLED'), false);
 });
 
 test('messages and evidence labels are fixed text', async () => {
   const { cancelMessage, evidenceLabel } = await load();
   assert.match(cancelMessage(409, 'MATCH_STATE_CONFLICT'), /이미 바뀌어/);
-  assert.match(cancelMessage(409, 'MATCH_NOT_ADMIN_CANCELLABLE'), /확정된 매칭/);
+  assert.match(cancelMessage(409, 'MATCH_NOT_ADMIN_CANCELLABLE'), /이미 취소되었거나/);
   assert.match(cancelMessage(403, undefined), /관리자 권한/);
   assert.match(cancelMessage(500, '<b>'), /확인하지 못했습니다/);
   assert.equal(evidenceLabel(null), '—');

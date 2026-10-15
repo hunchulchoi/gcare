@@ -1,5 +1,6 @@
 package kr.gcare.service;
 
+import java.time.Clock;
 import java.util.*;
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
@@ -8,6 +9,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import org.springframework.dao.DataIntegrityViolationException;
 import kr.gcare.persistence.child.ChildRepository;
 import kr.gcare.persistence.match.*;
+import kr.gcare.persistence.voucher.VoucherClaimRepository;
 import kr.gcare.persistence.worknote.WorkNoteSubjectType;
 import kr.gcare.security.*;
 import org.springframework.security.core.Authentication;
@@ -26,6 +28,12 @@ public class MatchRequestService {
     }
     private static final String UUID_PATTERN="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     @org.springframework.beans.factory.annotation.Autowired private SensitiveFieldCipher cipher;
+    @org.springframework.beans.factory.annotation.Autowired private Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired private ConfirmationDeadlinePolicy deadlines;
+    @org.springframework.beans.factory.annotation.Autowired private PostConfirmationCancelPolicy cancelPolicy;
+    @org.springframework.beans.factory.annotation.Autowired private VoucherClaimRepository claims;
+    /** Field name bound into the encrypted cancellation reason of a party (ICARE-27). */
+    public static final String CANCEL_REASON_FIELD="matchConfirmedCancelReason";
     public static String caseKey(String matchRequestId){return "MATCH_REQUEST:"+matchRequestId;}
     private void checkNote(WorkNoteDraft note){if(!notes.validDraft(note))throw new MatchRequestFailure(400,"INVALID_MATCH_NOTE");}
     private void note(String author,String role,MatchEvent event,String stage,WorkNoteDraft draft) {
@@ -109,11 +117,12 @@ public class MatchRequestService {
         if(!"REQUESTED".equals(request.getStatus()))throw new MatchRequestFailure(409,approve?"MATCH_NOT_APPROVABLE":"MATCH_NOT_DECLINABLE");
         if(approve&&repository.hasConfirmedSchedule(actor,((Number)row[4]).longValue(),((Number)row[5]).longValue()))
             throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
-        if(approve)request.approveRequested();else request.declineRequested();
+        if(approve){Date now=new Date(clock.millis());request.approveRequested(now,Date.from(deadlines.deadline(now.toInstant())));}else request.declineRequested();
         MatchEvent decided=repository.appendCaregiverDecision(request,actor);
         note(actor,"CAREGIVER",decided,approve?"MATCH_APPROVED":"MATCH_DECLINED",note);
         Map<String,Object> preview=notifier.match(approve?"MATCH_APPROVED":"MATCH_DECLINED","",owner,"USER",id,decided.getEventId(),true);
-        Map<String,Object> result=withSlots(owner,repository.caregiverView(id,actor)).get(0);result.put("notificationPreviews",previews(preview));return result;
+        Map<String,Object> result=withSlots(owner,repository.caregiverView(id,actor)).get(0);result.put("confirmDeadlineAt",request.getConfirmDeadlineAt());
+        result.put("notificationPreviews",previews(preview));return result;
     }
     @Transactional public Map<String,Object> confirmUser(Authentication auth,String id){return confirm(auth,id,false,null);}
     @Transactional public Map<String,Object> confirmCaregiver(Authentication auth,String id){return confirm(auth,id,true,null);}
@@ -165,9 +174,39 @@ public class MatchRequestService {
             throw new MatchRequestFailure(409,"MATCH_NOTE_CONFLICT");
         }
         List<Object[]> rows=caregiverSide?repository.caregiverView(id,actor):repository.ownedView(id,actor);
-        Map<String,Object> result=withSlots(owner,rows).get(0);result.putAll(confirmationEvidence(request));
+        Map<String,Object> result=withSlots(owner,rows).get(0);result.putAll(confirmationEvidence(request));result.put("confirmDeadlineAt",request.getConfirmDeadlineAt());
         boolean granted=caregiverSide&&sensitiveAccessGranted(request,actor);
         result.put("sensitiveAccessAvailable",granted);result.put("sensitiveGrantedAt",granted?request.getConfirmedAt():null);result.put("notificationPreviews",previews);return result;
+    }
+    @Transactional public Map<String,Object> confirmedCancelUser(Authentication auth,String id,ConfirmedCancelInput input){return confirmedCancel(auth,id,input,false);}
+    @Transactional public Map<String,Object> confirmedCancelCaregiver(Authentication auth,String id,ConfirmedCancelInput input){return confirmedCancel(auth,id,input,true);}
+    /**
+     * Cancellation of a CONFIRMED match by its user or caregiver (ICARE-27, docs/matching-policy-draft.md). Only the request row is locked: the change releases
+     * capacity and takes no new claim, so no child or window lock is needed. In one transaction: status CANCELLED with cause USER_/CAREGIVER_CONFIRMED_CANCEL
+     * and the encrypted reason, release of the caregiver's schedule claim, a MatchEvent (CONFIRMED to CANCELLED), the optional memo and a notification to the
+     * counterpart. Sensitive-information access ends with the state change itself (see {@link #sensitiveAccessGranted}).
+     */
+    private Map<String,Object> confirmedCancel(Authentication auth,String id,ConfirmedCancelInput input,boolean caregiverSide) {
+        String role=caregiverSide?"CAREGIVER":"USER",actor=member(auth,role);
+        if(id==null||!id.matches(UUID_PATTERN))throw new MatchRequestFailure(400,"INVALID_MATCH_IDENTIFIER");
+        String reason=input==null||input.reason==null?"":input.reason.trim();
+        if(reason.isEmpty()||reason.length()>ConfirmedCancelInput.REASON_MAX)throw new MatchRequestFailure(400,"INVALID_MATCH_CANCEL");
+        checkNote(input.note);
+        List<Object[]> source=caregiverSide?repository.caregiverView(id,actor):repository.ownedView(id,actor);
+        if(source.isEmpty())throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
+        consents.requireRequiredConsents(auth);String owner=caregiverSide?(String)source.get(0)[10]:actor;
+        MatchRequest request=caregiverSide?repository.lockForCaregiver(id,actor):repository.lockOwned(id,actor);
+        if(request==null)throw new MatchRequestFailure(404,"MATCH_REQUEST_NOT_FOUND");
+        if(!"CONFIRMED".equals(request.getStatus()))throw new MatchRequestFailure(409,"MATCH_NOT_CONFIRMED_CANCELLABLE");
+        String denial=cancelPolicy.partyDenial(request.getCareStartAt(),clock.millis(),claims.isClaimed(id));
+        if(denial!=null)throw new MatchRequestFailure(409,denial);
+        request.confirmedCancelRequested(caregiverSide?"CAREGIVER_CONFIRMED_CANCEL":"USER_CONFIRMED_CANCEL",cipher.encrypt(reason,id,owner,CANCEL_REASON_FIELD),new Date(clock.millis()));
+        repository.releaseConfirmedSchedule(id);
+        MatchEvent event=repository.appendTransition(request,actor,role,"CONFIRMED");
+        note(actor,role,event,"MATCH_CONFIRMED_CANCELLED",input.note);
+        Map<String,Object> preview=notifier.match("MATCH_CONFIRMED_CANCELLED","",caregiverSide?owner:request.getCaregiverId(),caregiverSide?"USER":"CAREGIVER",id,event.getEventId(),true);
+        Map<String,Object> result=withSlots(owner,caregiverSide?repository.caregiverView(id,actor):repository.ownedView(id,actor)).get(0);
+        result.put("notificationPreviews",previews(preview));return result;
     }
     /** Boolean gate kept for compatibility; it returns no data, so it writes no access audit record. */
     @Transactional public Map<String,Object> sensitiveAccess(Authentication auth,String id) {
@@ -285,7 +324,8 @@ public class MatchRequestService {
         String[] fields={"matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause"};
         for(int i=0;i<fields.length;i++)view.put(fields[i],row[i]);
         // List rows additionally carry each side's confirmation flag (no timestamps or evidence).
-        if(row.length==12){view.put("userConfirmed",row[10]);view.put("caregiverConfirmed",row[11]);}view.put("max",3);return view;}
+        // and the confirmation deadline (null until the caregiver approves).
+        if(row.length==13){view.put("userConfirmed",row[10]);view.put("caregiverConfirmed",row[11]);view.put("confirmDeadlineAt",row[12]);}view.put("max",3);return view;}
     private String owner(Authentication auth){return member(auth,"USER");}
     private String member(Authentication auth,String role) {
         if(!access.hasRole(auth,role))throw new MatchRequestFailure(403,"ACCESS_DENIED");

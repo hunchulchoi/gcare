@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { matchListParams, canConfirm, matchErrorMessage, registerMatchRequests, registerCaregiverMatchRequests, buildNoteForm, noteFromInput, responsePreviews, buildSensitiveDetails } from '../src/main/frontend/match-requests.js';
+import { matchListParams, canConfirm, canConfirmedCancel, reasonError, matchErrorMessage, registerMatchRequests, registerCaregiverMatchRequests, buildNoteForm, noteFromInput, responsePreviews, buildSensitiveDetails } from '../src/main/frontend/match-requests.js';
 import { DEMO_NOTICE } from '../src/main/frontend/demo-notification.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -511,4 +511,94 @@ test('buildSensitiveDetails rejects malformed responses', () => {
   assert.equal(buildSensitiveDetails(doc, null), null);
   assert.equal(buildSensitiveDetails(doc, { children: 'x' }), null);
   assert.ok(buildSensitiveDetails(doc, details));
+});
+
+// ---- ICARE-27: confirmed-match cancellation by a party; ICARE-26: confirmation deadline column ----
+function reasonDialog(reason, fired = [], messages = []) {
+  return {
+    showValidationMessage: message => messages.push(message),
+    fire: async options => {
+      fired.push(options);
+      const field = find(options.html, node => node.name === 'reason');
+      if (field && reason !== undefined) field.value = reason;
+      const value = await options.preConfirm();
+      return value === false ? { isConfirmed: false } : { isConfirmed: true, value };
+    },
+  };
+}
+const FUTURE = Date.now() + 86400000;
+const confirmedRow = (n, over = {}) => row(n, { status: 'CONFIRMED', userConfirmed: true, caregiverConfirmed: true, careStartAt: FUTURE, careEndAt: FUTURE + 1000, ...over });
+
+test('confirmed cancel is offered for confirmed rows that have not started, on both sides', async () => {
+  assert.equal(canConfirmedCancel({ status: 'CONFIRMED', careStartAt: 2000 }, 1000), true);
+  assert.equal(canConfirmedCancel({ status: 'CONFIRMED', careStartAt: 1000 }, 1000), false, 'start time reached');
+  assert.equal(canConfirmedCancel({ status: 'APPROVED', careStartAt: 2000 }, 1000), false);
+  assert.equal(canConfirmedCancel({ status: 'CONFIRMED' }, 1000), false);
+  for (const [side, register] of [['user', registerMatchRequests], ['caregiver', registerCaregiverMatchRequests]]) {
+    const f = fixture(side);
+    await withFetch(async () => page([confirmedRow(1), row(2, { status: 'CONFIRMED', userConfirmed: true, caregiverConfirmed: true })]), async () => {
+      const release = register(f.doc, dialogOf([]));
+      await tick();
+      const cancels = f.buttons().filter(button => button.dataset.matchAction === 'confirmed-cancel');
+      assert.deepEqual(cancels.map(button => button.dataset.id), [id(1)], side);
+      assert.equal(cancels[0].textContent, '확정 취소');
+      release();
+    });
+  }
+});
+
+test('confirmed cancel needs a reason in the dialog, then POSTs JSON with CSRF to the confirmed-cancel path', async () => {
+  const f = fixture('user');
+  const fired = []; const messages = [];
+  let list = [confirmedRow(1)];
+  await withFetch(async (url, options) => {
+    if (options.method === 'POST') { list = [{ ...list[0], status: 'CANCELLED' }]; return reply(200, { ...list[0] }); }
+    return page(list);
+  }, async calls => {
+    const release = registerMatchRequests(f.doc, reasonDialog('가족 사정', fired, messages));
+    await tick();
+    f.click(f.buttons().find(button => button.dataset.matchAction === 'confirmed-cancel'));
+    for (let i = 0; i < 6; i++) await tick();
+    const write = calls.find(call => call.options.method === 'POST');
+    assert.equal(write.url, `/gcare/api/match-requests/${id(1)}/confirmed-cancel`);
+    assert.deepEqual(JSON.parse(write.options.body), { reason: '가족 사정' });
+    assert.equal(write.options.headers['Content-Type'], 'application/json');
+    assert.equal(write.options.headers['X-CSRF-TOKEN'], 'token-1');
+    assert.equal(fired[0].showCancelButton, true);
+    assert.equal(calls.filter(call => !call.options.method).length, 2, 'the table is re-fetched');
+    assert.match(f.hooks['[data-table-feedback]'].textContent, /확정된 매칭을 취소했습니다/);
+    release();
+  });
+  const g = fixture('caregiver');
+  await withFetch(async () => page([confirmedRow(1)]), async calls => {
+    const release = registerCaregiverMatchRequests(g.doc, reasonDialog('   ', [], messages));
+    await tick();
+    g.click(g.buttons().find(button => button.dataset.matchAction === 'confirmed-cancel'));
+    for (let i = 0; i < 6; i++) await tick();
+    assert.equal(calls.filter(call => call.options.method === 'POST').length, 0, 'an empty reason sends nothing');
+    assert.deepEqual(messages, ['취소 사유를 입력해 주세요.']);
+    release();
+  });
+  assert.equal(reasonError('x'.repeat(501)).includes('500'), true);
+  assert.equal(reasonError('사유'), null);
+});
+
+test('confirmed cancel failures map to Korean messages', () => {
+  assert.match(matchErrorMessage(409, 'MATCH_CANCEL_AFTER_START'), /시작된 뒤/);
+  assert.match(matchErrorMessage(409, 'MATCH_VOUCHER_CLAIMED'), /바우처/);
+  assert.match(matchErrorMessage(409, 'MATCH_NOT_CONFIRMED_CANCELLABLE'), /확정된 매칭만/);
+  assert.match(matchErrorMessage(400, 'INVALID_MATCH_CANCEL'), /취소 사유/);
+});
+
+test('the deadline column shows the confirmation deadline only for approved requests', async () => {
+  const f = fixture('user');
+  await withFetch(async () => page([row(1, { status: 'APPROVED', confirmDeadlineAt: Date.UTC(2026, 9, 20, 14, 59, 59) }), row(2), row(3, { status: 'APPROVED', confirmDeadlineAt: null })]), async () => {
+    const release = registerMatchRequests(f.doc, dialogOf([]));
+    await tick();
+    const cells = f.body.children.map(tr => tr.children.map(td => td.textContent));
+    assert.match(cells[0][5], /2026/);
+    assert.equal(cells[1][5], '-');
+    assert.equal(cells[2][5], '-');
+    release();
+  });
 });

@@ -89,6 +89,14 @@ public class MatchRequestRepository {
     public void claimConfirmedSchedule(MatchRequest request) {
         entityManager.persist(new MatchConfirmedSchedule(request));entityManager.flush();
     }
+    /** Releases the caregiver's schedule claim of a cancelled CONFIRMED match; the history stays in the match events. Safe when no claim exists. */
+    public void releaseConfirmedSchedule(String matchRequestId) {
+        entityManager.createQuery("delete from MatchConfirmedSchedule s where s.matchRequestId=:id").setParameter("id",matchRequestId).executeUpdate();
+    }
+    /** Appends the event of a status change made by {@code actor} (state already changed on the locked request). */
+    public MatchEvent appendTransition(MatchRequest request,String actor,String role,String from) {
+        MatchEvent event=new MatchEvent(request,actor,role,from,request.getStatus(),request.getUpdatedAt());entityManager.persist(event);entityManager.flush();return event;
+    }
     public MatchEvent appendConfirmation(MatchRequest request,String actor,String role,String previous,String evidence) {
         MatchEvent event=new MatchEvent(request,actor,role,previous,request.getStatus(),request.getUpdatedAt(),evidence);entityManager.persist(event);entityManager.flush();return event;
     }
@@ -107,7 +115,7 @@ public class MatchRequestRepository {
         List<Object[]> rows=entityManager.createQuery("select r.memberId,r.caregiverId from MatchRequest r where r.matchRequestId=:id",Object[].class).setParameter("id",id).getResultList();
         return rows.isEmpty()?null:rows.get(0);
     }
-    private static final String LIST_COLUMNS="select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause,r.userConfirmed,r.caregiverConfirmed from MatchRequest r where ";
+    private static final String LIST_COLUMNS="select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause,r.userConfirmed,r.caregiverConfirmed,r.confirmDeadlineAt from MatchRequest r where ";
     public long countForCaregiver(String caregiver,MatchRequestFilter filter){return count("r.caregiverId=:member",caregiver,filter,false);}
     public List<Object[]> listForCaregiver(String caregiver,MatchRequestFilter filter,int page,int size){return list("r.caregiverId=:member",caregiver,filter,false,page,size);}
     public long count(String owner,MatchRequestFilter filter){return count("r.memberId=:member",owner,filter,true);}

@@ -2,12 +2,13 @@ import { showDemoNotification } from './demo-notification.js';
 
 /**
  * Admin match-request list: TanStack core table with server search/filter/sort, a detail panel (event timeline and admin audit entries) and the
- * administrator cancellation of REQUESTED/APPROVED requests (ICARE-28). The cancellation waits for a SweetAlert2 reason dialog, sends the CSRF header,
+ * administrator cancellation of REQUESTED/APPROVED/CONFIRMED requests (ICARE-28, ICARE-27). The cancellation waits for a SweetAlert2 reason dialog, sends the CSRF header,
  * runs one at a time and re-fetches the list and the open detail afterwards.
  */
 export const CANCEL_MESSAGES = {
   MATCH_STATE_CONFLICT: '신청 상태가 이미 바뀌어 취소할 수 없습니다. 최신 내용을 다시 불러왔습니다.',
-  MATCH_NOT_ADMIN_CANCELLABLE: '요청 중이거나 승인된 신청만 취소할 수 있습니다. 확정된 매칭의 취소는 정책 합의 후 제공됩니다.',
+  MATCH_NOT_ADMIN_CANCELLABLE: '요청 중, 승인 또는 확정된 신청만 취소할 수 있습니다. 이미 취소되었거나 거절된 신청은 다시 취소할 수 없습니다.',
+  MATCH_VOUCHER_CLAIMED: '바우처가 청구된 이용내역이라 취소할 수 없습니다. 청구를 먼저 처리해 주세요.',
   MATCH_REQUEST_NOT_FOUND: '신청을 찾을 수 없습니다.',
   INVALID_MATCH_ADMIN_CANCEL: '취소 사유를 500자 이하로 입력해 주세요.',
   INVALID_MATCH_NOTE: '업무 메모를 확인해 주세요.',
@@ -23,9 +24,9 @@ export function evidenceLabel(type) {
   if (type == null) return '—';
   return Object.prototype.hasOwnProperty.call(EVIDENCE_LABELS, type) ? EVIDENCE_LABELS[type] : String(type);
 }
-/** Only REQUESTED and APPROVED requests can be cancelled by an administrator. */
+/** REQUESTED, APPROVED and CONFIRMED requests can be cancelled by an administrator (ICARE-27). */
 export function adminCancellable(status) {
-  return status === 'REQUESTED' || status === 'APPROVED';
+  return status === 'REQUESTED' || status === 'APPROVED' || status === 'CONFIRMED';
 }
 export function registerAdminMatchRequests(doc, swal) {
   if (!doc.querySelector('[data-admin-match-requests]')) return () => {};
@@ -49,7 +50,7 @@ export function registerAdminMatchRequests(doc, swal) {
   function date(value){return new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});}
   const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
   const timestamp=value=>(typeof value==='number'||typeof value==='string')&&!Number.isNaN(new Date(value).getTime());
-  function valid(row){return row&&uuid(row.matchRequestId)&&uuid(row.demandId)&&uuid(row.demandSnapshotId)&&typeof row.memberId==='string'&&typeof row.caregiverId==='string'&&255>=row.memberId.length&&255>=row.caregiverId.length&&Object.prototype.hasOwnProperty.call(states,row.status)&&timestamp(row.createdAt)&&timestamp(row.updatedAt)&&Number.isSafeInteger(row.careStartAt)&&Number.isSafeInteger(row.careEndAt)&&timestamp(row.careStartAt)&&timestamp(row.careEndAt)&&row.careEndAt>row.careStartAt&&(row.cancelCause===null||typeof row.cancelCause==='string');}
+  function valid(row){return row&&uuid(row.matchRequestId)&&uuid(row.demandId)&&uuid(row.demandSnapshotId)&&typeof row.memberId==='string'&&typeof row.caregiverId==='string'&&255>=row.memberId.length&&255>=row.caregiverId.length&&Object.prototype.hasOwnProperty.call(states,row.status)&&timestamp(row.createdAt)&&timestamp(row.updatedAt)&&Number.isSafeInteger(row.careStartAt)&&Number.isSafeInteger(row.careEndAt)&&timestamp(row.careStartAt)&&timestamp(row.careEndAt)&&row.careEndAt>row.careStartAt&&(row.cancelCause===null||typeof row.cancelCause==='string')&&(row.confirmDeadlineAt==null||Number.isSafeInteger(row.confirmDeadlineAt));}
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
     for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const text of [value.matchRequestId,value.memberId,value.caregiverId,date(value.createdAt),date(value.careStartAt),date(value.careEndAt),states[value.status],date(value.updatedAt),value.cancelCause??'—']){const td=doc.createElement('td');td.textContent=String(text);tr.append(td);}
       const cell=doc.createElement('td'),open=doc.createElement('button');open.type='button';open.className='krds-btn small secondary';open.textContent='상세';open.setAttribute('aria-label','매칭 상세 '+value.matchRequestId);
@@ -76,7 +77,7 @@ export function registerAdminMatchRequests(doc, swal) {
   function row(body,values){const tr=doc.createElement('tr');for(const text of values){const td=doc.createElement('td');td.textContent=text==null||text===''?'—':String(text);tr.append(td);}body.append(tr);}
   function renderDetail(detail){
     const request=detail.request;summary.replaceChildren();
-    for(const [term,text] of [['신청 식별자',request.matchRequestId],['이용자 식별자',request.memberId],['돌보미 식별자',request.caregiverId],['상태',states[request.status]],['돌봄 시작',date(request.careStartAt)],['돌봄 종료',date(request.careEndAt)],['변경 시각',date(request.updatedAt)],['취소 사유 코드',request.cancelCause??'—']]){
+    for(const [term,text] of [['신청 식별자',request.matchRequestId],['이용자 식별자',request.memberId],['돌보미 식별자',request.caregiverId],['상태',states[request.status]],['돌봄 시작',date(request.careStartAt)],['돌봄 종료',date(request.careEndAt)],['변경 시각',date(request.updatedAt)],['확정 마감',request.confirmDeadlineAt?date(request.confirmDeadlineAt):'—'],['취소 사유 코드',request.cancelCause??'—'],['당사자 취소 사유',request.cancelReason??'—']]){
       const dt=doc.createElement('dt'),dd=doc.createElement('dd');dt.textContent=term;dd.textContent=String(text);summary.append(dt,dd);}
     eventBody.replaceChildren();for(const e of detail.events)row(eventBody,[date(e.occurredAt),states[e.fromStatus]??e.fromStatus,states[e.toStatus]??e.toStatus,e.actorMemberId,e.actorRole,e.evidenceType==null?null:evidenceLabel(e.evidenceType)]);
     auditBody.replaceChildren();for(const a of detail.audits)row(auditBody,[date(a.occurredAt),a.adminMemberId,a.action==='ADMIN_CANCEL'?'관리자 취소':a.action,states[a.beforeStatus]??a.beforeStatus,states[a.afterStatus]??a.afterStatus,a.reason]);
@@ -106,7 +107,7 @@ export function registerAdminMatchRequests(doc, swal) {
     if(!active||acting||!currentDetail||!adminCancellable(currentDetail.request.status))return;
     const detail=currentDetail,id=detail.request.matchRequestId;
     const choice=await swal.fire({title:'관리자 취소',icon:'warning',input:'textarea',inputLabel:'취소 사유(필수, 500자 이하)',inputAttributes:{maxlength:'500','aria-label':'취소 사유'},
-      text:'이 신청을 취소합니다. 이용자와 돌보미에게 취소 알림이 기록되며 데모 버전에서는 실제로 발송되지 않습니다.',showCancelButton:true,confirmButtonText:'신청 취소',cancelButtonText:'닫기',returnFocus:false,
+      text:'이 신청을 취소합니다.'+(detail.request.status==='CONFIRMED'?' 확정된 일정이 해제되고 돌보미의 상세정보 열람이 차단됩니다.':'')+' 이용자와 돌보미에게 취소 알림이 기록되며 데모 버전에서는 실제로 발송되지 않습니다.',showCancelButton:true,confirmButtonText:'신청 취소',cancelButtonText:'닫기',returnFocus:false,
       inputValidator:value=>(!value||!value.trim()?'취소 사유를 입력해 주세요.':undefined)});
     if(!active||choice?.isConfirmed!==true){cancelButton.focus();return;}
     const reason=String(choice.value??'').trim();if(!reason)return;

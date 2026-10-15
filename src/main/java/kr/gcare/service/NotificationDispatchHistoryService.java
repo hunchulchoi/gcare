@@ -79,6 +79,9 @@ public class NotificationDispatchHistoryService {
         else if("MATCH_DECLINED".equals(kind)){label="돌보미 거절";role="USER";}
         else if("MATCH_CONFIRMED".equals(kind)){label="매칭 확정";role=recipientRole;}
         else if("MATCH_ADMIN_CANCELLED".equals(kind)){label="관리자 매칭 취소";role=recipientRole;}
+        else if("MATCH_CONFIRM_REMINDER".equals(kind)){label="매칭 확정 안내";role=recipientRole;}
+        else if("MATCH_AUTO_CANCELLED".equals(kind)){label="매칭 자동 취소";role=recipientRole;}
+        else if("MATCH_CONFIRMED_CANCELLED".equals(kind)){label="확정 매칭 취소";role=recipientRole;}
         if(kind.startsWith("MATCH_")&&("USER".equals(role)||"CAREGIVER".equals(role)))link="USER".equals(role)?"/user/match-requests":"/caregiver/match-requests";
         if(role!=null)values.put("recipientRole",role);
         if(link!=null)values.put("linkPath",link);

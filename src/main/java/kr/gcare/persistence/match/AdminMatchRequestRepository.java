@@ -15,7 +15,7 @@ public class AdminMatchRequestRepository {
         // Scalar projection excludes snapshot payloads, addresses, child details and audit evidence.
         query.multiselect(root.get("matchRequestId"),root.get("snapshot").get("demandSnapshotId"),root.get("memberId"),
             root.get("caregiverId"),root.get("status"),root.get("careStartAt"),root.get("careEndAt"),root.get("createdAt"),
-            root.get("demand").get("demandId"),root.get("updatedAt"),root.get("cancelCause"));
+            root.get("demand").get("demandId"),root.get("updatedAt"),root.get("cancelCause"),root.get("confirmDeadlineAt"));
         query.where(conditions(builder,root,status,from,to));
         query.orderBy(descending?builder.desc(root.get(sort)):builder.asc(root.get(sort)),builder.desc(root.get("matchRequestId")));
         return entityManager.createQuery(query).setFirstResult(page*size).setMaxResults(size).getResultList();
@@ -47,6 +47,15 @@ public class AdminMatchRequestRepository {
             .setParameter("id",id).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
         return rows.isEmpty()?null:rows.get(0);
     }
+    /** Encrypted reason of a party's cancellation of a CONFIRMED match, or null. */
+    public byte[] partyCancelReason(String id) {
+        List<byte[]> rows=entityManager.createQuery("select r.cancelReason from MatchRequest r where r.matchRequestId=:id",byte[].class).setParameter("id",id).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
+    /** Releases the caregiver's schedule claim of a cancelled CONFIRMED match. Safe when no claim exists. */
+    public void releaseConfirmedSchedule(String matchRequestId) {
+        entityManager.createQuery("delete from MatchConfirmedSchedule s where s.matchRequestId=:id").setParameter("id",matchRequestId).executeUpdate();
+    }
     public MatchEvent appendAdminCancellation(MatchRequest request,String admin,String from) {
         MatchEvent event=new MatchEvent(request,admin,"ADMIN",from,request.getStatus(),request.getUpdatedAt());entityManager.persist(event);entityManager.flush();return event;
     }
@@ -58,7 +67,7 @@ public class AdminMatchRequestRepository {
     public void audit(AdminAuditLog log){entityManager.persist(log);entityManager.flush();}
     /** List-shaped row of one request (same columns as {@link #list}), or null. */
     public Object[] row(String id) {
-        List<Object[]> rows=entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.memberId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause from MatchRequest r where r.matchRequestId=:id",Object[].class)
+        List<Object[]> rows=entityManager.createQuery("select r.matchRequestId,r.snapshot.demandSnapshotId,r.memberId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause,r.confirmDeadlineAt from MatchRequest r where r.matchRequestId=:id",Object[].class)
             .setParameter("id",id).getResultList();
         return rows.isEmpty()?null:rows.get(0);
     }

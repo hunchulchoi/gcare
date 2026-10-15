@@ -36,6 +36,10 @@ public class MatchRequestController {
             @PathVariable("matchRequestId") String id,@RequestBody(required=false) MatchTransitionInput input){return service.confirmUser(auth,id,note(input));}
     @PostMapping("/api/caregiver/match-requests/{matchRequestId}/confirm") public Map<String,Object> confirmCaregiver(Authentication auth,
             @PathVariable("matchRequestId") String id,@RequestBody(required=false) MatchTransitionInput input){return service.confirmCaregiver(auth,id,note(input));}
+    @PostMapping(value="/api/match-requests/{matchRequestId}/confirmed-cancel",consumes="application/json") public Map<String,Object> confirmedCancelUser(Authentication auth,
+            @PathVariable("matchRequestId") String id,@RequestBody ConfirmedCancelInput input){return service.confirmedCancelUser(auth,id,input);}
+    @PostMapping(value="/api/caregiver/match-requests/{matchRequestId}/confirmed-cancel",consumes="application/json") public Map<String,Object> confirmedCancelCaregiver(Authentication auth,
+            @PathVariable("matchRequestId") String id,@RequestBody ConfirmedCancelInput input){return service.confirmedCancelCaregiver(auth,id,input);}
     @PostMapping("/api/caregiver/match-requests/{matchRequestId}/sensitive-access") public Map<String,Object> sensitiveAccess(Authentication auth,
             @PathVariable("matchRequestId") String id){return service.sensitiveAccess(auth,id);}
     /** POST, not GET: each successful call appends an access audit record, and GET must not change state. */
@@ -58,6 +62,7 @@ public class MatchRequestController {
     }
     private static WorkNoteDraft note(MatchTransitionInput input){return input==null?null:input.note;}
     @ExceptionHandler(MatchRequestFailure.class) public ResponseEntity<Map<String,String>> failure(MatchRequestFailure failure){return error(failure.getStatus(),failure.getCode());}
+    @ExceptionHandler(kr.gcare.security.SensitiveDataException.class) public ResponseEntity<Map<String,String>> protection(Exception ignored){return error(503,"SENSITIVE_DATA_UNAVAILABLE");}
     @ExceptionHandler(ConsentFailure.class) public ResponseEntity<Map<String,String>> consent(ConsentFailure failure){return error(failure.getStatus(),failure.getCode());}
     @ExceptionHandler(DataIntegrityViolationException.class) public ResponseEntity<Map<String,String>> conflict(Exception ignored){return error(409,"MATCH_WRITE_CONFLICT");}
     @ExceptionHandler({HttpMessageNotReadableException.class,MethodArgumentTypeMismatchException.class,ServletRequestBindingException.class})
