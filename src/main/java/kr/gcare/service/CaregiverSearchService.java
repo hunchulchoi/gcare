@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import com.fasterxml.jackson.databind.*;
 import kr.gcare.persistence.calendar.CaregiverSearchRepository;
+import kr.gcare.persistence.favorite.FavoriteCaregiverRepository;
 import kr.gcare.persistence.match.MatchRequestRepository;
 import kr.gcare.persistence.profile.*;
 import kr.gcare.persistence.visibility.*;
@@ -38,11 +39,12 @@ public class CaregiverSearchService {
     private final SensitiveFieldCipher cipher;
     private final AccessPolicy access;
     private final ConsentService consents;
+    private final FavoriteCaregiverRepository favorites;
     private final ObjectMapper json=new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     public CaregiverSearchService(CaregiverApprovalService approval,CaregiverProfilePublicRepository publications,CaregiverSearchRepository availability,
-            MatchRequestRepository matches,ProfileVisibilityRepository rules,SensitiveFieldCipher cipher,AccessPolicy access,ConsentService consents) {
+            MatchRequestRepository matches,ProfileVisibilityRepository rules,SensitiveFieldCipher cipher,AccessPolicy access,ConsentService consents,FavoriteCaregiverRepository favorites) {
         this.approval=approval;this.publications=publications;this.availability=availability;this.matches=matches;this.rules=rules;this.cipher=cipher;
-        this.access=access;this.consents=consents;
+        this.access=access;this.consents=consents;this.favorites=favorites;
     }
 
     private static final class Row {
@@ -60,6 +62,7 @@ public class CaregiverSearchService {
             qualification=text(params.get("qualification"),64),ageBand=text(params.get("ageBand"),64);
         BigDecimal maxRate=rate(params.get("maxHourlyRate"));
         boolean declaredOnly=bool(params.get("declaredAvailable"));
+        boolean favoriteOnly=bool(params.get("favoriteOnly"));Set<String> saved=favorites.caregiverIds(owner);
         Long start=epoch(params.get("careStartAt")),end=epoch(params.get("careEndAt"));
         String snapshotId=params.get("demandSnapshotId");Map<String,Object> demandSlots=null;Set<String> requested=Collections.emptySet();
         if((start==null)!=(end==null)||start!=null&&end<=start)throw new CaregiverPublicProfileFailure(400,"INVALID_CAREGIVER_PERIOD");
@@ -84,7 +87,7 @@ public class CaregiverSearchService {
         List<Row> rows=new ArrayList<>();
         for(CaregiverProfilePublic publication:latest.values()) {
             String id=memberBySubmission.get(publication.getSubmissionId());
-            if(id==null||id.equals(owner))continue;
+            if(id==null||id.equals(owner)||favoriteOnly&&!saved.contains(id))continue;
             Row row=new Row();row.id=id;row.publishedAt=publication.getPublishedAt();row.validUntil=approved.get(id).getValidUntil();
             row.fields=read(cipher.decrypt(publication.getFields(),publication.getPublicId(),id,"publicProfileFields"));
             Object value=row.fields.get("desiredHourlyRate");row.rate=value instanceof Number?new BigDecimal(value.toString()):null;
@@ -96,7 +99,7 @@ public class CaregiverSearchService {
         for(Row row:rows.subList(Math.min(rows.size(),page*size),Math.min(rows.size(),page*size+size))) {
             Map<String,Object> item=new LinkedHashMap<>();item.put("caregiverId",row.id);item.put("publishedAt",row.publishedAt.getTime());
             item.put("fields",row.fields);Map<String,Object> badge=new LinkedHashMap<>();badge.put("validUntil",row.validUntil);item.put("approval",badge);
-            item.put("availability",row.availability);if(demandSlots!=null)item.put("alreadyRequested",requested.contains(row.id));
+            item.put("availability",row.availability);item.put("favorite",saved.contains(row.id));if(demandSlots!=null)item.put("alreadyRequested",requested.contains(row.id));
             items.add(item);
         }
         Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",rows.size());result.put("page",page);result.put("size",size);

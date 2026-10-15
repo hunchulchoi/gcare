@@ -49,6 +49,7 @@ public class NavigationCatalog {
             links.put("아이정보 관리","/user/children");
             links.put("돌봄 수요 관리","/user/care-demands");
             links.put("돌보미 찾기","/user/caregivers");
+            links.put("관심 돌보미","/user/favorite-caregivers");
             links.put("신청 내역","/user/match-requests");
             links.put("만족도·후기","/user/satisfaction-reviews");
             links.put("바우처 청구","/user/voucher-claims");

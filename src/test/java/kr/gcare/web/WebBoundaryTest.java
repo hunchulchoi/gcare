@@ -52,6 +52,14 @@ public class WebBoundaryTest {
         mvc.perform(get("/api/caregivers")).andExpect(status().isUnauthorized());
     }
 
+    @Test public void favoriteCaregiversWithoutPersistenceReturnsUnavailableWithoutWorkingTable() throws Exception {
+        mvc.perform(get("/user/favorite-caregivers").with(authentication(member("fav-page-user","Test",MemberRole.USER))))
+            .andExpect(status().isServiceUnavailable()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(content().string(not(containsString("<section data-favorite-caregivers"))));
+        mvc.perform(get("/user/favorite-caregivers").with(authentication(member("fav-page-cg","Test",MemberRole.CAREGIVER)))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/user/favorite-caregivers")).andExpect(status().isUnauthorized());
+    }
+
     @Test public void caregiverDecisionPathsEnforceRoleWithoutPersistence() throws Exception {
         for(String action:new String[]{"approve","decline"}) {
             String path="/api/caregiver/match-requests/00000000-0000-4000-8000-000000000001/"+action;
@@ -191,6 +199,7 @@ public class WebBoundaryTest {
             .andExpect(content().string(containsString("href=\"/gcare/account/consents\"")))
             .andExpect(content().string(containsString("돌보미 찾기")))
             .andExpect(content().string(containsString("href=\"/gcare/user/caregivers\"")))
+            .andExpect(content().string(containsString("href=\"/gcare/user/favorite-caregivers\"")))
             .andExpect(content().string(not(containsString("href=\"/gcare/admin"))))
             .andExpect(content().string(not(containsString("href=\"/gcare/caregiver"))));
     }

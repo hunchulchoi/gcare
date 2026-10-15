@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="fragments :: head('관심 돌보미')"></head>
+<body>
+<header th:replace="fragments :: header"></header>
+<main id="main" class="inner page-content" tabindex="-1">
+  <a th:href="@{/user}" class="krds-btn small tertiary">이용자 메뉴로 돌아가기</a>
+  <h1>관심 돌보미</h1>
+  <p>저장한 돌보미를 확인합니다. 현재 승인되어 공개된 돌보미만 요약 정보를 표시하며, 승인이 끝난 돌보미는 정보 없이 &quot;현재 이용 불가&quot;로 남습니다. 관심 돌보미는 최대 100명까지 저장할 수 있습니다.</p>
+  <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
+    <p th:text="${unavailableMessage}">관심 돌보미를 준비 중입니다.</p>
+    <a th:href="@{/user/favorite-caregivers}" class="krds-btn medium secondary">다시 불러오기</a>
+  </div>
+  <section th:if="${unavailableMessage == null}" data-favorite-caregivers class="admin-consents"
+           th:attr="data-api-url=@{/api/user/favorite-caregivers},data-profile-url=@{/api/caregivers},data-search-url=@{/user/caregivers},data-login-url=@{/login}">
+    <h2 class="consent-section-title">저장한 돌보미</h2>
+    <form data-table-filters class="table-filters">
+      <div class="table-filter"><label for="fav-q">돌보미 식별자 검색</label>
+        <input id="fav-q" name="q" type="search" maxlength="100" class="krds-input"></div>
+      <div class="table-filter"><label for="fav-status">현재 상태</label>
+        <select id="fav-status" name="status" class="krds-form-select"><option value="">전체</option><option value="AVAILABLE">현재 승인됨</option><option value="UNAVAILABLE">현재 이용 불가</option></select></div>
+      <div class="table-filter"><label for="fav-size">페이지당 표시</label>
+        <select id="fav-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
+        <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
+    </form>
+    <p>기본 정렬은 저장한 시각 내림차순이며 저장 시각·돌보미 식별자 열 제목으로 정렬을 바꿀 수 있습니다.</p>
+    <noscript><p class="consent-notice">관심 돌보미를 조회하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
+    <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
+    <p data-feedback role="status" aria-live="polite" tabindex="-1"></p>
+    <div class="data-table-scroll" tabindex="0" role="region" aria-label="관심 돌보미 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table class="data-table" data-favorite-table aria-busy="true"><caption>저장한 관심 돌보미</caption><thead></thead><tbody></tbody></table>
+    </div>
+    <nav class="table-pagination" aria-label="관심 돌보미 페이지">
+      <button type="button" class="krds-btn medium secondary" data-table-prev disabled>이전 페이지</button>
+      <span data-table-page>아직 조회하지 않았습니다.</span>
+      <button type="button" class="krds-btn medium secondary" data-table-next disabled>다음 페이지</button>
+    </nav>
+    <p><a th:href="@{/user/caregivers}" class="krds-btn medium secondary">돌보미 찾기에서 매칭 요청하기</a></p>
+    <section data-detail class="consent-notice" aria-labelledby="fav-detail-title" tabindex="-1" hidden>
+      <h2 id="fav-detail-title" class="consent-section-title">돌보미 상세</h2>
+      <p data-detail-status role="status" aria-live="polite"></p>
+      <dl data-detail-list></dl>
+      <button type="button" class="krds-btn medium tertiary" data-detail-close>상세 닫기</button>
+    </section>
+  </section>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js" integrity="sha384-kirKJf/CjHUoz4JUBezJfBvj6UXqOg2hiKVn+9in2eiT9+QZgjh9JPd2Dk9rx0DY" crossorigin="anonymous"></script>
+<footer th:replace="fragments :: footer"></footer>
+</body></html>
