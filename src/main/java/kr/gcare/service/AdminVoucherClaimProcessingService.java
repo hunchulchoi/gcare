@@ -1,5 +1,10 @@
 package kr.gcare.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.util.*;
 import kr.gcare.persistence.audit.AdminAuditLog;
 import kr.gcare.persistence.voucher.*;
@@ -12,7 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Administrator decisions on voucher claims (ICARE-40): approve, reject and bulk approve of SUBMITTED claims.
+ * Administrator decisions on voucher claims (ICARE-40): approve, reject and bulk approve of SUBMITTED claims, and payout records of
+ * approved claims (ICARE-41, {@link #recordPayout}).
  *
  * <p>Every decision locks the claim row (PESSIMISTIC_WRITE), checks {@link VoucherClaimStatusPolicy} for the ADMIN role and, in the same
  * transaction, writes the new state, an {@link AdminAuditLog} entry (administrator, time, before/after state, claim id; no reason text), the
@@ -26,15 +32,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Service @Transactional
 public class AdminVoucherClaimProcessingService {
     public static final int REASON_MAX=500,BULK_MAX=100;
+    static final long MAX_AMOUNT=1_000_000_000_000L;
     public static final String REJECT_FIELD="voucherClaimRejectReason";
     public static final String CONFLICT="VOUCHER_CLAIM_STATE_CONFLICT";
     private static final String UUID_PATTERN="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
     private final AdminVoucherClaimRepository repository;private final VoucherClaimStatusPolicy states;private final AccessPolicy access;
-    private final SensitiveFieldCipher cipher;private final ActionNotifier notifier;private final WorkNoteService notes;
+    private final SensitiveFieldCipher cipher;private final ActionNotifier notifier;private final WorkNoteService notes;private final VoucherPayoutViews payoutViews;
     public AdminVoucherClaimProcessingService(AdminVoucherClaimRepository repository,VoucherClaimStatusPolicy states,AccessPolicy access,
-            SensitiveFieldCipher cipher,ActionNotifier notifier,WorkNoteService notes) {
-        this.repository=repository;this.states=states;this.access=access;this.cipher=cipher;this.notifier=notifier;this.notes=notes;
+            SensitiveFieldCipher cipher,ActionNotifier notifier,WorkNoteService notes,VoucherPayoutViews payoutViews) {
+        this.repository=repository;this.states=states;this.access=access;this.cipher=cipher;this.notifier=notifier;this.notes=notes;this.payoutViews=payoutViews;
+    }
+
+    /** Result of a payout call: {@code created} is false when the same Idempotency-Key was replayed. */
+    public static final class PayoutResult {
+        public final Map<String,Object> value;public final boolean created;
+        PayoutResult(Map<String,Object> value,boolean created){this.value=value;this.created=created;}
     }
 
     /** Result of one decision; {@code changed} is false when the claim already had the target state. */
@@ -80,6 +93,83 @@ public class AdminVoucherClaimProcessingService {
         Map<String,Object> value=new LinkedHashMap<>();
         value.put("approved",approved);value.put("results",results);value.put("notificationPreviews",previews);
         return value;
+    }
+
+    /**
+     * Records a payout of an APPROVED claim (the claim becomes PAID) or, for a PAID claim, a correction record that supersedes the latest one.
+     * The claim row is locked, so concurrent calls get consecutive sequence numbers; the same Idempotency-Key and content replays the stored record.
+     * Only the first payout notifies the claimant; a correction writes an audit entry and an optional work note only.
+     */
+    public PayoutResult recordPayout(Authentication auth,String claimId,String key,AdminVoucherPayoutInput input) {
+        String admin=administrator(auth);
+        if(claimId==null||!claimId.matches(UUID_PATTERN))throw new VoucherClaimFailure(400,"INVALID_ADMIN_VOUCHER_CLAIM_ID");
+        if(key==null||!key.matches(UUID_PATTERN))throw new VoucherClaimFailure(400,"INVALID_VOUCHER_PAYOUT_REQUEST_KEY");
+        if(input==null)throw new VoucherClaimFailure(400,"INVALID_VOUCHER_PAYOUT");
+        LocalDate paidOn=paidOn(input.paidOn);long amount=amount(input.amount);
+        String reference=input.transferReference==null||input.transferReference.trim().isEmpty()?null:input.transferReference.trim();
+        if(reference!=null&&!reference.matches("[\\p{L}\\p{N} ._/#-]{1,64}"))throw new VoucherClaimFailure(400,"INVALID_VOUCHER_PAYOUT");
+        String difference=input.differenceReason==null?"":input.differenceReason.trim();
+        if(difference.length()>REASON_MAX)throw new VoucherClaimFailure(400,"INVALID_VOUCHER_PAYOUT");
+        requireNote(input.note);
+        VoucherClaim claim=repository.lockClaim(claimId);
+        if(claim==null)throw new VoucherClaimFailure(404,"VOUCHER_CLAIM_NOT_FOUND");
+        String reasonText=amount==claim.getTotalAmount()?null:difference;
+        String fingerprint=fingerprint(paidOn+"|"+amount+"|"+(reference==null?"":reference)+"|"+(reasonText==null?"":reasonText));
+        VoucherPayout existing=repository.payoutByKey(claimId,key);
+        if(existing!=null) {
+            if(!existing.getRequestFingerprint().equals(fingerprint))throw new VoucherClaimFailure(409,"VOUCHER_PAYOUT_KEY_CONFLICT");
+            return new PayoutResult(payoutValue(claim,existing,false,null),false);
+        }
+        String before=claim.getStatus();
+        boolean first=VoucherClaim.APPROVED.equals(before);
+        if(!first&&!VoucherClaim.PAID.equals(before)||first&&!states.allows(before,VoucherClaim.PAID,"ADMIN"))throw new VoucherClaimFailure(409,CONFLICT);
+        if(reasonText!=null&&reasonText.isEmpty())throw new VoucherClaimFailure(400,"VOUCHER_PAYOUT_DIFFERENCE_REASON_REQUIRED");
+        List<VoucherPayout> history=repository.payouts(claimId);
+        VoucherPayout latest=history.isEmpty()?null:history.get(history.size()-1);
+        String payoutId=UUID.randomUUID().toString();
+        VoucherPayout payout=new VoucherPayout(payoutId,claimId,latest==null?1:latest.getSequenceNo()+1,paidOn,amount,reference,
+            reasonText==null?null:cipher.encrypt(reasonText,payoutId,claim.getMemberId(),VoucherPayoutViews.DIFFERENCE_FIELD),key,fingerprint,admin,latest==null?null:latest.getPayoutId());
+        repository.insert(payout);
+        Map<String,Object> preview=null;
+        if(first) {
+            claim.changeStatus(VoucherClaim.PAID,new Date());
+            preview=notifier.voucherClaim("VOUCHER_CLAIM_PAID",claimId,claim.getMemberId());
+        }
+        repository.audit(AdminAuditLog.stateChange(admin,AdminVoucherClaimRepository.AUDIT_TYPE,claimId,first?"PAY":"CORRECT_PAYOUT",repository.auditCount(claimId),before,VoucherClaim.PAID));
+        notes.appendLinked(admin,"ADMIN",WorkNoteSubjectType.VOUCHER_CLAIM,claimId,VoucherClaimService.caseKey(claimId),first?"VOUCHER_CLAIM_PAID":"PAYOUT_CORRECTED",first?claimId:payoutId,input.note);
+        return new PayoutResult(payoutValue(claim,payout,true,preview),true);
+    }
+
+    private Map<String,Object> payoutValue(VoucherClaim claim,VoucherPayout payout,boolean changed,Map<String,Object> preview) {
+        Map<String,Object> value=new LinkedHashMap<>();
+        value.put("claimId",claim.getClaimId());value.put("status",claim.getStatus());value.put("changed",changed);
+        value.put("payout",payoutViews.view(payout,claim.getMemberId(),isLatest(claim.getClaimId(),payout)));
+        value.put("notificationPreviews",preview==null?Collections.emptyList():Collections.singletonList(preview));
+        return value;
+    }
+    private boolean isLatest(String claimId,VoucherPayout payout) {
+        List<VoucherPayout> history=repository.payouts(claimId);
+        return !history.isEmpty()&&history.get(history.size()-1).getPayoutId().equals(payout.getPayoutId());
+    }
+    private static LocalDate paidOn(String text) {
+        try {
+            LocalDate date=LocalDate.parse(text==null?"":text);
+            if(date.isAfter(LocalDate.now(AdminVoucherClaimService.ZONE))||date.getYear()<2000)throw new VoucherClaimFailure(400,"INVALID_VOUCHER_PAYOUT");
+            return date;
+        } catch(DateTimeException invalid) { throw new VoucherClaimFailure(400,"INVALID_VOUCHER_PAYOUT"); }
+    }
+    private static long amount(String text) {
+        try {
+            long value=Long.parseLong(text==null?"":text.trim());
+            if(value<1||value>MAX_AMOUNT)throw new VoucherClaimFailure(400,"INVALID_VOUCHER_PAYOUT");
+            return value;
+        } catch(NumberFormatException invalid) { throw new VoucherClaimFailure(400,"INVALID_VOUCHER_PAYOUT"); }
+    }
+    private static String fingerprint(String text) {
+        try {
+            byte[] digest=MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex=new StringBuilder();for(byte b:digest)hex.append(String.format("%02x",b));return hex.toString();
+        } catch(NoSuchAlgorithmException failure) { throw new IllegalStateException(failure); }
     }
 
     private Outcome decide(String admin,String claimId,String target,String reason,WorkNoteDraft note) {

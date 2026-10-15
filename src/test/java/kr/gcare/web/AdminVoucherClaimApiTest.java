@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.*;
 import kr.gcare.config.*;
 import kr.gcare.persistence.consent.ConsentState;
 import kr.gcare.security.MemberRole;
+import kr.gcare.service.AdminVoucherClaimService;
 import kr.gcare.service.ConsentService;
 import kr.gcare.support.FileTransferResponses;
 import kr.gcare.support.PersistenceTestConfig;
@@ -268,5 +269,26 @@ public class AdminVoucherClaimApiTest {
         assertEquals(40000,summary.get("byStatus").get("SUBMITTED").get("amountSum").asLong());
         assertEquals(0,fetch(API+"?status=CANCELLED",200).get("summary").get("amountSum").asLong());
         assertEquals(live,fetch(API+"?status=SUBMITTED",200).get("items").get(0).get("claimId").asText());
+    }
+    @Test public void exportAddsStatusPaidDateAndEffectivePaidAmountAndKeepsCancelledClaimsVisible() throws Exception {
+        String paid=claim("vc-owner","support-a",DAY,30000,20000),open=claim("vc-owner","support-a",DAY,10000),gone=claim("vc-owner","support-a",DAY,5000);
+        act(admin,API+"/"+paid+"/approve","{}",200);setStatus(gone,"CANCELLED");
+        String today=java.time.LocalDate.now(AdminVoucherClaimService.ZONE).toString();
+        mvc.perform(post(API+"/"+paid+"/payouts").with(authentication(admin)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString()).contentType("application/json")
+            .content("{\"paidOn\":\""+today+"\",\"amount\":50000}")).andExpect(status().isCreated());
+        mvc.perform(post(API+"/"+paid+"/payouts").with(authentication(admin)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString()).contentType("application/json")
+            .content("{\"paidOn\":\""+today+"\",\"amount\":45000,\"differenceReason\":\"공제\"}")).andExpect(status().isCreated());
+        List<List<String>> rows=FileTransferResponses.parseExcelCsv(mvc.perform(get(API+"/export.csv").with(authentication(admin))).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray(),false);
+        List<String> header=rows.get(0);
+        int claimId=header.indexOf("claimId"),state=header.indexOf("claimStatus"),paidOn=header.indexOf("paidOn"),paidAmount=header.indexOf("paidAmount");
+        assertTrue(paidOn>=0&&paidAmount>=0);assertEquals(header.size()-2,paidOn);
+        assertEquals(5,rows.size());
+        int paidRows=0,cancelledRows=0;
+        for(List<String> row:rows.subList(1,rows.size())) {
+            if(row.get(claimId).equals(paid)){paidRows++;assertEquals("PAID",row.get(state));assertEquals(today,row.get(paidOn));assertEquals("45000",row.get(paidAmount));}
+            else if(row.get(claimId).equals(gone)){cancelledRows++;assertEquals("CANCELLED",row.get(state));}
+            else{assertEquals("",row.get(paidOn));assertEquals("",row.get(paidAmount));}
+        }
+        assertEquals(2,paidRows);assertEquals(1,cancelledRows);
     }
 }

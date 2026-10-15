@@ -73,6 +73,24 @@ public class AdminVoucherClaimRepository {
     public void releaseUsages(String claimId) {
         entityManager.createQuery("delete from VoucherClaimUsageLock l where l.claim.claimId=:id").setParameter("id",claimId).executeUpdate();
     }
+    /** All payout records of a claim, oldest first (the last one is effective). */
+    public List<VoucherPayout> payouts(String claimId) {
+        return entityManager.createQuery("select p from VoucherPayout p where p.claimId=:id order by p.sequenceNo",VoucherPayout.class).setParameter("id",claimId).getResultList();
+    }
+    public VoucherPayout payoutByKey(String claimId,String key) {
+        List<VoucherPayout> rows=entityManager.createQuery("select p from VoucherPayout p where p.claimId=:id and p.requestKey=:key",VoucherPayout.class)
+            .setParameter("id",claimId).setParameter("key",key).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
+    public void insert(VoucherPayout payout){entityManager.persist(payout);entityManager.flush();}
+    /** Effective (highest sequence) payout of every claim that matches the filter, keyed by claim id, for the export. */
+    public Map<String,VoucherPayout> effectivePayouts(Filter filter) {
+        Query query=entityManager.createQuery("select p from VoucherPayout p, VoucherClaim c"+filter.where("c")+" and p.claimId=c.claimId and p.sequenceNo=(select max(q.sequenceNo) from VoucherPayout q where q.claimId=p.claimId)");
+        filter.bind(query);
+        Map<String,VoucherPayout> result=new HashMap<>();
+        for(Object row:query.getResultList()){VoucherPayout payout=(VoucherPayout)row;result.put(payout.getClaimId(),payout);}
+        return result;
+    }
     public VoucherClaim claim(String claimId){return entityManager.find(VoucherClaim.class,claimId);}
     public List<VoucherClaimItem> items(String claimId) {
         return entityManager.createQuery("select i from VoucherClaimItem i where i.claimId=:id order by i.careStartAt, i.matchRequestId",VoucherClaimItem.class).setParameter("id",claimId).getResultList();

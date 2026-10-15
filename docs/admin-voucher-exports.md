@@ -215,7 +215,7 @@ VoucherClaim (header)
 
 ### 9.1 개발 가정
 
-- 청구 상태는 `SUBMITTED` 하나뿐이라 상태 필터도 이 값만 받는다. 승인·반려·정정 UI는 두지 않았다(5.4 미합의, 지급은 ICARE-41).
+- 최초 구현(v0)은 `SUBMITTED`만 다뤘다. 승인·반려·지급 처리가 붙은 뒤(9.3)에는 상태 필터가 `SUBMITTED`, `CANCELLED`, `APPROVED`, `REJECTED`, `PAID`를 받는다.
 - 분류 필터는 청구 헤더의 지원 분류 코드이며 `q`는 청구 번호 앞부분(대소문자 무시)이다.
 - 엑셀은 명세 단위 1행이다. 목록·합계·엑셀이 같은 필터 빌더를 쓴다. 엑셀에는 합계 행을 넣지 않고 화면의 합계(`summary`)가 같은 필터의 건수와 금액을 보여 준다.
 - 행 상한은 10,000행(`gcare.voucher-claim.export-max-rows`)이며 넘으면 잘라 내지 않고 413 `VOUCHER_CLAIM_EXPORT_TOO_LARGE`로 거절한다. 비동기 대용량 작업은 없다.
@@ -227,3 +227,13 @@ VoucherClaim (header)
 ### 9.2 미검증
 
 운영 DB에서의 정렬·집계 성능, 대용량 엑셀, 실제 Excel 열기, 브라우저·키보드·스크린리더·모바일 화면은 검증하지 않았다. 단위·통합 테스트는 H2와 가짜 DOM 기준이다.
+
+### 9.3 처리 연결과 집계 기준 (ICARE-40/41, 임시 결정)
+
+[정책 협의 목록 §2](policy-consultation.md)의 임시 결정에 따라 같은 화면에서 승인·반려·일괄 승인과 지급 기록을 처리한다([청구 §8.7](voucher-claims.md#87-관리자-승인반려-icare-40), [지급 기록](voucher-payouts.md#9-구현-결과--icare-41)).
+
+- **합계 기준**: `summary.claimCount`와 `total`은 필터에 맞는 모든 청구(취소 포함) 수다. `summary.itemCount`와 `summary.amountSum`은 `CANCELLED` 청구를 제외한다. 취소분은 `summary.byStatus.CANCELLED`에서 별도로 본다. 상태별 건수·금액은 `byStatus`에 모두 들어 있어 화면이 표시한다. 엑셀에는 합계 행이 없고, 취소 청구도 상태 `CANCELLED`로 행에 남는다(엑셀 행 수는 취소를 포함한 명세 수).
+- **엑셀 열**: 기존 열 뒤에 `paidOn`(지급일 `yyyy-MM-dd`), `paidAmount`(유효 지급 기록의 지급액)를 추가했다. 지급 기록이 없으면 빈 칸이다. `claimStatus`는 기존 열이다.
+- **상세**: `decidedAt`, `rejectReason`(복호화), `payouts[]`(순번 순), `payout{payoutId,sequenceNo,paidOn,amount,difference}`(유효 기록, `difference`=청구 총액-지급액)를 추가했다.
+- 미검증: 운영 DB에서의 집계 성능과 실제 Excel 열기.
+

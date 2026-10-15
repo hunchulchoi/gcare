@@ -249,6 +249,10 @@ public class VoucherClaimService {
             items.add(line);
         }
         value.put("items",items);
+        VoucherPayout payout=repository.latestPayout(claim.getClaimId());
+        Map<String,Object> paid=null;
+        if(payout!=null){paid=new LinkedHashMap<>();paid.put("paidOn",payout.getPaidOn().toString());paid.put("amount",payout.getAmount());}
+        value.put("payout",paid);
         value.put("decidedAt",claim.getDecidedAt()==null?null:claim.getDecidedAt().getTime());
         value.put("rejectReason",claim.getRejectReason()==null?null:cipher.decrypt(claim.getRejectReason(),claim.getClaimId(),claim.getMemberId(),AdminVoucherClaimProcessingService.REJECT_FIELD));
         return value;

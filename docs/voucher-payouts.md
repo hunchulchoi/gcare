@@ -11,6 +11,8 @@
 | 선행 청구 | [voucher-claims.md (ICARE-39)](voucher-claims.md) |
 | 계좌·스냅샷 | [bank-accounts.md (ICARE-38)](bank-accounts.md) |
 
+> **상태(2026-10-15)**: 9절에 임시 결정에 따른 구현 결과를 추가했다. 1~8절은 최초 초안이며 9절과 충돌하는 후보(청구당 지급 헤더 1행 UK, `status` 코드 후보 등)는 9절로 대체됐다. 공단 합의·운영 검수는 완료되지 않았다.
+
 > **구현·범위 경계**: 자동송금·실시간 이체·금융기관(은행/지급대행) API 연동·잔액 조회·전자서명 송금은 **이번 범위 밖**이다. 이 문서는 공단/관리자가 기록하는 **지급 사실의 입력·조회·정정**과 청구 대비 금액 차이 확인에 한정한다. 가짜 송금 엔드포인트·임의 지급 상태머신을 구현하지 않는다. 합의 완료로 단정하지 않는다.
 
 본 체크포인트는 `data-model.md`·`bank-accounts.md`·`voucher-claims.md` 본문을 수정하지 않으며 링크로만 참조한다.
@@ -126,3 +128,44 @@
 3. ICARE-40: 관리자 청구·증빙·엑셀과 지급 화면 경계 정리.
 4. 자동송금·금융기관 연동은 별도 범위·승인 없이는 착수하지 않는다.
 5. 문서만으로 지급 API·송금·정산 완료 처리하지 않는다.
+
+---
+
+## 9. 구현 결과 — ICARE-41
+
+[정책 협의 목록 §2](policy-consultation.md)의 임시 결정(지급 기록·지급 정정·처리 알림·처리 감사)을 구현했다. 합의 완료가 아니다. 자동송금·금융기관 연동은 만들지 않았다.
+
+### 9.1 저장 구조
+
+`VoucherPayout`(`gcare_voucher_payout`)은 추가 전용이다. 모든 열이 수정 불가이며 정정은 새 행이다. 3절의 "claim당 1행 UK" 후보는 정정을 위해 `(claim_id, sequence_no)` 유니크로 대체했다.
+
+| 열 | 설명 |
+| --- | --- |
+| `payout_id` | PK(UUID) |
+| `claim_id`, `sequence_no` | 청구와 순번(1부터). 순번이 가장 큰 행이 유효 기록. `(claim_id, sequence_no)` 유니크 |
+| `paid_on` | 지급일(Asia/Seoul 기준 오늘 이전, 2000년 이후) |
+| `amount` | 지급액(원, 1 이상) |
+| `transfer_reference` | 이체 참조번호(선택, 64자 이하, 문자·숫자·공백·`._/#-`) |
+| `difference_reason_enc` | 차액 사유, 암호화. 지급액이 청구 총액과 다를 때만 필수·저장(같으면 입력해도 저장하지 않음) |
+| `request_key`, `request_fingerprint` | `Idempotency-Key`와 내용 지문. `(claim_id, request_key)` 유니크 |
+| `actor_member_id`, `created_at` | 기록한 관리자와 시각 |
+| `supersedes_payout_id` | 정정이 대체한 이전 기록 |
+
+### 9.2 동작
+
+- `POST /api/admin/voucher-claims/{claimId}/payouts` (ADMIN, CSRF, `Idempotency-Key` 필수 UUID). 본문 `{paidOn, amount, transferReference?, differenceReason?, note?}`.
+- 청구 행을 `PESSIMISTIC_WRITE`로 잠근 뒤 처리한다. `APPROVED`이면 순번 1 기록을 만들고 청구가 `PAID`가 된다(정책 `APPROVED→PAID`). 이미 `PAID`이면 정정이며 청구 상태는 `PAID`로 남고 새 행이 직전 기록을 대체한다. 그 외 상태는 409 `VOUCHER_CLAIM_STATE_CONFLICT`.
+- 같은 키와 같은 내용의 재전송은 200과 저장된 기록(`changed=false`)이며 새 행·감사·알림이 없다. 같은 키에 다른 내용은 409 `VOUCHER_PAYOUT_KEY_CONFLICT`. 다른 키로 동시에 보내면 잠금 덕분에 순번이 이어지는 별개 기록(첫 건 지급, 다음 건 정정)이 된다.
+- 검증 실패는 400 `INVALID_VOUCHER_PAYOUT`, 차액 사유 누락은 400 `VOUCHER_PAYOUT_DIFFERENCE_REASON_REQUIRED`, 키 형식 오류는 400 `INVALID_VOUCHER_PAYOUT_REQUEST_KEY`.
+- 감사: 최초 `PAY`(`APPROVED→PAID`), 정정 `CORRECT_PAYOUT`(`PAID→PAID`)를 `AdminAuditLog`에 처리자·시각·전후 상태와 함께 남긴다. 금액·사유·참조번호는 감사에 넣지 않는다.
+- 알림: 최초 지급만 `VOUCHER_CLAIM_PAID`(`VOUCHER_CLAIM_PAID:{claimId}`)를 청구자에게 만든다. 정정은 알림이 없다(협의 목록 §2의 "승인·반려·지급 시").
+- 업무 메모: `note`가 있으면 최초 지급은 단계 `VOUCHER_CLAIM_PAID`, 정정은 `PAYOUT_CORRECTED`(연결 id=payoutId)로 청구에 연결한다.
+- 조회: 관리자 상세 `GET /api/admin/voucher-claims/{claimId}`의 `payouts[]`(전체 이력, 유효 기록에 `effective=true`, 차액 사유 복호화)와 `payout{...,difference}`. 청구자 `GET /api/user/voucher-claims/{claimId}`는 `payout{paidOn,amount}`(유효 기록)만 보며 참조번호·차액 사유·관리자 식별값은 주지 않는다.
+
+### 9.3 임의 결정과 미검증
+
+- 정정에는 별도 사유 입력을 요구하지 않는다. 금액이 청구 총액과 다르면 차액 사유가 필요하고, 정정 배경은 선택 메모로 남긴다.
+- 지급액이 청구 총액보다 큰 경우도 허용한다(차액 사유 필수). 부분 지급 잔액 추적·환수 상태는 만들지 않았다(3.1 미합의 그대로).
+- 지급 후 청구자 취소는 정책상 막혀 있다(`PAID`는 취소 불가).
+- 미검증: 운영 DB의 행 잠금·유니크 동작(테스트는 H2), 운영 마이그레이션(ICARE-54), 브라우저 화면.
+

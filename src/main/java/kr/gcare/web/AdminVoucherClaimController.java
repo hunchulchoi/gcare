@@ -54,6 +54,14 @@ public class AdminVoucherClaimController {
     @PostMapping(value="/approvals",produces="application/json")
     public Map<String,Object> approveAll(Authentication auth,@RequestBody(required=false)AdminVoucherClaimDecision body){return processing.approveAll(auth,body==null?null:body.claimIds);}
 
+    @PostMapping(value="/{claimId}/payouts",produces="application/json")
+    public ResponseEntity<Map<String,Object>> payout(Authentication auth,@PathVariable("claimId")String claimId,@RequestHeader(value="Idempotency-Key",required=false)String key,
+            @RequestBody(required=false)AdminVoucherPayoutInput body) {
+        AdminVoucherClaimProcessingService.PayoutResult result=processing.recordPayout(auth,claimId,key,body);
+        HttpHeaders headers=new HttpHeaders();headers.setCacheControl("no-store");
+        return new ResponseEntity<>(result.value,headers,result.created?HttpStatus.CREATED:HttpStatus.OK);
+    }
+
     private static String trim(String value){return value==null?null:value.trim();}
 
     @ExceptionHandler(VoucherClaimFailure.class) public ResponseEntity<Map<String,Object>> failure(VoucherClaimFailure failure){return error(failure.getStatus(),failure.getCode());}

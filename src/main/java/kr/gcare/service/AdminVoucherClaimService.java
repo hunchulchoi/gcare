@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>개발 가정 (no agreed policy yet): every claim status is listed; the summary counts all matching claims but leaves CANCELLED claims out of the item count and amount sum (they are reported under {@code byStatus}); the category filter uses the claimant category stored on the claim header;
  * {@code q} matches the start of the claim id; the export has one row per claim item and at most {@value #DEFAULT_EXPORT_MAX_ROWS} rows
- * (property {@code gcare.voucher-claim.export-max-rows}), more is refused with 413 instead of truncating; the export holds masked account
+ * (property {@code gcare.voucher-claim.export-max-rows}), more is refused with 413 instead of truncating; the export adds the paid date and paid amount of the effective payout (empty without a payout; CANCELLED claims stay in the export with their status); the export holds masked account
  * values only (the full account number for payout belongs to ICARE-41); the review text and activity report are not joined.
  */
 @Service @Transactional(readOnly=true)
@@ -31,12 +31,12 @@ public class AdminVoucherClaimService {
     private static final Map<String,String> SORTS=new HashMap<>();
     static{SORTS.put("submittedAt","submittedAt");SORTS.put("totalAmount","totalAmount");SORTS.put("itemCount","itemCount");}
     public static final List<String> EXPORT_HEADERS=Collections.unmodifiableList(Arrays.asList("claimId","submittedAt","memberId","claimStatus","categoryCode",
-        "claimTotalAmount","matchRequestId","caregiverId","careStartAt","careEndAt","itemCategoryCode","amountVersion","lineAmount","accountVersionNo","bankCode","maskedAccountNumber","maskedHolderName"));
+        "claimTotalAmount","matchRequestId","caregiverId","careStartAt","careEndAt","itemCategoryCode","amountVersion","lineAmount","accountVersionNo","bankCode","maskedAccountNumber","maskedHolderName","paidOn","paidAmount"));
 
     private final AdminVoucherClaimRepository repository;private final VoucherAccountProofs proofs;private final AccessPolicy access;
-    private final SensitiveFieldCipher cipher;private final Environment environment;
-    public AdminVoucherClaimService(AdminVoucherClaimRepository repository,VoucherAccountProofs proofs,AccessPolicy access,SensitiveFieldCipher cipher,Environment environment) {
-        this.repository=repository;this.proofs=proofs;this.access=access;this.cipher=cipher;this.environment=environment;
+    private final SensitiveFieldCipher cipher;private final Environment environment;private final VoucherPayoutViews payoutViews;
+    public AdminVoucherClaimService(AdminVoucherClaimRepository repository,VoucherAccountProofs proofs,AccessPolicy access,SensitiveFieldCipher cipher,Environment environment,VoucherPayoutViews payoutViews) {
+        this.repository=repository;this.proofs=proofs;this.access=access;this.cipher=cipher;this.environment=environment;this.payoutViews=payoutViews;
     }
 
     public Map<String,Object> list(Authentication auth,String status,Long from,Long to,String memberId,String categoryCode,String q,String sort,int page,int size) {
@@ -86,6 +86,11 @@ public class AdminVoucherClaimService {
         result.put("items",items);
         result.put("decidedAt",claim.getDecidedAt()==null?null:claim.getDecidedAt().getTime());
         result.put("rejectReason",claim.getRejectReason()==null?null:cipher.decrypt(claim.getRejectReason(),claim.getClaimId(),claim.getMemberId(),AdminVoucherClaimProcessingService.REJECT_FIELD));
+        List<VoucherPayout> history=repository.payouts(claimId);
+        List<Map<String,Object>> payouts=new ArrayList<>();
+        for(int i=0;i<history.size();i++)payouts.add(payoutViews.view(history.get(i),claim.getMemberId(),i==history.size()-1));
+        result.put("payouts",payouts);
+        result.put("payout",payoutViews.summary(history.isEmpty()?null:history.get(history.size()-1),claim.getTotalAmount()));
         VoucherAccountVersion version=repository.version(claim.getAccountVersionId());
         Map<String,Object> account=new LinkedHashMap<>();
         if(version!=null) {
@@ -115,15 +120,17 @@ public class AdminVoucherClaimService {
         if(repository.countItems(filter)>limit)throw new VoucherClaimFailure(413,"VOUCHER_CLAIM_EXPORT_TOO_LARGE");
         DateTimeFormatter time=DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX").withZone(ZONE);
         Map<String,String[]> accounts=new HashMap<>();
+        Map<String,VoucherPayout> payouts=repository.effectivePayouts(filter);
         List<List<String>> rows=new ArrayList<>();
         for(Object[] pair:repository.exportRows(filter)) {
             VoucherClaim claim=(VoucherClaim)pair[0];VoucherClaimItem item=(VoucherClaimItem)pair[1];
             VoucherAccountVersion version=repository.version(claim.getAccountVersionId());
             String[] masked=version==null?new String[]{"",""}:accounts.computeIfAbsent(version.getVersionId(),id->masked(version,claim.getMemberId()));
+            VoucherPayout payout=payouts.get(claim.getClaimId());
             rows.add(Arrays.asList(claim.getClaimId(),time.format(claim.getSubmittedAt().toInstant()),claim.getMemberId(),claim.getStatus(),claim.getCategoryCode(),
                 String.valueOf(claim.getTotalAmount()),item.getMatchRequestId(),item.getCaregiverId(),time.format(Instant.ofEpochMilli(item.getCareStartAt())),
                 time.format(Instant.ofEpochMilli(item.getCareEndAt())),item.getCategoryCode(),String.valueOf(item.getAmountVersion()),String.valueOf(item.getLineAmount()),
-                version==null?"":String.valueOf(version.getVersionNo()),version==null?"":version.getBankCode(),masked[0],masked[1]));
+                version==null?"":String.valueOf(version.getVersionNo()),version==null?"":version.getBankCode(),masked[0],masked[1],payout==null?"":payout.getPaidOn().toString(),payout==null?"":String.valueOf(payout.getAmount())));
         }
         for(List<String> row:rows)for(int i=0;i<row.size();i++)row.set(i,spreadsheetSafe(row.get(i)));
         return rows;
