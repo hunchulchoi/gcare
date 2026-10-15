@@ -1,4 +1,5 @@
 import { showDemoNotification } from './demo-notification.js';
+import { statusLabel } from './status-labels.js';
 
 /**
  * Admin match-request list: TanStack core table with server search/filter/sort, a detail panel (event timeline and admin audit entries) and the
@@ -39,7 +40,7 @@ export function registerAdminMatchRequests(doc, swal) {
   if(!core?.createTable){notice.textContent='표 기능을 불러오지 못했습니다. 화면을 다시 불러와 주세요.';element.setAttribute('aria-busy','false');inputs.forEach(input=>input.disabled=true);return ()=>{};}
   const fields=['matchRequestId','memberId','caregiverId','createdAt','careStartAt','careEndAt','status','updatedAt','cancelCause'];
   const table=core.createTable({columns:fields.map(accessorKey=>({accessorKey})),data:[],state:{},getCoreRowModel:core.getCoreRowModel(),manualPagination:true,manualSorting:true,manualFiltering:true,getRowId:row=>row.matchRequestId});
-  const states={REQUESTED:'요청 중',APPROVED:'승인',CONFIRMED:'확정',CANCELLED:'취소'};
+  const stateText=value=>statusLabel('matchStatus',value);
   let detailRequest,detailSequence=0,opener=null,currentDetail=null,acting=false,actionController;
   let active=true,locked=false,loading=false,ready=false,page=0,total=0,sequence=0,listRequest;
   const listeners=[];
@@ -52,7 +53,7 @@ export function registerAdminMatchRequests(doc, swal) {
   const timestamp=value=>(typeof value==='number'||typeof value==='string')&&!Number.isNaN(new Date(value).getTime());
   function valid(row){return row&&uuid(row.matchRequestId)&&uuid(row.demandId)&&uuid(row.demandSnapshotId)&&typeof row.memberId==='string'&&typeof row.caregiverId==='string'&&255>=row.memberId.length&&255>=row.caregiverId.length&&Object.prototype.hasOwnProperty.call(states,row.status)&&timestamp(row.createdAt)&&timestamp(row.updatedAt)&&Number.isSafeInteger(row.careStartAt)&&Number.isSafeInteger(row.careEndAt)&&timestamp(row.careStartAt)&&timestamp(row.careEndAt)&&row.careEndAt>row.careStartAt&&(row.cancelCause===null||typeof row.cancelCause==='string')&&(row.confirmDeadlineAt==null||Number.isSafeInteger(row.confirmDeadlineAt));}
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
-    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const text of [value.matchRequestId,value.memberId,value.caregiverId,date(value.createdAt),date(value.careStartAt),date(value.careEndAt),states[value.status],date(value.updatedAt),value.cancelCause??'—']){const td=doc.createElement('td');td.textContent=String(text);tr.append(td);}
+    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const text of [value.matchRequestId,value.memberId,value.caregiverId,date(value.createdAt),date(value.careStartAt),date(value.careEndAt),stateText(value.status),date(value.updatedAt),statusLabel('cancelCause',value.cancelCause)]){const td=doc.createElement('td');td.textContent=String(text);tr.append(td);}
       const cell=doc.createElement('td'),open=doc.createElement('button');open.type='button';open.className='krds-btn small secondary';open.textContent='상세';open.setAttribute('aria-label','매칭 상세 '+value.matchRequestId);
       open.addEventListener('click',()=>openDetail(value.matchRequestId,open));cell.append(open);tr.append(cell);body.append(tr);}
   }
@@ -77,10 +78,10 @@ export function registerAdminMatchRequests(doc, swal) {
   function row(body,values){const tr=doc.createElement('tr');for(const text of values){const td=doc.createElement('td');td.textContent=text==null||text===''?'—':String(text);tr.append(td);}body.append(tr);}
   function renderDetail(detail){
     const request=detail.request;summary.replaceChildren();
-    for(const [term,text] of [['신청 식별자',request.matchRequestId],['이용자 식별자',request.memberId],['돌보미 식별자',request.caregiverId],['상태',states[request.status]],['돌봄 시작',date(request.careStartAt)],['돌봄 종료',date(request.careEndAt)],['변경 시각',date(request.updatedAt)],['확정 마감',request.confirmDeadlineAt?date(request.confirmDeadlineAt):'—'],['취소 사유 코드',request.cancelCause??'—'],['당사자 취소 사유',request.cancelReason??'—']]){
+    for(const [term,text] of [['신청 식별자',request.matchRequestId],['이용자 식별자',request.memberId],['돌보미 식별자',request.caregiverId],['상태',stateText(request.status)],['돌봄 시작',date(request.careStartAt)],['돌봄 종료',date(request.careEndAt)],['변경 시각',date(request.updatedAt)],['확정 마감',request.confirmDeadlineAt?date(request.confirmDeadlineAt):'—'],['취소 원인',statusLabel('cancelCause',request.cancelCause)],['당사자 취소 사유',request.cancelReason??'—']]){
       const dt=doc.createElement('dt'),dd=doc.createElement('dd');dt.textContent=term;dd.textContent=String(text);summary.append(dt,dd);}
-    eventBody.replaceChildren();for(const e of detail.events)row(eventBody,[date(e.occurredAt),states[e.fromStatus]??e.fromStatus,states[e.toStatus]??e.toStatus,e.actorMemberId,e.actorRole,e.evidenceType==null?null:evidenceLabel(e.evidenceType)]);
-    auditBody.replaceChildren();for(const a of detail.audits)row(auditBody,[date(a.occurredAt),a.adminMemberId,a.action==='ADMIN_CANCEL'?'관리자 취소':a.action,states[a.beforeStatus]??a.beforeStatus,states[a.afterStatus]??a.afterStatus,a.reason]);
+    eventBody.replaceChildren();for(const e of detail.events)row(eventBody,[date(e.occurredAt),stateText(e.fromStatus),stateText(e.toStatus),e.actorMemberId,statusLabel('actorRole',e.actorRole),e.evidenceType==null?null:evidenceLabel(e.evidenceType)]);
+    auditBody.replaceChildren();for(const a of detail.audits)row(auditBody,[date(a.occurredAt),a.adminMemberId,a.action==='ADMIN_CANCEL'?'관리자 취소':a.action,stateText(a.beforeStatus),stateText(a.afterStatus),a.reason]);
     actionBox.hidden=!adminCancellable(request.status);cancelButton.disabled=acting;
   }
   function validDetail(d){return d&&d.request&&valid(d.request)&&Array.isArray(d.events)&&d.events.length<=1000&&Array.isArray(d.audits)&&d.audits.length<=1000;}

@@ -31,7 +31,7 @@
       <div class="table-filter"><label for="nd-channel">채널</label>
         <select id="nd-channel" name="channel" class="krds-form-select"><option value="">전체</option><option value="ALIMTALK">알림톡</option><option value="SMS">문자</option></select></div>
       <div class="table-filter"><label for="nd-kind">이벤트 종류</label>
-        <input id="nd-kind" name="eventKind" type="search" maxlength="64" class="krds-input" placeholder="예: REVIEW_ITEM_DECIDED (정확히 일치)"></div>
+        <select id="nd-kind" name="eventKind" class="krds-form-select"><option value="">전체</option><option value="MATCH_REQUESTED">매칭 요청</option><option value="MATCH_APPROVED">매칭 승인</option><option value="MATCH_DECLINED">매칭 거절</option><option value="MATCH_CONFIRMED">매칭 확정</option><option value="MATCH_CONFIRM_REMINDER">확정 기한 안내</option><option value="MATCH_AUTO_CANCELLED">매칭 자동 취소</option><option value="MATCH_CONFIRMED_CANCELLED">확정 후 취소</option><option value="MATCH_ADMIN_CANCELLED">관리자 취소</option><option value="NEXT_DAY">익일 돌봄 안내</option><option value="ACTIVITY_REPORT_REMINDER">활동 실적 등록 안내</option><option value="SATISFACTION_REVIEW_REMINDER">만족도·후기 작성 안내</option><option value="REVIEW_EXPIRY_NOTICE">심사 만료 예정 안내</option><option value="REVIEW_ITEM_DECIDED">심사 결과 안내</option><option value="VOUCHER_CLAIM_APPROVED">바우처 청구 승인</option><option value="VOUCHER_CLAIM_REJECTED">바우처 청구 반려</option><option value="VOUCHER_CLAIM_PAID">바우처 지급 완료</option></select></div>
       <div class="table-filter"><label for="nd-recipient">수신자 식별값</label>
         <input id="nd-recipient" name="recipientMemberId" type="search" maxlength="255" class="krds-input" placeholder="정확히 일치"></div>
       <div class="table-filter"><label for="nd-query">업무 발송 키 검색</label>

@@ -1,3 +1,4 @@
+import {codeLabel} from './code-labels.js';
 export function templateChannelLabel(value){return value==='ALIMTALK'?'알림톡':value==='SMS'?'SMS':'채널 확인 필요';}
 export function validateTemplateFields(i){
   if(!i||typeof i.code!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(i.code)||!Number.isSafeInteger(i.version)||i.version<1||i.version>2147483647)return '코드와 양수 버전을 확인해 주세요.';
@@ -6,7 +7,7 @@ export function validateTemplateFields(i){
   if(typeof i.body!=='string'||!i.body.trim()||i.body.length>4000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(i.body))return '본문을 확인해 주세요.';
   try{encodeURIComponent(i.name);encodeURIComponent(i.body);}catch(_){return '이름과 본문 문자를 확인해 주세요.';}return null;
 }
-export function templateSnapshotText(d){return `작성본: ${d.templateCode} · 버전 ${d.templateVersion}\n변경 버전: ${d.sourceRevision}\n이름: ${d.name}\n채널: ${templateChannelLabel(d.channel)}\n업무 종류: ${d.eventKind}\n보관 상태: ${d.status==='ARCHIVED'?'보관':'작성본'}\n행위: ${d.action}\n변경 관리자: ${d.actorMemberId}\n기록 시각: ${new Date(d.changedAt).toLocaleString('ko-KR')}\n\n본문\n${d.body}\n\n작성본의 변경 사본이며 업체 승인·실제 발송을 의미하지 않습니다.`;}
+export function templateSnapshotText(d){return `작성본: ${d.templateCode} · 버전 ${d.templateVersion}\n변경 버전: ${d.sourceRevision}\n이름: ${d.name}\n채널: ${templateChannelLabel(d.channel)}\n업무 종류: ${d.eventKind==='REVIEW_ITEM_DECIDED'?'항목 심사 변경':codeLabel('notificationEvent',d.eventKind)}\n보관 상태: ${d.status==='ARCHIVED'?'보관':'작성본'}\n행위: ${d.action==='CREATED'?'생성':d.action==='UPDATED'?'수정':d.action==='ARCHIVED'?'보관':'확인 필요'}\n변경 관리자: ${d.actorMemberId}\n기록 시각: ${new Date(d.changedAt).toLocaleString('ko-KR')}\n\n본문\n${d.body}\n\n작성본의 변경 사본이며 업체 승인·실제 발송을 의미하지 않습니다.`;}
 export function registerNotificationTemplateEditor(doc,dialog){
   const root=doc.querySelector('[data-notification-template-editor]');if(!root)return ()=>{};
   const form=root.querySelector('[data-template-form]'),feedback=root.querySelector('[data-template-feedback]'),title=root.querySelector('[data-template-title]');

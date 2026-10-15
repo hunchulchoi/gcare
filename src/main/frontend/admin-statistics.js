@@ -1,4 +1,6 @@
 import { downloadResponse } from './file-transfer.js';
+import { codeLabel, codeOptions } from './code-labels.js';
+import { columnText } from './table-cell.js';
 
 /**
  * Administrator operational statistics (ICARE-45), read only: stat cards from the summary API and TanStack core tables from the
@@ -7,6 +9,7 @@ import { downloadResponse } from './file-transfer.js';
  */
 const DIMENSIONS = ['region', 'careType', 'timeBucket'];
 const percent = value => (value === null ? '-' : `${(value * 100).toFixed(1)}%`);
+const KEY_GROUP = { region: 'region', careType: 'careType' };
 const count = value => `${Number(value).toLocaleString('ko-KR')}건`;
 const money = value => `${Number(value).toLocaleString('ko-KR')}원`;
 const CARDS = [
@@ -31,7 +34,7 @@ export function registerAdminStatistics(doc, swal) {
   const notice = root.querySelector('[data-statistics-status]');
   const cards = root.querySelector('[data-statistics-cards]');
   const csv = root.querySelector('[data-statistics-csv]');
-  const inputs = Array.from(filters.querySelectorAll('input,button'));
+  const inputs = Array.from(filters.querySelectorAll('input,select,button'));
   const sections = DIMENSIONS.map(dimension => {
     const element = root.querySelector(`[data-statistics-table="${dimension}"]`);
     return { dimension, element, body: element.querySelector('tbody'), table: null };
@@ -43,10 +46,18 @@ export function registerAdminStatistics(doc, swal) {
   }
   for (const section of sections) {
     section.table = core.createTable({
-      columns: ['key', 'demandCount', 'requestCount'].map(accessorKey => ({ accessorKey })), data: [], state: {},
+      columns: [
+        { accessorKey: 'key', meta: { format: value => (value == null ? '(미지정)' : KEY_GROUP[section.dimension] ? codeLabel(KEY_GROUP[section.dimension], value) : value) } },
+        { accessorKey: 'demandCount', meta: { format: count } }, { accessorKey: 'requestCount', meta: { format: count } },
+      ], data: [], state: {},
       getCoreRowModel: core.getCoreRowModel(), manualSorting: true, manualFiltering: true, manualPagination: true,
       onStateChange() {}, renderFallbackValue: null,
     });
+  }
+  for (const [name, group] of [['regionCode', 'region'], ['careType', 'careType']]) {
+    for (const { value, label } of codeOptions(group)) {
+      const option = doc.createElement('option'); option.value = value; option.textContent = label; filters.elements[name].append(option);
+    }
   }
   let active = true, locked = false, exporting = false, sequence = 0, controller, exportController, timer;
   const listeners = [];
@@ -102,8 +113,8 @@ export function registerAdminStatistics(doc, swal) {
     }
     for (const row of rows) {
       const tr = doc.createElement('tr');
-      for (const text of [row.original.key ?? '(미지정)', count(row.original.demandCount), count(row.original.requestCount)]) {
-        const td = doc.createElement('td'); td.textContent = text; tr.append(td);
+      for (const column of section.table.options.columns) {
+        const td = doc.createElement('td'); td.textContent = columnText({ columnDef: column }, row.original[column.accessorKey]); tr.append(td);
       }
       section.body.append(tr);
     }
@@ -164,7 +175,7 @@ export function registerAdminStatistics(doc, swal) {
 
   on(filters, 'submit', event => { event.preventDefault(); load(); });
   for (const name of ['from', 'to']) on(filters.elements[name], 'change', load);
-  for (const name of ['regionCode', 'careType']) on(filters.elements[name], 'input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
+  for (const name of ['regionCode', 'careType']) on(filters.elements[name], 'change', load);
   if (csv) on(csv, 'click', exportCsv);
   load();
   return () => {

@@ -17,8 +17,8 @@
     <form data-statistics-filters class="table-filters" novalidate>
       <div class="table-filter"><label for="statistics-from">신청일 시작</label><input id="statistics-from" name="from" type="date" class="krds-input"></div>
       <div class="table-filter"><label for="statistics-to">신청일 종료</label><input id="statistics-to" name="to" type="date" class="krds-input"></div>
-      <div class="table-filter"><label for="statistics-region">지역 코드</label><input id="statistics-region" name="regionCode" type="search" maxlength="64" class="krds-input" autocomplete="off"></div>
-      <div class="table-filter"><label for="statistics-care-type">돌봄 유형</label><input id="statistics-care-type" name="careType" type="search" maxlength="64" class="krds-input" autocomplete="off"></div>
+      <div class="table-filter"><label for="statistics-region">지역</label><select id="statistics-region" name="regionCode" class="krds-form-select"><option value="">전체</option></select></div>
+      <div class="table-filter"><label for="statistics-care-type">돌봄 유형</label><select id="statistics-care-type" name="careType" class="krds-form-select"><option value="">전체</option></select></div>
       <div class="table-filter-actions">
         <button type="submit" class="krds-btn medium secondary">다시 조회</button>
         <button type="button" data-statistics-csv class="krds-btn medium secondary">엑셀(CSV) 내려받기</button>
@@ -31,7 +31,7 @@
     <p>분포의 수요 수는 구간·항목마다 중복 없이 센 값이라 항목을 더하면 전체 수요 수와 다를 수 있습니다(시간대는 돌봄 시작 시각 2시간 단위, 한국 시간).</p>
     <div class="data-table-scroll" tabindex="0" role="region" aria-label="지역별 분포 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
       <table data-statistics-table="region" class="data-table" aria-busy="true"><caption>지역별 분포</caption>
-        <thead><tr><th scope="col">지역 코드</th><th scope="col">수요 수</th><th scope="col">요청 수</th></tr></thead><tbody></tbody></table>
+        <thead><tr><th scope="col">지역</th><th scope="col">수요 수</th><th scope="col">요청 수</th></tr></thead><tbody></tbody></table>
     </div>
     <div class="data-table-scroll" tabindex="0" role="region" aria-label="돌봄 유형별 분포 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
       <table data-statistics-table="careType" class="data-table" aria-busy="true"><caption>돌봄 유형별 분포</caption>
