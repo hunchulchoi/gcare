@@ -1,3 +1,4 @@
+import { fileSelectedLabel } from './file-transfer.js';
 /** ICARE-58 append-only work-note timeline. User text is rendered with textContent only. */
 export const WORK_NOTE_MAX=2000;
 const PAGE_SIZE=20;
@@ -91,9 +92,17 @@ export function renderWorkNotes(doc,list,items,base='') {
 export function registerWorkNotes(doc,dialog) {
   const root=doc.querySelector('[data-work-notes]');if(!root)return ()=>{};
   const part=name=>root.querySelector(`[data-work-note-${name}]`);
-  const list=part('list'),status=part('status'),form=part('form'),save=part('save'),prev=part('prev'),next=part('next'),retry=part('retry'),pageText=part('page');
+  const picked=part('file-selected'),list=part('list'),status=part('status'),form=part('form'),save=part('save'),prev=part('prev'),next=part('next'),retry=part('retry'),pageText=part('page');
   let active=true,busy=false,blocked=false,loading=false,page=0,total=0,sequence=0,requestKey=null,fileKeys=[],ownsDialog=false,reader=null;
   const lifetime=new AbortController();
+  function showFiles() {
+    const files=Array.from(form.elements.file?.files||[]);
+    if(picked)picked.textContent=files.length===0?'선택된 파일이 없습니다.':files.length===1?fileSelectedLabel(files[0]):`${files.length}개 파일 선택됨`;
+  }
+  function chooseFiles(event) {
+    if(event.target.closest?.('[data-work-note-file-picker]')&&!busy&&!blocked&&form.elements.file){form.elements.file.click();return;}
+    if(event.target.closest?.('[data-work-note-file-clear]')&&!busy&&!blocked&&form.elements.file){form.elements.file.value='';showFiles();}
+  }
   function controls() {
     const editable=active&&!busy&&!blocked;
     for(const control of form.querySelectorAll('input,textarea,button'))control.disabled=!editable;
@@ -154,7 +163,7 @@ export function registerWorkNotes(doc,dialog) {
           failed.push(`${file.name}(${failure.status===413?'용량 초과':failure.status===400?'형식 확인 필요':failure.status===409?'첨부 한도 초과':'처리 실패'})`);
         }
       }
-      requestKey=null;fileKeys=[];form.elements.body.value='';if(form.elements.file)form.elements.file.value='';busy=false;
+      requestKey=null;fileKeys=[];form.elements.body.value='';if(form.elements.file)form.elements.file.value='';showFiles();busy=false;
       await load();const last=Math.max(0,Math.ceil(total/PAGE_SIZE)-1);if(active&&page!==last){page=last;await load();}
       if(active&&failed.length)await tell({icon:'warning',title:'일부 첨부 실패',text:`메모는 저장되었지만 다음 파일을 첨부하지 못했습니다.\n${failed.join('\n')}\n파일을 확인한 뒤 새 메모로 다시 첨부해 주세요.`});
       else if(active)await tell({icon:'success',title:'업무 기록 추가',text:'업무 기록을 추가했습니다.'});
@@ -180,12 +189,12 @@ export function registerWorkNotes(doc,dialog) {
   }
   function move(delta){return ()=>{if(busy||loading)return;page=Math.max(0,page+delta);load();};}
   const previous=move(-1),following=move(1),again=()=>load();
-  list.addEventListener('click',retryInspection);form.addEventListener('submit',submit);prev.addEventListener('click',previous);next.addEventListener('click',following);retry.addEventListener('click',again);
+  list.addEventListener('click',retryInspection);form.addEventListener('submit',submit);form.addEventListener('click',chooseFiles);form.addEventListener('change',showFiles);prev.addEventListener('click',previous);next.addEventListener('click',following);retry.addEventListener('click',again);
   function cleanup() {
     if(!active)return;active=false;lifetime.abort();reader?.abort();
     if(ownsDialog){dialog.getHtmlContainer?.()?.replaceChildren();dialog.close?.();}
-    list.removeEventListener('click',retryInspection);form.removeEventListener('submit',submit);prev.removeEventListener('click',previous);next.removeEventListener('click',following);retry.removeEventListener('click',again);
-    list.replaceChildren();form.elements.body.value='';if(form.elements.file)form.elements.file.value='';requestKey=null;fileKeys=[];controls();
+    list.removeEventListener('click',retryInspection);form.removeEventListener('submit',submit);form.removeEventListener('click',chooseFiles);form.removeEventListener('change',showFiles);prev.removeEventListener('click',previous);next.removeEventListener('click',following);retry.removeEventListener('click',again);
+    list.replaceChildren();form.elements.body.value='';if(form.elements.file)form.elements.file.value='';showFiles();requestKey=null;fileKeys=[];controls();
   }
   load();return cleanup;
 }

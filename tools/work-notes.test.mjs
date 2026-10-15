@@ -133,3 +133,13 @@ test('an attachment is uploaded after its note with CSRF and its own idempotency
     const last=dialogs.at(-1);assert.equal(last.icon,'warning');assert.match(last.text,/메모는 저장/);assert.match(last.text,/scan\.pdf/);
   }finally{release?.();f.restore();}
 });
+
+test('attachment input uses the KRDS file picker pattern of the credential upload page', () => {
+  const html = readFileSync(new URL('../src/main/webapp/WEB-INF/templates/work-note-fragments.html', import.meta.url), 'utf8');
+  assert.match(html, /krds-file-upload/);
+  assert.match(html, /<input type="file"[^>]*class="credential-file-input"[^>]*tabindex="-1"/);
+  assert.match(html, /data-work-note-file-picker/);
+  assert.match(html, /data-work-note-file-clear/);
+  assert.match(html, /data-work-note-file-selected[^>]*role="status"/);
+  assert.doesNotMatch(html, /type="file"[^>]*class="krds-input"/);
+});
