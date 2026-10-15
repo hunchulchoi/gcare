@@ -57,12 +57,12 @@ public class CredentialController {
     @GetMapping("/api/caregiver/credentials/versions/{id}")
     public Map<String,Object> detail(Authentication authentication,@PathVariable("id") String id){return service.detail(authentication,id);}
     @GetMapping(value="/api/caregiver/credentials/versions/{id}/content",produces={"application/json","application/pdf","image/png","image/jpeg"})
-    public void content(Authentication authentication,@PathVariable("id") String id,HttpServletResponse response) throws java.io.IOException {
-        write(response,contents.own(authentication,id));
+    public void content(Authentication authentication,@PathVariable("id") String id,@RequestParam(value="variant",required=false) String variant,HttpServletResponse response) throws java.io.IOException {
+        write(response,contents.own(authentication,id,variant));
     }
     @GetMapping(value="/api/admin/profile-submissions/{submissionId}/credentials/{id}/content",produces={"application/json","application/pdf","image/png","image/jpeg"})
-    public void submittedContent(Authentication authentication,@PathVariable("submissionId") String submission,@PathVariable("id") String id,HttpServletResponse response) throws java.io.IOException {
-        write(response,contents.submitted(authentication,submission,id));
+    public void submittedContent(Authentication authentication,@PathVariable("submissionId") String submission,@PathVariable("id") String id,@RequestParam(value="variant",required=false) String variant,HttpServletResponse response) throws java.io.IOException {
+        write(response,contents.submitted(authentication,submission,id,variant));
     }
     private void write(HttpServletResponse response,kr.gcare.service.CredentialContentService.Content content) throws java.io.IOException {
         try {kr.gcare.support.FileTransferResponses.attachment(response,content.mediaType,content.filename,content.body());}

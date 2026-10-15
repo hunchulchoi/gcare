@@ -321,7 +321,11 @@ public class CredentialApiTest {
         inspectionRoundTrip("stream: Synthetic-Signature FOUND\0","MALWARE_FOUND","REJECTED",1);
     }
     private String[] inspectionRoundTrip(String reply,String outcome,String status,long revision) throws Exception {
-        working();String id=upload(UUID.randomUUID().toString(),"synthetic.pdf").get("credentialId").asText();String key=UUID.randomUUID().toString();
+        working();String id=upload(UUID.randomUUID().toString(),"synthetic.pdf").get("credentialId").asText();
+        return inspectionRoundTrip(reply,outcome,status,revision,id,file());
+    }
+    private String[] inspectionRoundTrip(String reply,String outcome,String status,long revision,String id,byte[] expectedBody) throws Exception {
+        String key=UUID.randomUUID().toString();
         try(java.net.ServerSocket server=new java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))){
             java.util.concurrent.ExecutorService executor=java.util.concurrent.Executors.newSingleThreadExecutor();
             java.util.concurrent.Future<byte[]> received=executor.submit(()->{try(java.net.Socket socket=server.accept()){
@@ -342,7 +346,7 @@ public class CredentialApiTest {
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
                 assertEquals(outcome,result.get("outcome").asText());
                 assertEquals(id,result.get("credentialId").asText());assertEquals(0,result.get("sourceRevision").asLong());
-                assertArrayEquals(file(),received.get(2,java.util.concurrent.TimeUnit.SECONDS));
+                assertArrayEquals(expectedBody,received.get(2,java.util.concurrent.TimeUnit.SECONDS));
                 assertEquals(status,jdbc.queryForObject("select scan_status from gcare_credential_doc where credential_id=?",String.class,id));
                 assertEquals(Long.valueOf(revision),jdbc.queryForObject("select revision from gcare_credential_doc where credential_id=?",Long.class,id));
                 assertEquals(Long.valueOf(1+revision),jdbc.queryForObject("select revision from gcare_profile_working where member_id=?",Long.class,"credential-owner"));
@@ -446,4 +450,99 @@ public class CredentialApiTest {
         }
     }
 
+    // ---- ICARE-59 image derivatives ----
+    @Autowired private kr.gcare.service.CredentialImageDerivatives derivatives;
+    private byte[] photo(String format,int w,int h) throws Exception {
+        java.awt.image.BufferedImage image=new java.awt.image.BufferedImage(w,h,java.awt.image.BufferedImage.TYPE_INT_RGB);
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)image.setRGB(x,y,((x*255/w)<<16)|((y*255/h)<<8));
+        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();javax.imageio.ImageIO.write(image,format,out);return out.toByteArray();
+    }
+    private String uploadImage(byte[] bytes,String format) throws Exception {
+        working();policy.put("gcare.credential.allowed-formats","PDF,PNG,JPEG");policy.put("gcare.credential.image-max-pixels","1000000");policy.put("gcare.credential.max-bytes","1000000");
+        return json.readTree(mvc.perform(fileUpload("/api/caregiver/credentials/QUALIFICATION/versions")
+            .file(new org.springframework.mock.web.MockMultipartFile("file","scan."+("jpeg".equals(format)?"jpg":format),"image/"+format,bytes))
+            .with(authentication(user)).with(csrf()).header("Idempotency-Key",UUID.randomUUID().toString()))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("credentialId").asText();
+    }
+    private void markClean(String id){jdbc.update("update gcare_credential_doc set scan_status=? where credential_id=?","CLEAN",id);}
+    @Test public void ownerGetsThumbnailAndDisplayVariantsOfCleanImageWhileOriginalStaysDefault() throws Exception {
+        byte[] original=photo("jpeg",1000,500);String id=uploadImage(original,"jpeg");String uri="/api/caregiver/credentials/versions/"+id+"/content";
+        mvc.perform(get(uri).param("variant","thumbnail").with(authentication(user))).andExpect(status().isLocked());
+        markClean(id);
+        MvcResult thumb=mvc.perform(get(uri).param("variant","thumbnail").with(authentication(user))).andExpect(status().isOk())
+            .andExpect(header().string("Content-Type",startsWith("image/jpeg"))).andExpect(header().string("Cache-Control","no-store")).andReturn();
+        java.awt.image.BufferedImage t=javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(thumb.getResponse().getContentAsByteArray()));
+        assertEquals(320,t.getWidth());assertEquals(160,t.getHeight());
+        MvcResult display=mvc.perform(get(uri).param("variant","display").with(authentication(user))).andExpect(status().isOk()).andReturn();
+        assertEquals(1000,javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(display.getResponse().getContentAsByteArray())).getWidth());
+        assertArrayEquals(original,mvc.perform(get(uri).with(authentication(user))).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
+        assertEquals(Integer.valueOf(2),jdbc.queryForObject("select count(*) from gcare_image_derivative where owner_ref=?",Integer.class,id));
+        byte[] stored=jdbc.queryForObject("select content_enc from gcare_image_derivative where owner_ref=? and variant='THUMBNAIL'",byte[].class,id);
+        assertFalse(java.util.Arrays.equals(stored,thumb.getResponse().getContentAsByteArray()));
+        assertEquals(thumb.getResponse().getContentAsByteArray().length,jdbc.queryForObject("select byte_size from gcare_image_derivative where owner_ref=? and variant='THUMBNAIL'",Integer.class,id).intValue());
+        mvc.perform(get(uri).param("variant","huge").with(authentication(user))).andExpect(status().isBadRequest());
+        Authentication other=member("foreign-thumb","Test",MemberRole.CAREGIVER);consents.changeOwn(other,"terms",1,ConsentState.AGREED,-1L);
+        mvc.perform(get(uri).param("variant","thumbnail").with(authentication(other))).andExpect(status().isNotFound());
+        mvc.perform(get(uri).param("variant","thumbnail").with(authentication(member("reviewer","Test",MemberRole.ADMIN)))).andExpect(status().isForbidden());
+        jdbc.update("update gcare_credential_doc set scan_status=? where credential_id=?","REJECTED",id);
+        mvc.perform(get(uri).param("variant","thumbnail").with(authentication(user))).andExpect(status().isLocked());
+        markClean(id);policy.put("gcare.credential.deletion-mode","ARCHIVE");
+        mvc.perform(delete("/api/caregiver/credentials/versions/"+id).with(authentication(user)).with(csrf().asHeader()).header("If-Match","\"0\"")).andExpect(status().isNoContent());
+        mvc.perform(get(uri).param("variant","thumbnail").with(authentication(user))).andExpect(status().isLocked());
+    }
+    @Test public void pdfHasNoDerivativesAndCorruptedDerivativeFailsIntegrity() throws Exception {
+        String id=uploadImage(photo("png",50,50),"png");markClean(id);
+        String pdf=upload(UUID.randomUUID().toString(),"synthetic.pdf").get("credentialId").asText();markClean(pdf);
+        mvc.perform(get("/api/caregiver/credentials/versions/"+pdf+"/content").param("variant","thumbnail").with(authentication(user)))
+            .andExpect(status().isNotFound()).andExpect(content().string(containsString("CREDENTIAL_DERIVATIVE_NOT_APPLICABLE")));
+        String uri="/api/caregiver/credentials/versions/"+id+"/content";
+        mvc.perform(get(uri).param("variant","thumbnail").with(authentication(user))).andExpect(status().isOk());
+        jdbc.update("update gcare_image_derivative set content_checksum=? where owner_ref=? and variant='THUMBNAIL'","0000000000000000000000000000000000000000000000000000000000000000",id);
+        mvc.perform(get(uri).param("variant","thumbnail").with(authentication(user))).andExpect(status().isServiceUnavailable());
+    }
+    @Test public void derivativeFailureLeavesOriginalDownloadableAndStoresNothing() throws Exception {
+        String id=uploadImage(photo("jpeg",20,20),"jpeg");markClean(id);
+        policy.put("gcare.image.jpeg-quality","9");
+        mvc.perform(get("/api/caregiver/credentials/versions/"+id+"/content").param("variant","thumbnail").with(authentication(user)))
+            .andExpect(status().isNotFound()).andExpect(content().string(containsString("CREDENTIAL_DERIVATIVE_UNAVAILABLE")));
+        mvc.perform(get("/api/caregiver/credentials/versions/"+id+"/content").with(authentication(user))).andExpect(status().isOk());
+        assertEquals(Integer.valueOf(0),jdbc.queryForObject("select count(*) from gcare_image_derivative",Integer.class));
+    }
+    @Test public void concurrentGenerationCreatesExactlyOneDerivativePerVariant() throws Exception {
+        String id=uploadImage(photo("png",900,600),"png");markClean(id);
+        java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(6);
+        try{
+            List<java.util.concurrent.Future<Boolean>> runs=new ArrayList<>();
+            java.util.concurrent.CountDownLatch go=new java.util.concurrent.CountDownLatch(1);
+            for(int i=0;i<6;i++)runs.add(pool.submit(()->{go.await();return derivatives.ensure(id);}));
+            go.countDown();for(java.util.concurrent.Future<Boolean> run:runs)assertTrue(run.get(30,java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(derivatives.ensure(id));
+        } finally {pool.shutdownNow();}
+        assertEquals(Integer.valueOf(2),jdbc.queryForObject("select count(*) from gcare_image_derivative where owner_ref=?",Integer.class,id));
+    }
+    @Test public void derivativesAreCreatedWhenInspectionReleasesQuarantine() throws Exception {
+        byte[] original=photo("png",640,480);String id=uploadImage(original,"png");
+        inspectionRoundTrip("stream: OK\0","AV_PASSED","CLEAN",1,id,original);
+        assertEquals(Integer.valueOf(2),jdbc.queryForObject("select count(*) from gcare_image_derivative where owner_ref=?",Integer.class,id));
+    }
+    @Test public void malwareRejectedImageGetsNoDerivatives() throws Exception {
+        byte[] original=photo("png",64,48);String id=uploadImage(original,"png");
+        inspectionRoundTrip("stream: Synthetic-Signature FOUND\0","MALWARE_FOUND","REJECTED",1,id,original);
+        assertEquals(Integer.valueOf(0),jdbc.queryForObject("select count(*) from gcare_image_derivative",Integer.class));
+        assertFalse(derivatives.ensure(id));
+    }
+    @Test public void adminReadsVariantOnlyThroughMatchingSubmission() throws Exception {
+        String id=uploadImage(photo("jpeg",800,400),"jpeg");markClean(id);
+        policy.put("gcare.profile.required-fields","NONE");policy.put("gcare.profile.submission-policy-version","synthetic-v1");
+        JsonNode profile=json.readTree(mvc.perform(get("/api/caregiver/profile").with(authentication(user))).andReturn().getResponse().getContentAsString());
+        String submission=json.readTree(mvc.perform(post("/api/caregiver/profile/submissions").with(authentication(user)).with(csrf().asHeader())
+            .header("Idempotency-Key",UUID.randomUUID().toString()).contentType("application/json")
+            .content("{\"expectedRevision\":"+profile.get("revision").asLong()+"}")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("submissionId").asText();
+        Authentication admin=member("reviewer","Test",MemberRole.ADMIN);
+        String uri="/api/admin/profile-submissions/"+submission+"/credentials/"+id+"/content";
+        MvcResult thumb=mvc.perform(get(uri).param("variant","thumbnail").with(authentication(admin))).andExpect(status().isOk()).andReturn();
+        assertEquals(320,javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(thumb.getResponse().getContentAsByteArray())).getWidth());
+        mvc.perform(get(uri).param("variant","thumbnail").with(authentication(user))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/profile-submissions/"+UUID.randomUUID()+"/credentials/"+id+"/content").param("variant","thumbnail").with(authentication(admin))).andExpect(status().isNotFound());
+    }
 }
