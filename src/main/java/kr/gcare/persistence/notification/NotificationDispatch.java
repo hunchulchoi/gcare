@@ -10,7 +10,7 @@ import javax.persistence.*;
     indexes=@Index(name="ix_notification_dispatch_due",columnList="status,next_attempt_at"))
 public class NotificationDispatch {
     public static final String ALIMTALK="ALIMTALK",SMS="SMS";
-    public static final String PENDING="PENDING",SENDING="SENDING",SENT="SENT",FAILED="FAILED",GIVEN_UP="GIVEN_UP";
+    public static final String PENDING="PENDING",SENDING="SENDING",SENT="SENT",FAILED="FAILED",GIVEN_UP="GIVEN_UP",DEMO_SENT="DEMO_SENT";
     @Id @Column(name="dispatch_id",length=36,updatable=false) private String dispatchId;
     @ManyToOne(optional=false,fetch=FetchType.LAZY) @JoinColumn(name="event_id",nullable=false,updatable=false) private NotificationEvent event;
     @Column(name="channel",nullable=false,length=16,updatable=false) private String channel;

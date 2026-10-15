@@ -31,6 +31,7 @@ public class NotificationDispatchHistoryController {
         return service.stats(auth,status,channel,eventKind,from,to,recipient,q.trim());
     }
     @GetMapping("/{id:[0-9a-fA-F-]{36}}") public Map<String,Object> detail(Authentication auth,@PathVariable("id") String id){return service.detail(auth,id);}
+    @GetMapping("/{id:[0-9a-fA-F-]{36}}/preview") public Map<String,Object> preview(Authentication auth,@PathVariable("id") String id){return service.preview(auth,id);}
     @ExceptionHandler(ReviewDecisionFailure.class) public ResponseEntity<Map<String,String>> failure(ReviewDecisionFailure f){return error(f.getStatus(),f.getCode());}
     @ExceptionHandler({MethodArgumentTypeMismatchException.class,ServletRequestBindingException.class}) public ResponseEntity<Map<String,String>> input(Exception ignored){return error(400,"INVALID_NOTIFICATION_DISPATCH_REQUEST");}
     @ExceptionHandler({DataAccessException.class,PersistenceException.class,TransactionException.class}) public ResponseEntity<Map<String,String>> storage(Exception ignored){return error(503,"NOTIFICATION_DISPATCH_STORAGE_UNAVAILABLE");}

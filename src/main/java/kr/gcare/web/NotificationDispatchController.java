@@ -21,7 +21,7 @@ public class NotificationDispatchController {
     @ModelAttribute public void cache(HttpServletResponse response){response.setHeader("Cache-Control","no-store");}
     @PostMapping("/process-due") public Map<String,Object> processDue(Authentication auth,@RequestParam(value="limit",defaultValue="50") int limit) {
         NotificationDispatchService.Summary s=service.processDue(auth,limit);Map<String,Object> result=new LinkedHashMap<>();
-        result.put("claimed",s.claimed);result.put("sent",s.sent);result.put("retrying",s.retrying);result.put("givenUp",s.givenUp);result.put("notSent",s.notSent);return result;
+        result.put("claimed",s.claimed);result.put("sent",s.sent);result.put("retrying",s.retrying);result.put("givenUp",s.givenUp);result.put("notSent",s.notSent);result.put("demo",s.demo);return result;
     }
     @ExceptionHandler(ReviewDecisionFailure.class) public ResponseEntity<Map<String,String>> failure(ReviewDecisionFailure f){return error(f.getStatus(),f.getCode());}
     @ExceptionHandler({MethodArgumentTypeMismatchException.class,ServletRequestBindingException.class}) public ResponseEntity<Map<String,String>> input(Exception ignored){return error(400,"INVALID_NOTIFICATION_DISPATCH_REQUEST");}

@@ -67,4 +67,10 @@ public class NotificationDispatchHistoryRepository {
         if(f.createdFrom!=null)query.setParameter("from",new Date(f.createdFrom));
         if(f.createdTo!=null)query.setParameter("to",new Date(f.createdTo));
     }
+    /** Newest non-archived template draft for the event kind and channel, or null. */
+    public NotificationTemplateDraft latestTemplate(String eventKind,String channel) {
+        List<NotificationTemplateDraft> rows=entityManager.createQuery("select t from NotificationTemplateDraft t where t.eventKind=:kind and t.channel=:channel and t.archivedAt is null order by t.updatedAt desc, t.templateVersion desc",NotificationTemplateDraft.class)
+            .setParameter("kind",eventKind).setParameter("channel",channel).setMaxResults(1).getResultList();
+        return rows.isEmpty()?null:rows.get(0);
+    }
 }

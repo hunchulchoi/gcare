@@ -168,4 +168,5 @@
   - Attempt 수준(`attemptsByResult`): 위 Dispatch 집합에 속한 모든 시도 행을 결과(`SENT`/`FAILED`/`NOT_SENT`)별로 센다. 재시도마다 행이 늘어나므로 Dispatch 수와 다르다. `NOT_SENT`는 업체 미설정 등으로 보내지 않은 기록이며 실패 횟수에 넣지 않는다.
   - 성공률 같은 파생 지표는 `SENT`와 `GIVEN_UP`을 종결로 볼지 등 정의가 미합의여서 제공하지 않고 건수만 제공한다. 운영 통계·엑셀(ICARE-44)과 합칠 때 합의된 기준을 따른다.
   - 모든 상태·채널 코드는 0건이어도 0으로 반환한다.
+- **데모 발송**: 현재 빌드의 기본 발송기는 데모(`gcare.notification.sender=demo`)이며 실제로 보내지 않는다. 데모 시도는 결과 `DEMO`, Dispatch는 `DEMO_SENT`로 남고 통계에서 실제 성공(`SENT`)과 따로 집계한다. 데모 완료는 성공률 계산에 넣지 않는다. 운영 전에 실제 발송기로 교체해야 하며 교체 후에도 과거 `DEMO` 기록은 그대로 남는다. 미리보기 API는 [REST API](rest-api.md)를 따른다.
 - **관리자 화면**: `/admin/notification-dispatches`에서 위 조건으로 서버 조회하고 통계 카드와 상세 타임라인을 보며, 기한이 된 Dispatch를 1회 처리하는 `POST /api/admin/notification-dispatches/process-due`를 확인 후 실행할 수 있다. 자동 스케줄러는 없다.

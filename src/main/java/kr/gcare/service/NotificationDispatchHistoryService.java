@@ -2,6 +2,8 @@ package kr.gcare.service;
 
 import java.util.*;
 import kr.gcare.persistence.notification.NotificationDispatchHistoryRepository;
+import kr.gcare.persistence.notification.NotificationTemplateDraft;
+import kr.gcare.security.SensitiveFieldCipher;
 import kr.gcare.persistence.notification.NotificationDispatchHistoryRepository.Filter;
 import kr.gcare.security.AccessPolicy;
 import org.springframework.security.core.Authentication;
@@ -15,13 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service @Transactional(readOnly=true)
 public class NotificationDispatchHistoryService {
     static final String INVALID="INVALID_NOTIFICATION_DISPATCH_REQUEST";
-    private static final List<String> STATUSES=Arrays.asList("PENDING","SENDING","SENT","FAILED","GIVEN_UP");
+    private static final List<String> STATUSES=Arrays.asList("PENDING","SENDING","SENT","FAILED","GIVEN_UP","DEMO_SENT");
     private static final List<String> CHANNELS=Arrays.asList("ALIMTALK","SMS");
-    private static final List<String> RESULTS=Arrays.asList("SENT","FAILED","NOT_SENT");
+    private static final List<String> RESULTS=Arrays.asList("SENT","FAILED","NOT_SENT","DEMO");
     private static final List<String> SORTS=Arrays.asList("createdAt","updatedAt","attemptCount","status","channel");
     private static final long MIN_TIME=-62135596800000L,MAX_TIME=253402300799999L;
-    private final NotificationDispatchHistoryRepository repository;private final AccessPolicy access;
-    public NotificationDispatchHistoryService(NotificationDispatchHistoryRepository repository,AccessPolicy access){this.repository=repository;this.access=access;}
+    private final NotificationDispatchHistoryRepository repository;private final AccessPolicy access;private final SensitiveFieldCipher cipher;
+    public NotificationDispatchHistoryService(NotificationDispatchHistoryRepository repository,AccessPolicy access,SensitiveFieldCipher cipher){this.repository=repository;this.access=access;this.cipher=cipher;}
 
     public Map<String,Object> list(Authentication auth,String status,String channel,String eventKind,Long from,Long to,String recipient,String q,String sort,int page,int size) {
         admin(auth);Filter f=filter(status,channel,eventKind,from,to,recipient,q);
@@ -46,6 +48,29 @@ public class NotificationDispatchHistoryService {
         List<Map<String,Object>> fallbacks=new ArrayList<>();
         for(Object[] r:repository.fallbacksOf(id)){Map<String,Object> m=new LinkedHashMap<>();m.put("dispatchId",r[0]);m.put("channel",r[1]);m.put("status",r[2]);fallbacks.add(m);}
         result.put("attempts",attempts);result.put("fallbackDispatches",fallbacks);return result;
+    }
+
+    /**
+     * Demo preview generated on demand from the newest template for the event kind and channel; nothing is stored. The template has no variable syntax yet,
+     * so its body is returned as written and business values are separate fields. Recipient identity, contact and addresses are never included.
+     */
+    public Map<String,Object> preview(Authentication auth,String id) {
+        admin(auth);
+        List<Object[]> rows=repository.detail(id);if(rows.isEmpty())throw new ReviewDecisionFailure(404,"NOTIFICATION_DISPATCH_NOT_FOUND");
+        String kind=(String)rows.get(0)[3],channel=(String)rows.get(0)[4];
+        Map<String,Object> values=new LinkedHashMap<>();values.put("eventKind",kind);values.put("channel",channel);
+        String label="알림";
+        if("REVIEW_ITEM_DECIDED".equals(kind)){label="프로필 항목 심사 결과";values.put("recipientRole","CAREGIVER");values.put("linkPath","/caregiver/profile");}
+        NotificationTemplateDraft template=repository.latestTemplate(kind,channel);
+        Map<String,Object> result=new LinkedHashMap<>();result.put("demo",true);result.put("dispatchId",id);
+        if(template==null) {
+            result.put("template",null);result.put("title","[데모] "+label);result.put("body","등록된 발송 템플릿이 없어 기본 안내로 표시합니다. 자세한 내용은 서비스에서 확인해 주세요.");
+        } else {
+            Map<String,Object> ref=new LinkedHashMap<>();ref.put("templateCode",template.getTemplateCode());ref.put("templateVersion",template.getTemplateVersion());ref.put("name",template.getName());
+            result.put("template",ref);result.put("title","[데모] "+template.getName());
+            result.put("body",cipher.decrypt(template.getBody(),template.getTemplateId(),template.getCreatorMemberId(),"notificationTemplateBody"));
+        }
+        result.put("values",values);result.put("message","데모 버전입니다 — 실제로 발송되지 않습니다.");return result;
     }
 
     /** Counts of the dispatches that match the filter (dispatch-level) and of their attempts (attempt-level). Zero-filled for the known codes. */
