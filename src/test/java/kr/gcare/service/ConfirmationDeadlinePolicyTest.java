@@ -43,4 +43,15 @@ public class ConfirmationDeadlinePolicyTest {
         // 2026-10-15T20:00Z is already Friday 05:00 in Seoul.
         assertEquals("2026-10-21T23:59:59.999", policy(null).deadline(Instant.parse("2026-10-15T20:00:00Z")).atZone(SEOUL).toLocalDateTime().toString());
     }
+
+    @Test public void deadlineIsCappedAtTheCareStartAndNeverBeforeApproval() {
+        ConfirmationDeadlinePolicy policy = policy(null);
+        Instant approved = at("2026-10-15T09:30:00");
+        // Care starts before the 3rd business day (2026-10-20 end of day): the care start is the deadline.
+        assertEquals(at("2026-10-17T10:00:00"), policy.deadline(approved, at("2026-10-17T10:00:00")));
+        // Care starts after the business-day deadline: unchanged.
+        assertEquals(policy.deadline(approved), policy.deadline(approved, at("2026-10-30T10:00:00")));
+        // Care already started at approval: the approval time, so the auto-cancel run takes it next.
+        assertEquals(approved, policy.deadline(approved, at("2026-10-15T08:00:00")));
+    }
 }

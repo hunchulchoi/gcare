@@ -1,6 +1,7 @@
 package kr.gcare.service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.*;
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
@@ -117,7 +118,7 @@ public class MatchRequestService {
         if(!"REQUESTED".equals(request.getStatus()))throw new MatchRequestFailure(409,approve?"MATCH_NOT_APPROVABLE":"MATCH_NOT_DECLINABLE");
         if(approve&&repository.hasConfirmedSchedule(actor,((Number)row[4]).longValue(),((Number)row[5]).longValue()))
             throw new MatchRequestFailure(409,"MATCH_SCHEDULE_CONFLICT");
-        if(approve){Date now=new Date(clock.millis());request.approveRequested(now,Date.from(deadlines.deadline(now.toInstant())));}else request.declineRequested();
+        if(approve){Date now=new Date(clock.millis());request.approveRequested(now,Date.from(deadlines.deadline(now.toInstant(),Instant.ofEpochMilli(request.getCareStartAt()))));}else request.declineRequested();
         MatchEvent decided=repository.appendCaregiverDecision(request,actor);
         note(actor,"CAREGIVER",decided,approve?"MATCH_APPROVED":"MATCH_DECLINED",note);
         Map<String,Object> preview=notifier.match(approve?"MATCH_APPROVED":"MATCH_DECLINED","",owner,"USER",id,decided.getEventId(),true);

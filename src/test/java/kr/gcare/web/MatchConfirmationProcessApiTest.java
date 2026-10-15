@@ -50,7 +50,7 @@ public class MatchConfirmationProcessApiTest {
     private static Instant at(String dateTime){return LocalDateTime.parse(dateTime).atZone(SEOUL).toInstant();}
     /** A request approved by its caregiver at the current test clock, on its own child and schedule. */
     private String approved(String caregiverId)throws Exception {
-        int n=++slot;String id=flow.request(flow.snapshotAt(n*10000L+1000,n*10000L+2000,flow.child()),caregiverId);
+        int n=++slot;long start=epoch("2026-12-01T10:00:00")+n*10000L;String id=flow.request(flow.snapshotAt(start,start+1000,flow.child()),caregiverId);
         flow.decide(flow.caregiver(caregiverId),id,"approve",200);return id;
     }
     private JsonNode run(int status)throws Exception {
@@ -60,6 +60,9 @@ public class MatchConfirmationProcessApiTest {
         return new TreeSet<>(jdbc.queryForList("select business_send_key from gcare_notification_event where event_kind=?",String.class,kind));
     }
     private String stateOf(String id){return jdbc.queryForObject("select status from gcare_match_request where match_request_id=?",String.class,id);}
+    private long deadlineOf(String id)throws Exception {
+        return flow.body(mvc.perform(get("/api/admin/match-requests/"+id).with(authentication(admin))).andExpect(status().isOk()).andReturn()).get("request").get("confirmDeadlineAt").asLong();
+    }
     private long epoch(String dateTime){return at(dateTime).toEpochMilli();}
 
     @Test public void approvalStoresTheDeadlineAndEveryListExposesIt()throws Exception {
@@ -77,6 +80,20 @@ public class MatchConfirmationProcessApiTest {
         String open=flow.request(flow.snapshotAt(900000L,901000L,flow.child()),"cg-open");
         for(JsonNode item:flow.body(mvc.perform(get("/api/match-requests").with(authentication(flow.user))).andExpect(status().isOk()).andReturn()).get("items"))
             if(open.equals(item.get("matchRequestId").asText()))assertTrue(item.get("confirmDeadlineAt").isNull());
+    }
+
+    @Test public void deadlineIsCappedAtTheCareStartAndAnAlreadyStartedCareIsCancelledByTheNextRun()throws Exception {
+        // Care starts on 2026-10-17 10:00, before the business-day deadline of 2026-10-20: the care start is the deadline.
+        int n=++slot;long soon=epoch("2026-10-17T10:00:00");
+        String capped=flow.request(flow.snapshotAt(soon,soon+1000,flow.child()),"cg-capped");flow.decide(flow.caregiver("cg-capped"),capped,"approve",200);
+        assertEquals(soon,deadlineOf(capped));
+        // Care already started when approved: the deadline is the approval time and the next run cancels it.
+        String started=flow.request(flow.snapshotAt(1000L*n,1000L*n+500,flow.child()),"cg-started");flow.decide(flow.caregiver("cg-started"),started,"approve",200);
+        assertEquals(epoch("2026-10-15T10:00:00"),deadlineOf(started));
+        clock.set(at("2026-10-15T10:00:01"));
+        assertEquals(1,run(200).get("cancelled").asInt());
+        assertEquals("CANCELLED",stateOf(started));assertEquals("AUTO_CANCEL",jdbc.queryForObject("select cancel_cause from gcare_match_request where match_request_id=?",String.class,started));
+        assertEquals("APPROVED",stateOf(capped));
     }
 
     @Test public void nextDayRemindersGoToTheSidesThatHaveNotConfirmedAndAreCreatedOnce()throws Exception {
