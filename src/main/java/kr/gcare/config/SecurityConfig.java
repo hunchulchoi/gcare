@@ -55,7 +55,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
     static final String CONTENT_SECURITY_POLICY = "default-src 'self'; "
         + "script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net; "
         + "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-        + "font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self'; "
+        + "font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob: https://cdn.jsdelivr.net; connect-src 'self'; "
         + "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
     private void configureHeaders(HttpSecurity http) throws Exception {

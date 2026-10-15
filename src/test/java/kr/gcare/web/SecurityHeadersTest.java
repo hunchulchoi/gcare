@@ -53,7 +53,9 @@ public class SecurityHeadersTest {
                 containsString("script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net;"),
                 not(containsString("script-src 'self' 'unsafe-inline'")),
                 containsString("style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net"),
-                containsString("font-src 'self' https://cdn.jsdelivr.net"))));
+                containsString("font-src 'self' https://cdn.jsdelivr.net"),
+                // KRDS component CSS loads its icons (select arrows, checkboxes) from the pinned CDN.
+                containsString("img-src 'self' data: blob: https://cdn.jsdelivr.net;"))));
     }
 
     private static final class RecordingCookieConfig implements SessionCookieConfig {

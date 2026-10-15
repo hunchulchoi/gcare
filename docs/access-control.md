@@ -165,7 +165,7 @@ TDD RED: WebBoundaryTest에서 공개 홈 응답의 Referrer-Policy가 null이�
 - HTTPS 강제 리다이렉트는 앱에서 하지 않는다. TLS는 프록시/컨테이너에서 종료하므로 리다이렉트 루프 위험이 있고, HTTP→HTTPS 전환은 프록시에서 처리한다.
 - 세션 쿠키: `HttpOnly`, `Secure`(`ApplicationInitializer.hardenSessionCookie`). 로컬 HTTP 개발에서만 `-Dgcare.session.cookie-secure=false`로 Secure를 끈다. 운영에서는 끄지 않는다.
 - 세션 만료: 비활동 30분(`SESSION_TIMEOUT_SECONDS`, 개발 가정, 합의 필요). Servlet 3.1에는 코드 API가 없어 `HttpSessionListener`로 새 세션마다 설정한다.
-- CSP: `default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`.
+- CSP: `default-src 'self'; script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob: https://cdn.jsdelivr.net; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`.
 - 기존 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`를 유지하며 `SecurityHeadersTest`가 확인한다.
 - SRI: 모든 jsdelivr `<script>`/`<link>`에 `integrity="sha384-…"`와 `crossorigin="anonymous"`를 둔다. 버전을 올릴 때는 정확한 URL을 내려받아 `curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A`로 해시를 다시 계산한다. `tools/cdn-sri.test.mjs`가 누락·비고정 버전을 막는다. `site.css`의 CDN 폰트(`@font-face`)는 CSS로 로드되어 SRI를 지정할 수 없다.
 
