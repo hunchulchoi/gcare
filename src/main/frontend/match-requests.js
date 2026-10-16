@@ -217,7 +217,8 @@ const configs = {
   },
 };
 
-function confirmationLabel(row) {
+export function confirmationLabel(row) {
+  if (row.status === 'CANCELLED') return '-';
   return `이용자 ${row.userConfirmed ? '확정' : '미확정'} / 돌보미 ${row.caregiverConfirmed ? '확정' : '미확정'}`;
 }
 
