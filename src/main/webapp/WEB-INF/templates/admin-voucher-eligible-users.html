@@ -29,20 +29,28 @@
     </div>
     <nav class="krds-pagination" aria-label="지원 대상자 페이지"><button type="button" data-eligible-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-eligible-page>아직 조회하지 않았습니다.</span><button type="button" data-eligible-next class="page-navi next" disabled>다음 페이지</button></nav>
 
-    <div data-eligible-edit-panel hidden>
-      <h2 class="consent-section-title">대상자 수정</h2>
-      <form data-eligible-edit-form class="child-form" novalidate>
-        <fieldset data-eligible-edit-fields class="child-fields"><legend>수정 항목</legend>
-          <div class="table-filter"><label for="eligible-edit-member">회원 식별값(변경 불가)</label><input id="eligible-edit-member" name="memberId" readonly class="krds-input medium"></div>
-          <div class="table-filter"><label for="eligible-edit-category">분류 코드(필수)</label><input id="eligible-edit-category" name="categoryCode" required maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" class="krds-input medium" autocomplete="off"></div>
-          <div class="table-filter"><label for="eligible-edit-from">유효 시작일(선택)</label><input id="eligible-edit-from" name="validFrom" type="date" class="krds-input medium"></div>
-          <div class="table-filter"><label for="eligible-edit-to">유효 종료일(선택)</label><input id="eligible-edit-to" name="validTo" type="date" class="krds-input medium"></div>
-        </fieldset>
-        <button type="submit" data-eligible-edit-save class="krds-btn medium primary">수정 저장</button>
-        <button type="button" data-eligible-edit-cancel class="krds-btn medium secondary">수정 취소</button>
-        <p data-eligible-edit-feedback role="status" aria-live="polite" tabindex="-1"></p>
-      </form>
-    </div>
+    <section data-eligible-edit-panel class="krds-modal record-modal" role="dialog" aria-modal="true" aria-labelledby="eligible-edit-title">
+      <div class="modal-dialog modal-md"><div class="modal-content">
+        <div class="modal-header"><h2 id="eligible-edit-title" class="modal-title" data-eligible-edit-title tabindex="-1">대상자 수정</h2></div>
+        <div class="modal-conts"><div class="conts-area">
+          <p data-eligible-edit-feedback role="status" aria-live="polite" tabindex="-1" class="record-modal-feedback"></p>
+          <form id="eligible-edit-form" data-eligible-edit-form class="child-form" novalidate>
+            <fieldset data-eligible-edit-fields class="child-fields"><legend>수정 항목</legend>
+              <div class="table-filter"><label for="eligible-edit-member">회원 식별값(변경 불가)</label><input id="eligible-edit-member" name="memberId" readonly class="krds-input medium"></div>
+              <div class="table-filter"><label for="eligible-edit-category">분류 코드(필수)</label><input id="eligible-edit-category" name="categoryCode" required maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" class="krds-input medium" autocomplete="off"></div>
+              <div class="table-filter"><label for="eligible-edit-from">유효 시작일(선택)</label><input id="eligible-edit-from" name="validFrom" type="date" class="krds-input medium"></div>
+              <div class="table-filter"><label for="eligible-edit-to">유효 종료일(선택)</label><input id="eligible-edit-to" name="validTo" type="date" class="krds-input medium"></div>
+            </fieldset>
+          </form>
+        </div></div>
+        <div class="modal-btn btn-wrap">
+          <button type="button" data-eligible-edit-cancel class="krds-btn medium secondary">수정 취소</button>
+          <button type="submit" form="eligible-edit-form" data-eligible-edit-save class="krds-btn medium primary">수정 저장</button>
+        </div>
+        <button type="button" data-eligible-edit-x class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+      </div></div>
+      <div class="modal-back"></div>
+    </section>
 
     <h2 class="consent-section-title">개별 등록</h2>
     <form data-eligible-register class="child-form" novalidate>

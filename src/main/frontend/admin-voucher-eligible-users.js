@@ -1,4 +1,5 @@
 import { compactTime, setCell } from './table-cell.js';
+import { createRowModal } from './row-modal.js';
 /** Admin voucher eligible-user list, register, edit and upload: TanStack core table with server search/filter/sort. */
 export function registerAdminVoucherEligibleUsers(doc, swal) {
   if (!doc.querySelector('[data-admin-voucher-eligible]')) return () => {};
@@ -13,12 +14,15 @@ export function registerAdminVoucherEligibleUsers(doc, swal) {
   const uploadSave=root.querySelector('[data-eligible-upload-save]'),uploadFeedback=root.querySelector('[data-eligible-upload-feedback]');
   const editPanel=root.querySelector('[data-eligible-edit-panel]'),editForm=root.querySelector('[data-eligible-edit-form]'),editFields=root.querySelector('[data-eligible-edit-fields]');
   const editSave=root.querySelector('[data-eligible-edit-save]'),editCancel=root.querySelector('[data-eligible-edit-cancel]'),editFeedback=root.querySelector('[data-eligible-edit-feedback]');
+  const editX=editPanel.querySelector('[data-eligible-edit-x]'),editTitle=editPanel.querySelector('[data-eligible-edit-title]');
   const filterInputs=Array.from(filters.querySelectorAll('input,select,button'));
   if(!core?.createTable||!swal?.fire){notice.textContent='화면 기능을 불러오지 못했습니다. 화면을 다시 불러와 주세요.';element.setAttribute('aria-busy','false');return ()=>{};}
   const dialog=swal.mixin({buttonsStyling:false,confirmButtonText:'확인',cancelButtonText:'취소',hideClass:{popup:''},customClass:{confirmButton:'krds-btn medium primary',cancelButton:'krds-btn medium secondary'}});
   const fields=['memberId','categoryCode','eligibilityStatus','approvedAt','validFrom','validTo'];
   const table=core.createTable({columns:fields.map(accessorKey=>({accessorKey})),data:[],state:{},getCoreRowModel:core.getCoreRowModel(),manualPagination:true,manualSorting:true,manualFiltering:true,getRowId:row=>row.memberId});
-  let active=true,locked=false,loading=false,busy=false,ready=false,page=0,total=0,sequence=0,listRequest,writeRequest,popup,editing=null;
+  let active=true,locked=false,loading=false,busy=false,ready=false,dirty=false,closing=false,savedTimer,page=0,total=0,sequence=0,listRequest,writeRequest,popup,editing=null;
+  // The edit form lives in a modal moved under body so the page behind it can be made inert; Esc and the close buttons ask before discarding input.
+  const modalUi=createRowModal(doc,editPanel,{title:editTitle,onEscape:()=>{requestClose();}});
   const listeners=[];
   const on=(node,event,handler)=>{node.addEventListener(event,handler);listeners.push(()=>node.removeEventListener(event,handler));};
   function controls(){
@@ -31,7 +35,7 @@ export function registerAdminVoucherEligibleUsers(doc, swal) {
     next.disabled=locked||loading||busy||!ready||page>=1000000||(page+1)*Number(filters.elements.size.value)>=total;
   }
   function clear(){ready=false;total=0;table.setOptions(options=>({...options,data:[]}));body.replaceChildren();controls();}
-  function closeEdit(){editing=null;editPanel.hidden=true;editForm.reset();editFeedback.textContent='';}
+  function closeEdit(){editing=null;dirty=false;modalUi.hide(null);editForm.reset();editFeedback.textContent='';}
   function lock(status){locked=true;listRequest?.abort();writeRequest?.abort();close();closeEdit();clear();pageLabel.textContent='조회 권한을 확인해 주세요.';notice.textContent=status===401?'세션이 만료되었습니다. 다시 로그인해 주세요.':'관리자 권한이 필요합니다.';if(status===401)view.location.assign(root.dataset.loginUrl);}
   function close(){if(popup&&dialog.getPopup()===popup)dialog.close();popup=null;}
   const date=compactTime;
@@ -59,7 +63,7 @@ export function registerAdminVoucherEligibleUsers(doc, swal) {
     }catch(error){if(active&&current===sequence&&!locked&&error.name!=='AbortError'){clear();notice.textContent=error.message;pageLabel.textContent='조회하지 못했습니다.';}return false;}
     finally{if(active&&current===sequence){loading=false;element.setAttribute('aria-busy','false');controls();}}
   }
-  async function ask(title,text){const result=await dialog.fire({title,text,showCancelButton:true,didOpen:node=>{popup=node;}});return active&&!locked&&result.isConfirmed===true;}
+  async function ask(title,text,confirmButtonText){const result=await dialog.fire({title,text,showCancelButton:true,...(confirmButtonText?{confirmButtonText}:{}),didOpen:node=>{popup=node;}});return active&&!locked&&result.isConfirmed===true;}
   async function registerSubmit(){
     if(!active||busy||locked||!ready)return;const memberId=registerForm.memberId.value.trim(),categoryCode=registerForm.categoryCode.value.trim();
     if(!registerForm.checkValidity()){registerFeedback.textContent='회원 식별값과 분류 코드를 확인해 주세요.';registerFeedback.focus();return;}
@@ -99,9 +103,12 @@ export function registerAdminVoucherEligibleUsers(doc, swal) {
   function openEdit(memberId,trigger){
     const value=table.getRowModel().rows.map(row=>row.original).find(row=>row.memberId===memberId);if(!value)return;
     editing={memberId,revision:value.revision,trigger};editForm.memberId.value=value.memberId;editForm.categoryCode.value=value.categoryCode;
-    editForm.validFrom.value=value.validFrom||'';editForm.validTo.value=value.validTo||'';editFeedback.textContent='';editPanel.hidden=false;editForm.categoryCode.focus();
+    editForm.validFrom.value=value.validFrom||'';editForm.validTo.value=value.validTo||'';editFeedback.textContent='';dirty=false;modalUi.show();
   }
-  function cancelEdit(){const id=editing?.memberId;closeEdit();const trigger=id?Array.from(body.querySelectorAll('button[data-eligible-action="edit"]')).find(button=>button.dataset.memberId===id):null;(trigger||notice).focus();}
+  const editButton=id=>id?Array.from(body.querySelectorAll('button[data-eligible-action="edit"]')).find(button=>button.dataset.memberId===id):null;
+  function cancelEdit(){const id=editing?.memberId;closeEdit();(editButton(id)||notice).focus();}
+  async function requestClose(){if(closing||busy||locked||!editing)return;closing=true;try{if(dirty&&!await ask('입력 내용을 닫으시겠습니까?','저장하지 않은 입력 내용이 지워집니다.','입력 닫기'))return;if(active&&!locked&&editing)cancelEdit();}finally{closing=false;}}
+  function highlight(id){const button=editButton(id);if(!button){notice.focus();return;}const tr=button.closest('tr');tr.classList.add('record-row-saved');clearTimeout(savedTimer);savedTimer=setTimeout(()=>tr.classList.remove('record-row-saved'),3000);button.focus();}
   async function editSubmit(){
     if(!active||busy||locked||!editing)return;const target=editing,categoryCode=editForm.categoryCode.value.trim(),validFrom=editForm.validFrom.value||null,validTo=editForm.validTo.value||null;
     if(!editForm.checkValidity()){editFeedback.textContent='분류 코드를 확인해 주세요.';editFeedback.focus();return;}
@@ -112,7 +119,7 @@ export function registerAdminVoucherEligibleUsers(doc, swal) {
       if(result.status===401||result.status===403){lock(result.status);return;}
       if(!result.ok){const code=(await result.json().catch(()=>({}))).code;reload=result.status===409||result.status===412||result.status===404;throw new Error(writeError(result,code));}
       const data=await result.json();if(!valid(data))throw new Error('수정 응답을 확인할 수 없습니다.');
-      closeEdit();const loaded=await load();notice.textContent=(loaded?'대상자를 수정했습니다. ':'목록 조회는 실패했습니다. 다시 조회해 주세요. ')+notice.textContent;notice.focus();
+      closeEdit();const loaded=await load();notice.textContent=(loaded?'대상자를 수정했습니다. ':'목록 조회는 실패했습니다. 다시 조회해 주세요. ')+notice.textContent;highlight(target.memberId);
     }catch(error){if(active&&!locked&&error.name!=='AbortError'){
       if(reload){closeEdit();busy=false;await load();notice.textContent=error.message+' '+notice.textContent;notice.focus();}
       else{editFeedback.textContent=error.message;editFeedback.focus();}}}
@@ -138,12 +145,12 @@ export function registerAdminVoucherEligibleUsers(doc, swal) {
     if(button.dataset.eligibleAction==='edit')openEdit(button.dataset.memberId,button);else deleteSubmit(button.dataset.memberId,button);
   });
   on(editForm,'submit',event=>{event.preventDefault();editSubmit();});
-  on(editCancel,'click',()=>{if(!editCancel.disabled)cancelEdit();});
+  on(editCancel,'click',()=>{if(!editCancel.disabled)requestClose();});on(editX,'click',()=>{requestClose();});on(editForm,'input',()=>{dirty=true;});
   on(filters,'submit',event=>{event.preventDefault();page=0;load();});
   on(filters,'change',()=>{page=0;load();});
   on(prev,'click',()=>{if(!prev.disabled){page--;load().then(()=>{if(active)notice.focus();});}});
   on(next,'click',()=>{if(!next.disabled){page++;load().then(()=>{if(active)notice.focus();});}});
   on(registerForm,'submit',event=>{event.preventDefault();registerSubmit();});
   on(uploadForm,'submit',event=>{event.preventDefault();uploadSubmit();});
-  load();return ()=>{active=false;sequence++;listRequest?.abort();writeRequest?.abort();close();listeners.forEach(remove=>remove());locked=true;closeEdit();clear();notice.textContent='';pageLabel.textContent='';registerFeedback.textContent='';uploadFeedback.textContent='';element.setAttribute('aria-busy','false');};
+  load();return ()=>{active=false;sequence++;listRequest?.abort();writeRequest?.abort();close();listeners.forEach(remove=>remove());locked=true;clearTimeout(savedTimer);closeEdit();modalUi.destroy();clear();notice.textContent='';pageLabel.textContent='';registerFeedback.textContent='';uploadFeedback.textContent='';element.setAttribute('aria-busy','false');};
 }
