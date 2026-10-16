@@ -401,9 +401,9 @@ body.record-modal-open { overflow: hidden; }
 }
 
 /* ICARE-4: mobile menu and empty state */
-.header-menu-toggle { display: none; }
+.site-header .header-menu-toggle { display: none; }
 @media (max-width: 1023px) {
-  .header-menu-toggle { display: inline-flex; align-items: center; gap: var(--krds-gap-2); margin-left: auto; }
+  .site-header .header-menu-toggle { display: inline-flex; align-items: center; gap: var(--krds-gap-2); margin-left: auto; }
   .krds-main-menu-mobile .gnb-wrap { min-width: min(100%, 32rem); }
 }
 .krds-main-menu-mobile .gnb-wrap .gnb-body .gnb-menu .submenu-wrap .gnb-sub-list .gnb-sub-trigger { display: block; }
