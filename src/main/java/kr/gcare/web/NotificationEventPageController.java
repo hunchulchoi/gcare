@@ -18,7 +18,7 @@ public class NotificationEventPageController {
     public String page(Authentication auth,Model model,HttpServletResponse response) {
         response.setHeader("Cache-Control","no-store");
         if(!access.hasRole(auth,"ADMIN")){response.setStatus(403);model.addAttribute("unavailableMessage","관리자 권한이 필요합니다.");}
-        else if(service==null){response.setStatus(503);model.addAttribute("unavailableMessage","이벤트 조회 서비스를 준비 중입니다.");}
+        else if(service==null){response.setStatus(503);model.addAttribute("unavailableMessage","이벤트 지금은 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.");}
         return "notification-events";
     }
 }

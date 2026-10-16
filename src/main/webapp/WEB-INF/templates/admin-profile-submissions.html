@@ -7,9 +7,9 @@
   <nav th:replace="fragments :: breadcrumb('제출 사전정보 조회')"></nav>
   <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
   <h1>제출 사전정보 조회</h1>
-  <p>제출된 사전정보의 불변 사본과 연결 증빙 메타데이터를 조회하고 항목별 심사로 이동합니다. 검색은 회원 ID·제출 ID·제출 기준 버전을 대상으로 합니다. 이름·생년월 검색과 증빙 다운로드는 준비 중입니다.</p>
+  <p>제출된 사전정보 사본을 조회하고 항목별 심사로 이동합니다. 검색 대상은 회원 ID·제출 ID·기준 버전입니다. 이름·생년월 검색과 증빙 다운로드는 운영 정책이 확정되면 이용할 수 있습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
-    <p th:text="${unavailableMessage}">조회 서비스를 준비 중입니다.</p>
+    <p th:text="${unavailableMessage}">지금은 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.</p>
     <a th:href="@{/admin/profile-submissions}" class="krds-btn medium secondary">다시 불러오기</a>
   </div>
   <section th:if="${unavailableMessage == null}" data-profile-history data-admin-profile-history class="admin-consents"

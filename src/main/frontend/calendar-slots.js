@@ -28,7 +28,7 @@ const kindLabel=v=>v==='AVAILABLE'?'가능':v==='BLOCKED'?'불가':'유형 확�
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 const time=v=>new Date(v).toLocaleString('ko-KR');
 export function calendarSourceLabel(source){return source==='ADMIN'?'관리자':source==='CAREGIVER'?'돌보미':'변경 주체 확인 필요';}
-export function adminCalendarSnapshotText(d){return `일정 ID: ${d.slotId}\n회원 ID: ${d.memberId}\n유형: ${kindLabel(d.kind)}\n구간: ${time(d.startAt)} ~ ${time(d.endAt)}\n보관 상태: ${d.status==='ARCHIVED'?'보관':'저장'}\n변경 버전: ${d.revision}\n최근 변경 주체: ${calendarSourceLabel(d.source)}\n\n현재 저장된 구간입니다. 확정 일정 연계는 준비 중입니다.`;}
+export function adminCalendarSnapshotText(d){return `일정 ID: ${d.slotId}\n회원 ID: ${d.memberId}\n유형: ${kindLabel(d.kind)}\n구간: ${time(d.startAt)} ~ ${time(d.endAt)}\n보관 상태: ${d.status==='ARCHIVED'?'보관':'저장'}\n변경 버전: ${d.revision}\n최근 변경 주체: ${calendarSourceLabel(d.source)}\n\n현재 저장된 구간입니다. 확정 일정 연계는 운영 정책이 확정되면 적용됩니다.`;}
 export function registerCalendarSlots(doc,dialog){
  const root=doc.querySelector('[data-calendar-manager]');if(!root)return ()=>{};
  const admin=root.hasAttribute('data-admin-calendar');

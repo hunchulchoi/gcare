@@ -10,7 +10,7 @@
   <p>작성완료(COMPLETE) 시점에 생성된 불변 사본 목록입니다. 과거 사본의 조건과 당시 대상 아이 정보를 확인할 수 있으며, 사본은 수정·삭제되지 않습니다.</p>
 
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
-    <p th:text="${unavailableMessage}">조회 준비 중</p>
+    <p th:text="${unavailableMessage}">지금은 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.</p>
     <a th:href="@{/user/care-demands/{id}/snapshots(id=${demandId})}" class="krds-btn medium secondary">다시 불러오기</a>
   </div>
 

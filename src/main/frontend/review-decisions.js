@@ -9,7 +9,7 @@ export function decisionFormFields(elements,criteria,policy){const dates=element
 export function decisionControlsState(ready,criteria,code,policy,latestKnown){const selected=Boolean(ready&&criteria&&code===criteria.code&&policy?.decisionAvailable===true);return {fieldsEditable:selected&&latestKnown,credentialSelectable:selected&&criteria.targetKind==='CREDENTIAL'};}
 export function decisionInputError(i,criteria,policy,files=[]) {
   if(!criteria||!uuid(criteria.publicationId)||!['PROFILE','CREDENTIAL'].includes(criteria.targetKind))return '심사 가능한 기준 사본을 불러와 주세요.';
-  if(policy?.decisionAvailable!==true||typeof policy.policyVersion!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(policy.policyVersion)||!['EXPLICIT_RANGE','NO_EXPIRY'].includes(policy.approvalValidityMode))return '심사 권한·정책을 준비 중입니다.';
+  if(policy?.decisionAvailable!==true||typeof policy.policyVersion!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(policy.policyVersion)||!['EXPLICIT_RANGE','NO_EXPIRY'].includes(policy.approvalValidityMode))return '심사 기록은 심사 권한과 운영 정책이 확정되면 저장할 수 있습니다.';
   if(!i||!['APPROVE','SUPPLEMENT','REJECT'].includes(i.result))return '판단을 선택해 주세요.';
   if(typeof i.reason!=='string'||!i.reason.trim()||i.reason.length>4000||/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(i.reason))return '판단 사유를 확인해 주세요.';
   try{encodeURIComponent(i.reason);}catch(_){return '판단 사유를 확인해 주세요.';}
@@ -45,7 +45,7 @@ export function registerReviewDecisionEditor(doc,dialog) {
     form.elements.validFrom.disabled=!dates;form.elements.validTo.disabled=!dates;
     save.disabled=!selected||Boolean(decisionInputError(fields(),criteria,policy,source?.credentials||[]));
     root.dataset.reviewBusy=String(busy);
-    policyText.textContent=policy?.decisionAvailable===true?`심사 정책: ${policy.policyVersion} · ${policy.approvalValidityMode==='EXPLICIT_RANGE'?'승인 기간 직접 지정':'기간 지정 없음'}`:'심사 권한·정책을 준비 중입니다. 기록 저장은 잠겨 있습니다.';
+    policyText.textContent=policy?.decisionAvailable===true?`심사 정책: ${policy.policyVersion} · ${policy.approvalValidityMode==='EXPLICIT_RANGE'?'승인 기간 직접 지정':'기간 지정 없음'}`:'심사 기록은 심사 권한과 운영 정책이 확정되면 저장할 수 있습니다.';
     if(selected&&form.elements.result.value){const error=decisionInputError(fields(),criteria,policy,source.credentials);if(error)policyText.textContent+=` · ${error}`;}
   }
   function clearFields(){form.reset();dirty=false;}

@@ -73,7 +73,7 @@ export function registerCaregiverProfile(doc, dialog) {
     find('submission').disabled = busy || needsReload;
     find('policy-notice').textContent = policy.credentialsConsentMissing ? '선택한 증빙 사용에 필요한 동의를 확인해 주세요. 임시저장은 이용할 수 있습니다.'
       : policy.credentialsBlocked ? '선택한 증빙 파일의 검사가 완료되지 않았습니다. 임시저장은 이용할 수 있습니다.'
-      : policy.submissionAvailable ? '제출 전 필수항목을 확인합니다.' : '제출 기준을 준비 중입니다. 임시저장은 이용할 수 있습니다.';
+      : policy.submissionAvailable ? '제출 전 필수항목을 확인합니다.' : '제출은 운영 정책이 확정되면 이용할 수 있습니다. 임시저장은 이용할 수 있습니다.';
     form.setAttribute('aria-busy',String(busy));
     for (const label of root.querySelectorAll('[data-required-for]')) label.textContent = policy.requiredFields.includes(label.dataset.requiredFor) ? '(제출 시 필수)' : '';
   }
@@ -126,7 +126,7 @@ export function registerCaregiverProfile(doc, dialog) {
     result.birthYearMonth = birth().value;
     return result;
   }
-  const errors = { PROFILE_CREDENTIAL_NOT_READY:'선택한 증빙 파일의 검사가 완료되지 않았습니다.', REQUIRED_CONSENT_MISSING:'필수 동의를 확인해 주세요.',REQUIRED_PROFILE_FIELD_MISSING:'제출 필수항목을 확인해 주세요.',PROFILE_SUBMISSION_POLICY_UNAVAILABLE:'제출 기준을 준비 중입니다.',PROFILE_ALREADY_SUBMITTED:'이미 제출한 작성본입니다. 현재 상태를 다시 불러와 주세요.',PROFILE_DELETION_POLICY_UNAVAILABLE:'작성본 삭제 기준을 준비 중입니다.' };
+  const errors = { PROFILE_CREDENTIAL_NOT_READY:'선택한 증빙 파일의 검사가 완료되지 않았습니다.', REQUIRED_CONSENT_MISSING:'필수 동의를 확인해 주세요.',REQUIRED_PROFILE_FIELD_MISSING:'제출 필수항목을 확인해 주세요.',PROFILE_SUBMISSION_POLICY_UNAVAILABLE:'제출은 운영 정책이 확정되면 이용할 수 있습니다.',PROFILE_ALREADY_SUBMITTED:'이미 제출한 작성본입니다. 현재 상태를 다시 불러와 주세요.',PROFILE_DELETION_POLICY_UNAVAILABLE:'작성본 삭제는 운영 정책이 확정되면 이용할 수 있습니다.' };
   async function request(url, options = {}) {
     const headers = { Accept:'application/json',...options.headers };
     if (options.method) {

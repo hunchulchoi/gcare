@@ -51,7 +51,7 @@ public class ActivityReportPageTest {
             .andExpect(content().string(containsString("/activity-report")))
             
             .andExpect(content().string(containsString("name=\"activityFlag\""))).andExpect(content().string(containsString("name=\"inactiveReasonCode\"")))
-            .andExpect(content().string(containsString("미합의 후보")))
+            .andExpect(content().string(containsString("기록용이며 귀책·제재를 판정하지 않습니다")))
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))))
             .andExpect(content().string(not(containsString("addressDetail")))).andExpect(content().string(not(containsString("childPayload"))))
