@@ -4,6 +4,7 @@ import { codeLabel } from './code-labels.js';
 import { fillSelect } from './code-controls.js';
 import { fieldLabels,setFavorite, writeErrorMessage } from './favorite-caregivers.js';
 import { buildCard } from './caregiver-cards.js';
+import { createModalDialog } from './modal-dialog.js';
 
 const filterNames = ['q', 'regionCode', 'careType', 'qualification', 'ageBand', 'maxHourlyRate'];
 const debounced = new Set(['q', 'qualification', 'maxHourlyRate']);
@@ -112,8 +113,12 @@ export function registerCaregiverSearch(doc, dialog) {
   const slotStatus = root.querySelector('[data-slot-status]');
   const feedback = root.querySelector('[data-feedback]');
   const detail = root.querySelector('[data-detail]');
+  const detailTitle = root.querySelector('[data-detail-title]');
   const detailStatus = root.querySelector('[data-detail-status]');
   const detailList = root.querySelector('[data-detail-list]');
+  const detailActions = root.querySelector('[data-detail-actions]');
+  // The dialog lives directly under body so the whole page can be made inert while it is open.
+  doc.body?.append(detail);
   const snapshotSelect = form.elements.demandSnapshotId;
   let filters = readFilters();
   let loading = false;
@@ -126,6 +131,9 @@ export function registerCaregiverSearch(doc, dialog) {
   let writeController;
   let debounce;
   let hasPeriod = false;
+  let detailLoading = null;
+  let returnId = null;
+  const shell = createModalDialog(doc, detail, { title: detailTitle, onEscape: () => closeDetail() });
   const favorites = new Map();
   let sortable = ['publishedAt', 'availability'];
   const labels = new Map();
@@ -182,7 +190,20 @@ export function registerCaregiverSearch(doc, dialog) {
   }
   function say(message) {
     feedback.textContent = message;
-    feedback.focus();
+    if (shell.isOpen()) detailStatus.textContent = message;
+    else feedback.focus();
+  }
+  /** Only the clicked 프로필 보기 button shows the loading state; the other cards stay usable. */
+  function markDetailBusy() {
+    for (const button of list.querySelectorAll('button')) {
+      if (button.dataset.action !== 'detail') continue;
+      const on = detailLoading !== null && button.dataset.id === detailLoading;
+      button.setAttribute('aria-busy', String(on));
+      button.textContent = on ? '불러오는 중' : '프로필 보기';
+    }
+  }
+  function detailButton(id) {
+    return [...list.querySelectorAll('button')].find(button => button.dataset.action === 'detail' && button.dataset.id === id);
   }
   function selectedSnapshotLabel() {
     return snapshotSelect.selectedOptions[0]?.textContent || '';
@@ -229,12 +250,16 @@ export function registerCaregiverSearch(doc, dialog) {
   }
   function render() {
     syncSortOptions();
-    for (const old of detailList.querySelectorAll('button[data-action="favorite"]')) old.replaceWith(favoriteButton(old.dataset.id, 'medium'));
+    for (const old of [...detailActions.querySelectorAll('button')]) {
+      if (old.dataset.action === 'favorite') old.replaceWith(favoriteButton(old.dataset.id, 'medium'));
+      else old.disabled = busy;
+    }
     list.replaceChildren();
     const rows = table.getRowModel().rows;
     for (const row of rows) labels.set(row.original.caregiverId, row.original.displayLabel || '돌보미');
     for (const row of rows) list.append(buildCard(doc, row.original, { busy, favoriteButton }));
     if (!rows.length) list.append(messageItem());
+    markDetailBusy();
     list.setAttribute('aria-busy', String(loading));
     previous.disabled = loading || failed || !table.getCanPreviousPage();
     next.disabled = loading || failed || !table.getCanNextPage();
@@ -332,14 +357,13 @@ export function registerCaregiverSearch(doc, dialog) {
     table.setState(old => ({ ...old, sorting: sortingFromSelect(), pagination: { pageIndex: 0, pageSize: Number(form.elements.size.value) } }));
   }
 
-  async function showDetail(id, origin) {
+  async function showDetail(id) {
     detailController?.abort();
     detailController = new AbortController();
     const current = detailController;
-    detail.hidden = false;
-    detailList.replaceChildren();
-    detailStatus.textContent = '상세 정보를 불러오는 중입니다.';
-    detail.focus();
+    detailLoading = id;
+    returnId = id;
+    markDetailBusy();
     try {
       const response = await fetch(`${root.dataset.profileUrl}/${encodeURIComponent(id)}/public-profile`, {
         headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store', signal: current.signal,
@@ -352,6 +376,8 @@ export function registerCaregiverSearch(doc, dialog) {
       if (!response.ok) throw new Error(response.status === 404 ? '현재 승인되어 공개된 프로필이 아닙니다. 목록을 다시 조회해 주세요.' : '상세 정보를 불러오지 못했습니다. 다시 시도해 주세요.');
       const profile = await response.json();
       if (!active || current.signal.aborted) return;
+      detailList.replaceChildren();
+      detailActions.replaceChildren();
       detailStatus.textContent = `${labels.get(id) || '돌보미'} 공개 프로필`;
       const entries = Object.entries(profile.fields || {});
       for (const [key, value] of entries.length ? entries : [['', null]]) {
@@ -372,18 +398,38 @@ export function registerCaregiverSearch(doc, dialog) {
       request.dataset.action = 'request';
       request.dataset.id = id;
       request.textContent = '이 돌보미에게 매칭 요청';
-      detailList.append(request, favoriteButton(id, 'medium'));
+      request.disabled = busy;
+      detailActions.append(request, favoriteButton(id, 'medium'));
+      detailTitle.textContent = `${labels.get(id) || '돌보미'} 상세`;
+      if (!shell.isOpen()) shell.show();
     } catch (error) {
-      if (!active || error.name === 'AbortError') return;
-      detailStatus.textContent = error.message;
+      if (!active || current.signal.aborted || error.name === 'AbortError') return;
+      say(error.message);
+      try {
+        await dialog.fire({ icon: 'error', title: '처리하지 못했습니다', text: error.message, confirmButtonText: '확인', buttonsStyling: false,
+          customClass: { confirmButton: 'krds-btn medium primary' }, returnFocus: false });
+      } catch {
+        // The inline message already carries the failure when the dialog service is unavailable.
+      }
+      detailButton(id)?.focus();
+    } finally {
+      if (active && detailController === current) {
+        detailLoading = null;
+        markDetailBusy();
+      }
     }
-    if (origin?.isConnected === false) detail.focus();
   }
   function closeDetail() {
     detailController?.abort();
-    detail.hidden = true;
+    detailLoading = null;
+    if (shell.isOpen()) shell.hide();
     detailList.replaceChildren();
+    detailActions.replaceChildren();
     detailStatus.textContent = '';
+    markDetailBusy();
+    const target = returnId && detailButton(returnId);
+    returnId = null;
+    if (target?.isConnected) target.focus();
   }
 
   async function toggleFavorite(id, origin) {
@@ -409,7 +455,7 @@ export function registerCaregiverSearch(doc, dialog) {
       if (active) {
         busy = false;
         render();
-        const again = [...root.querySelectorAll('button[data-action="favorite"]')].find(button => button.dataset.id === id);
+        const again = [...(shell.isOpen() ? detail : root).querySelectorAll('button')].find(button => button.dataset.action === 'favorite' && button.dataset.id === id);
         (again || origin)?.focus();
       }
     }
@@ -453,6 +499,7 @@ export function registerCaregiverSearch(doc, dialog) {
         throw Object.assign(new Error('HTTP'), { status: response.status, code: problem.code });
       }
       const created = await response.json();
+      closeDetail();
       await load();
       if (active) say(`${labels.get(id) || '돌보미'}에게 매칭을 요청했습니다.${Number.isInteger(created.remainingSlots) ? ` 남은 요청 슬롯은 ${created.remainingSlots}개입니다.` : ''}`);
     } catch (error) {
@@ -514,7 +561,7 @@ export function registerCaregiverSearch(doc, dialog) {
     if (event.target.closest('[data-detail-close]')) closeDetail();
     const action = event.target.closest('button[data-action]');
     if (action && !action.disabled) {
-      if (action.dataset.action === 'detail') showDetail(action.dataset.id, action);
+      if (action.dataset.action === 'detail') showDetail(action.dataset.id);
       else if (action.dataset.action === 'favorite') toggleFavorite(action.dataset.id, action);
       else requestMatch(action.dataset.id, action);
     }
@@ -525,6 +572,7 @@ export function registerCaregiverSearch(doc, dialog) {
   form.addEventListener('input', input);
   form.addEventListener('change', change);
   root.addEventListener('click', click);
+  detail.addEventListener('click', click);
   root.querySelector('[data-table-search]').disabled = false;
   retry.disabled = false;
   loadSnapshots();
@@ -544,6 +592,9 @@ export function registerCaregiverSearch(doc, dialog) {
     form.removeEventListener('input', input);
     form.removeEventListener('change', change);
     root.removeEventListener('click', click);
+    detail.removeEventListener('click', click);
+    shell.destroy();
+    detail.remove();
     table.setOptions(options => ({ ...options, data: [] }));
   };
 }

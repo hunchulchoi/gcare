@@ -1,6 +1,7 @@
 /** Care-demand snapshot history: TanStack core table with server search/filter/sort and a read-only detail view. */
 import { cellText } from './table-cell.js';
 import { applyCodeLabels, codeLabel } from './code-labels.js';
+import { createModalDialog } from './modal-dialog.js';
 const genders = { M: '남아', F: '여아' };
 
 export function yesNo(value) {
@@ -86,8 +87,11 @@ export function registerDemandSnapshots(doc, dialog) {
   const next = root.querySelector('[data-table-next]');
   const pageLabel = root.querySelector('[data-table-page]');
   const detail = root.querySelector('[data-snapshot-detail]');
-  const detailBody = detail.querySelector('[data-snapshot-children] tbody');
+  const detailBody = detail.querySelector('[data-snapshot-children]').querySelector('tbody');
   const detailHeading = detail.querySelector('[data-detail-heading]');
+  // The dialog lives directly under body so the whole page can be made inert while it is open.
+  doc.body?.append(detail);
+  const shell = createModalDialog(doc, detail, { title: detailHeading, onEscape: () => closeDetail() });
   let filters = { q: '', capturedFrom: '', capturedTo: '' };
   let loading = false;
   let failed = false;
@@ -241,10 +245,11 @@ export function registerDemandSnapshots(doc, dialog) {
   function closeDetail() {
     detailSequence += 1;
     detailController?.abort();
-    detail.hidden = true;
+    if (shell.isOpen()) shell.hide();
     detailBody.replaceChildren();
-    const origin = detailOrigin;
+    const row = detailOrigin;
     detailOrigin = null;
+    const origin = row && [...body.querySelectorAll('button')].find(button => button.dataset.snapshotRow === row);
     if (origin?.isConnected) origin.focus();
   }
   function showDetail(snapshot) {
@@ -271,8 +276,7 @@ export function registerDemandSnapshots(doc, dialog) {
       tr.append(td);
       detailBody.append(tr);
     }
-    detail.hidden = false;
-    detailHeading.focus();
+    if (!shell.isOpen()) shell.show();
   }
   async function openDetail(button) {
     if (button.disabled) return;
@@ -280,9 +284,10 @@ export function registerDemandSnapshots(doc, dialog) {
     detailController?.abort();
     const current = detailSequence;
     detailController = new AbortController();
-    detailOrigin = button;
+    detailOrigin = button.dataset.snapshotRow;
     button.disabled = true;
     button.setAttribute('aria-busy', 'true');
+    button.textContent = '불러오는 중';
     status.textContent = '사본 상세를 불러오는 중입니다.';
     try {
       const response = await fetch(snapshotDetailUrl(root.dataset.apiUrl, button.dataset.snapshotRow), {
@@ -313,6 +318,7 @@ export function registerDemandSnapshots(doc, dialog) {
       if (button.isConnected) {
         button.disabled = false;
         button.removeAttribute('aria-busy');
+        button.textContent = '사본 상세';
       }
     }
   }
@@ -347,6 +353,7 @@ export function registerDemandSnapshots(doc, dialog) {
   form.addEventListener('input', input);
   form.addEventListener('change', change);
   root.addEventListener('click', click);
+  detail.addEventListener('click', click);
   root.querySelector('[data-table-search]').disabled = false;
   retry.disabled = false;
   applyFilters();
@@ -363,6 +370,9 @@ export function registerDemandSnapshots(doc, dialog) {
     form.removeEventListener('input', input);
     form.removeEventListener('change', change);
     root.removeEventListener('click', click);
+    detail.removeEventListener('click', click);
+    shell.destroy();
+    detail.remove();
     detailBody.replaceChildren();
     table.setOptions(options => ({ ...options, data: [] }));
   };
