@@ -24,12 +24,12 @@
       <button type="submit" class="krds-btn medium secondary">목록 다시 조회</button>
     </form>
     <p data-claim-status role="status" aria-live="polite">청구 가능한 이용내역을 불러오는 중입니다.</p>
-    <div class="data-table-scroll" tabindex="0" role="region" aria-label="청구 가능한 이용내역. 표가 넓으면 좌우로 이동할 수 있습니다.">
-      <table data-claimable-table class="data-table" aria-busy="true"><caption>청구 가능한 이용내역</caption>
+    <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="청구 가능한 이용내역. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table data-claimable-table class="tbl data" aria-busy="true"><caption>청구 가능한 이용내역</caption>
         <thead><tr><th scope="col">선택</th><th scope="col">돌봄 시작</th><th scope="col">돌봄 종료</th><th scope="col">돌보미 식별자</th><th scope="col">지원 분류</th><th scope="col">예상 금액</th></tr></thead><tbody></tbody>
       </table>
     </div>
-    <nav class="table-pagination" aria-label="청구 가능한 이용내역 페이지"><button type="button" data-claim-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-claim-page>아직 조회하지 않았습니다.</span><button type="button" data-claim-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
+    <nav class="krds-pagination" aria-label="청구 가능한 이용내역 페이지"><button type="button" data-claim-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-claim-page>아직 조회하지 않았습니다.</span><button type="button" data-claim-next class="page-navi next" disabled>다음 페이지</button></nav>
     <form data-claim-form class="child-form" novalidate>
       <fieldset class="child-fields"><legend>선택한 이용내역 청구</legend>
         <p data-claim-summary role="status" aria-live="polite">선택한 이용내역이 없습니다.</p>
@@ -44,12 +44,12 @@
     <h2>내 청구 내역</h2>
     <p data-claim-cancel-help>관리자 처리 전(제출됨)인 청구는 청구 내역에서 취소할 수 있습니다. 취소한 이용내역은 다시 청구할 수 있고 취소한 청구는 내역에 남습니다.</p>
     <p data-claims-status role="status" aria-live="polite">청구 내역을 불러오는 중입니다.</p>
-    <div class="data-table-scroll" tabindex="0" role="region" aria-label="내 청구 내역. 표가 넓으면 좌우로 이동할 수 있습니다.">
-      <table data-claims-table class="data-table"><caption>제출한 바우처 청구</caption>
+    <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="내 청구 내역. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table data-claims-table class="tbl data"><caption>제출한 바우처 청구</caption>
         <thead><tr><th scope="col">제출 시각</th><th scope="col">이용내역 수</th><th scope="col">청구 금액</th><th scope="col">상태</th><th scope="col">명세</th></tr></thead><tbody></tbody>
       </table>
     </div>
-    <nav class="table-pagination" aria-label="내 청구 내역 페이지"><button type="button" data-claims-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-claims-page>아직 조회하지 않았습니다.</span><button type="button" data-claims-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
+    <nav class="krds-pagination" aria-label="내 청구 내역 페이지"><button type="button" data-claims-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-claims-page>아직 조회하지 않았습니다.</span><button type="button" data-claims-next class="page-navi next" disabled>다음 페이지</button></nav>
     <div data-claim-detail tabindex="-1" aria-live="polite"></div>
     <noscript><p class="consent-notice">바우처 청구에는 JavaScript가 필요합니다.</p></noscript>
   </section>

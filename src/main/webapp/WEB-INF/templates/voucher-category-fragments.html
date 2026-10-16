@@ -9,7 +9,7 @@
 <div th:fragment="table(history)">
   <noscript><p class="consent-notice">목록을 조회하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
   <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
-  <div class="data-table-scroll" tabindex="0" role="region" aria-label="지원 분류 표. 표가 넓으면 좌우로 이동할 수 있습니다."><table data-category-table class="data-table" aria-busy="true"><caption th:text="${history ? '카테고리 변경 이력' : '지원 분류 목록'}">지원 분류</caption><thead></thead><tbody></tbody></table></div>
-  <nav class="table-pagination" aria-label="목록 페이지"><button type="button" data-table-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-table-page>아직 조회하지 않았습니다.</span><button type="button" data-table-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
+  <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="지원 분류 표. 표가 넓으면 좌우로 이동할 수 있습니다."><table data-category-table class="tbl data" aria-busy="true"><caption th:text="${history ? '카테고리 변경 이력' : '지원 분류 목록'}">지원 분류</caption><thead></thead><tbody></tbody></table></div>
+  <nav class="krds-pagination" aria-label="목록 페이지"><button type="button" data-table-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-table-page>아직 조회하지 않았습니다.</span><button type="button" data-table-next class="page-navi next" disabled>다음 페이지</button></nav>
 </div>
 </body></html>

@@ -20,24 +20,24 @@
     <p id="match-period-help">기간과 겹치는 돌봄 일정을 조회합니다. 종료 시각은 포함하지 않습니다. 한쪽만 입력할 수도 있습니다.</p>
     <p>이름 검색은 회원 이름 조회 연결 후 제공됩니다. 현재 이름 검색은 지원하지 않습니다. 동률은 신청 식별자 내림차순입니다.</p>
     <p data-match-status role="status" aria-live="polite" tabindex="-1">매칭 내역을 불러오는 중입니다.</p>
-    <div class="data-table-scroll" tabindex="0" role="region" aria-label="매칭 내역 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
-      <table data-match-table class="data-table" aria-busy="true"><caption>전체 매칭 내역</caption>
+    <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="매칭 내역 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table data-match-table class="tbl data" aria-busy="true"><caption>전체 매칭 내역</caption>
         <thead><tr><th scope="col">신청 식별자</th><th scope="col">이용자 식별자</th><th scope="col">돌보미 식별자</th><th scope="col" data-sort="createdAt" aria-sort="descending">신청 시각</th><th scope="col" data-sort="careStartAt" aria-sort="none">돌봄 시작</th><th scope="col" data-sort="careEndAt" aria-sort="none">돌봄 종료</th><th scope="col" data-sort="status" aria-sort="none">상태</th><th scope="col" data-sort="updatedAt" aria-sort="none">변경 시각</th><th scope="col">취소 사유 코드</th><th scope="col">상세</th></tr></thead><tbody></tbody>
       </table>
     </div>
-    <nav class="table-pagination" aria-label="매칭 내역 페이지"><button type="button" data-match-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-match-page>아직 조회하지 않았습니다.</span><button type="button" data-match-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
+    <nav class="krds-pagination" aria-label="매칭 내역 페이지"><button type="button" data-match-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-match-page>아직 조회하지 않았습니다.</span><button type="button" data-match-next class="page-navi next" disabled>다음 페이지</button></nav>
     <section data-match-detail tabindex="-1" aria-labelledby="match-detail-title" hidden>
       <h2 id="match-detail-title" class="consent-section-title">매칭 상세와 처리 기록</h2>
       <p data-detail-status role="status" aria-live="polite" tabindex="-1"></p>
       <dl data-detail-summary></dl>
       <div data-detail-actions hidden><button type="button" data-match-cancel class="krds-btn medium primary">관리자 취소</button></div>
       <h3>처리 이력</h3>
-      <div class="data-table-scroll" tabindex="0" role="region" aria-label="처리 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
-        <table class="data-table" data-detail-events><caption>매칭 처리 이력</caption><thead><tr><th scope="col">시각</th><th scope="col">이전 상태</th><th scope="col">변경 상태</th><th scope="col">처리자</th><th scope="col">역할</th><th scope="col">증거 종류</th></tr></thead><tbody></tbody></table>
+      <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="처리 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+        <table class="tbl data" data-detail-events><caption>매칭 처리 이력</caption><thead><tr><th scope="col">시각</th><th scope="col">이전 상태</th><th scope="col">변경 상태</th><th scope="col">처리자</th><th scope="col">역할</th><th scope="col">증거 종류</th></tr></thead><tbody></tbody></table>
       </div>
       <h3>관리자 정정 기록</h3>
-      <div class="data-table-scroll" tabindex="0" role="region" aria-label="관리자 정정 기록 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
-        <table class="data-table" data-detail-audits><caption>관리자 정정 기록</caption><thead><tr><th scope="col">시각</th><th scope="col">관리자</th><th scope="col">정정 종류</th><th scope="col">이전 상태</th><th scope="col">변경 상태</th><th scope="col">사유</th></tr></thead><tbody></tbody></table>
+      <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="관리자 정정 기록 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+        <table class="tbl data" data-detail-audits><caption>관리자 정정 기록</caption><thead><tr><th scope="col">시각</th><th scope="col">관리자</th><th scope="col">정정 종류</th><th scope="col">이전 상태</th><th scope="col">변경 상태</th><th scope="col">사유</th></tr></thead><tbody></tbody></table>
       </div>
       <button type="button" data-detail-close class="krds-btn medium secondary">상세 닫기</button>
     </section>

@@ -23,12 +23,12 @@
     <p>기본 정렬은 신청 시각 내림차순이며 신청 시각·돌봄 시작 열 제목으로 정렬을 바꿀 수 있습니다. 기간 조건은 돌봄 시간이 선택한 기간과 겹치는 신청을 찾습니다. 잔여 슬롯은 같은 자녀·일정 기준이며 다른 신청으로 달라질 수 있습니다.</p>
     <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
     <p data-table-feedback role="status" aria-live="polite" tabindex="-1"></p>
-    <div class="data-table-scroll" tabindex="0" role="region" aria-label="받은 신청 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
-      <table data-match-table class="data-table" aria-busy="true"><caption>돌보미 본인 받은 신청</caption>
+    <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="받은 신청 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table data-match-table class="tbl data" aria-busy="true"><caption>돌보미 본인 받은 신청</caption>
         <thead><tr><th scope="col" aria-sort="descending">신청 시각</th><th scope="col">신청 번호</th><th scope="col">돌봄 시작</th><th scope="col">돌봄 종료</th><th scope="col">상태</th><th scope="col">확정 현황</th><th scope="col">활성 대상 / 최대</th><th scope="col">잔여 슬롯</th><th scope="col">관리</th></tr></thead><tbody></tbody>
       </table>
     </div>
-    <nav class="table-pagination" aria-label="받은 신청 페이지"><button type="button" data-table-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-table-page>아직 조회하지 않았습니다.</span><button type="button" data-table-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
+    <nav class="krds-pagination" aria-label="받은 신청 페이지"><button type="button" data-table-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-table-page>아직 조회하지 않았습니다.</span><button type="button" data-table-next class="page-navi next" disabled>다음 페이지</button></nav>
     <noscript><p class="consent-notice">받은 신청 조회·승인·거절·확정에는 JavaScript가 필요합니다.</p></noscript>
   </section>
   <a th:href="@{/caregiver/match-requests}" class="krds-btn medium tertiary">화면 다시 불러오기</a>

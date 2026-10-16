@@ -4,12 +4,12 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
-  <nav aria-label="현재 위치">
-    <ol class="location-path">
-      <li><a th:href="@{/}">홈</a></li>
-      <li><a th:href="@{/user}">이용자 서비스</a></li>
-      <li><a th:href="@{/user/care-demands}">돌봄 수요 관리</a></li>
-      <li aria-current="page">사본 이력</li>
+  <nav class="krds-breadcrumb-wrap" aria-label="현재 위치">
+    <ol class="breadcrumb">
+      <li class="home"><a class="txt" th:href="@{/}">홈</a></li>
+      <li><a class="txt" th:href="@{/user}">이용자 서비스</a></li>
+      <li><a class="txt" th:href="@{/user/care-demands}">돌봄 수요 관리</a></li>
+      <li><span class="txt" aria-current="page">사본 이력</span></li>
     </ol>
   </nav>
   <a th:href="@{/user/care-demands}" class="krds-btn small tertiary">돌봄 수요 목록으로 돌아가기</a>
@@ -53,8 +53,8 @@
       <p class="consent-notice">최근 사본 목록은 아래에서 확인할 수 있습니다. 검색·정렬과 사본 상세 및 대상 아이 정보를 조회하려면 JavaScript를 허용해 주세요.</p>
     </noscript>
     <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
-    <div class="data-table-scroll" tabindex="0" role="region" aria-label="돌봄 수요 사본 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
-      <table class="data-table" data-snapshots-table aria-busy="true">
+    <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="돌봄 수요 사본 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table class="tbl data" data-snapshots-table aria-busy="true">
         <caption>돌봄 수요 작성완료 사본 이력 목록</caption>
         <thead>
           <tr>
@@ -85,10 +85,10 @@
         </tbody>
       </table>
     </div>
-    <nav class="table-pagination" aria-label="사본 목록 페이지">
-      <button type="button" class="krds-btn medium secondary" data-table-prev disabled>이전 페이지</button>
-      <span data-table-page>아직 조회하지 않았습니다.</span>
-      <button type="button" class="krds-btn medium secondary" data-table-next disabled>다음 페이지</button>
+    <nav class="krds-pagination" aria-label="사본 목록 페이지">
+      <button type="button" class="page-navi prev" data-table-prev disabled>이전 페이지</button>
+      <span class="page-links" data-table-page>아직 조회하지 않았습니다.</span>
+      <button type="button" class="page-navi next" data-table-next disabled>다음 페이지</button>
     </nav>
 
     <section class="snapshot-detail-section" data-snapshot-detail hidden aria-labelledby="snapshot-detail-heading">
@@ -107,8 +107,8 @@
         <p><strong>대상 아이 수:</strong> <span data-field="childCount">-</span></p>
       </div>
       <h3>대상 아이 정보 (비민감 항목)</h3>
-      <div class="data-table-scroll" tabindex="0" role="region" aria-label="대상 아이 목록">
-        <table class="data-table" data-snapshot-children>
+      <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="대상 아이 목록">
+        <table class="tbl data" data-snapshot-children>
           <caption>당시 대상 아이 일반 정보</caption>
           <thead><tr><th scope="col">순번</th><th scope="col">성별</th><th scope="col">관계</th><th scope="col">생년월</th></tr></thead>
           <tbody></tbody>

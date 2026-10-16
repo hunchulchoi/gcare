@@ -28,13 +28,13 @@
     <noscript><p class="consent-notice">관심 돌보미를 조회하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
     <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
     <p data-feedback role="status" aria-live="polite" tabindex="-1"></p>
-    <div class="data-table-scroll" tabindex="0" role="region" aria-label="관심 돌보미 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
-      <table class="data-table" data-favorite-table aria-busy="true"><caption>저장한 관심 돌보미</caption><thead></thead><tbody></tbody></table>
+    <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="관심 돌보미 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table class="tbl data" data-favorite-table aria-busy="true"><caption>저장한 관심 돌보미</caption><thead></thead><tbody></tbody></table>
     </div>
-    <nav class="table-pagination" aria-label="관심 돌보미 페이지">
-      <button type="button" class="krds-btn medium secondary" data-table-prev disabled>이전 페이지</button>
-      <span data-table-page>아직 조회하지 않았습니다.</span>
-      <button type="button" class="krds-btn medium secondary" data-table-next disabled>다음 페이지</button>
+    <nav class="krds-pagination" aria-label="관심 돌보미 페이지">
+      <button type="button" class="page-navi prev" data-table-prev disabled>이전 페이지</button>
+      <span class="page-links" data-table-page>아직 조회하지 않았습니다.</span>
+      <button type="button" class="page-navi next" data-table-next disabled>다음 페이지</button>
     </nav>
     <p><a th:href="@{/user/caregivers}" class="krds-btn medium secondary">돌보미 찾기에서 매칭 요청하기</a></p>
     <section data-detail class="consent-notice" aria-labelledby="fav-detail-title" tabindex="-1" hidden>

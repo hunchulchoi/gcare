@@ -25,12 +25,12 @@
     </form>
     <p>API의 버전 내림차순으로 표시합니다. 검색·사용자 선택 정렬은 아직 제공하지 않습니다.</p>
     <p data-amount-status role="status" aria-live="polite">금액규칙을 불러오는 중입니다.</p>
-    <div class="data-table-scroll" tabindex="0" role="region" aria-label="금액규칙 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
-      <table data-amount-table class="data-table" aria-busy="true"><caption>지원 분류 금액 버전 목록</caption>
+    <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="금액규칙 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+      <table data-amount-table class="tbl data" aria-busy="true"><caption>지원 분류 금액 버전 목록</caption>
         <thead><tr><th scope="col" aria-sort="descending">버전</th><th scope="col">금액</th><th scope="col">상태</th><th scope="col">등록 시각</th><th scope="col">관리</th></tr></thead><tbody></tbody>
       </table>
     </div>
-    <nav class="table-pagination" aria-label="금액규칙 페이지"><button type="button" data-amount-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-amount-page>아직 조회하지 않았습니다.</span><button type="button" data-amount-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
+    <nav class="krds-pagination" aria-label="금액규칙 페이지"><button type="button" data-amount-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-amount-page>아직 조회하지 않았습니다.</span><button type="button" data-amount-next class="page-navi next" disabled>다음 페이지</button></nav>
     <noscript><p class="consent-notice">금액규칙 조회·등록·보관에는 JavaScript가 필요합니다.</p></noscript>
   </section>
   <a th:href="@{/admin/voucher-categories/{code}/amount-rules(code=${category != null ? category.code : 'unknown'})}" class="krds-btn medium tertiary">화면 다시 불러오기</a>

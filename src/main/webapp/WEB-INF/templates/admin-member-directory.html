@@ -21,8 +21,8 @@
     <p th:if="${caregiverDirectory}">제출본 수는 심사 승인 건수가 아닙니다. 제출본이 없는 작성자도 표시합니다.</p>
     <p th:unless="${caregiverDirectory}">전체 건수는 보관된 항목을 포함합니다. 미보관 건수는 활동·이용 실적이 아닙니다. 변경 시각은 수요의 최신 변경 시각이며 자녀 변경은 포함하지 않습니다.</p>
     <p data-directory-status role="status" aria-live="polite" tabindex="-1">현황을 불러오는 중입니다.</p>
-    <div class="data-table-scroll" tabindex="0" role="region" th:attr="aria-label=${directoryTitle + ' 표. 표가 넓으면 좌우로 이동할 수 있습니다.'}">
-      <table data-directory-table class="data-table" aria-busy="true"><caption th:text="${directoryTitle + ' 작성자 목록'}"></caption>
+    <div class="krds-table-wrap scroll" tabindex="0" role="region" th:attr="aria-label=${directoryTitle + ' 표. 표가 넓으면 좌우로 이동할 수 있습니다.'}">
+      <table data-directory-table class="tbl data" aria-busy="true"><caption th:text="${directoryTitle + ' 작성자 목록'}"></caption>
         <thead><tr th:if="${caregiverDirectory}"><th scope="col" data-sort="memberId" aria-sort="ascending">회원 식별자</th><th scope="col">이름</th><th scope="col">계정 상태</th><th scope="col">프로필 식별자</th><th scope="col">작성본 버전</th><th scope="col" data-sort="updatedAt" aria-sort="none">작성본 변경 시각</th><th scope="col">제출본 수</th><th scope="col">최신 제출 시각</th><th scope="col">상세</th></tr>
           <tr th:unless="${caregiverDirectory}"><th scope="col" data-sort="memberId" aria-sort="ascending">회원 식별자</th><th scope="col">이름</th><th scope="col">계정 상태</th><th scope="col">전체 수요 수</th><th scope="col">미보관 수요 수</th><th scope="col">전체 자녀 수</th><th scope="col">미보관 자녀 수</th><th scope="col" data-sort="updatedAt" aria-sort="none">최근 수요 변경 시각</th><th scope="col">상세</th></tr></thead><tbody></tbody>
       </table>
@@ -32,7 +32,7 @@
       <dl data-directory-detail-list></dl><ul data-directory-detail-links></ul>
       <button type="button" data-directory-detail-close class="krds-btn medium secondary">상세 닫기</button>
     </section>
-    <nav class="table-pagination" aria-label="작성자 목록 페이지"><button type="button" data-directory-prev class="krds-btn medium secondary" disabled>이전 페이지</button><span data-directory-page>아직 조회하지 않았습니다.</span><button type="button" data-directory-next class="krds-btn medium secondary" disabled>다음 페이지</button></nav>
+    <nav class="krds-pagination" aria-label="작성자 목록 페이지"><button type="button" data-directory-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-directory-page>아직 조회하지 않았습니다.</span><button type="button" data-directory-next class="page-navi next" disabled>다음 페이지</button></nav>
     <noscript><p class="consent-notice">현황 조회에는 JavaScript가 필요합니다.</p></noscript>
   </section>
   <a th:href="@{${directoryPagePath}}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
