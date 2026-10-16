@@ -33,6 +33,7 @@ public class AdminVoucherClaimService {
     public static final List<String> EXPORT_HEADERS=Collections.unmodifiableList(Arrays.asList("claimId","submittedAt","memberId","claimStatus","categoryCode",
         "claimTotalAmount","matchRequestId","caregiverId","careStartAt","careEndAt","itemCategoryCode","amountVersion","lineAmount","accountVersionNo","bankCode","maskedAccountNumber","maskedHolderName","paidOn","paidAmount"));
 
+    @org.springframework.beans.factory.annotation.Autowired private kr.gcare.persistence.voucher.VoucherCategoryRepository categories;
     private final AdminVoucherClaimRepository repository;private final VoucherAccountProofs proofs;private final AccessPolicy access;
     private final SensitiveFieldCipher cipher;private final Environment environment;private final VoucherPayoutViews payoutViews;
     public AdminVoucherClaimService(AdminVoucherClaimRepository repository,VoucherAccountProofs proofs,AccessPolicy access,SensitiveFieldCipher cipher,Environment environment,VoucherPayoutViews payoutViews) {
@@ -66,6 +67,11 @@ public class AdminVoucherClaimService {
         return result;
     }
 
+    private String categoryName(String code) {
+        kr.gcare.persistence.voucher.VoucherCategory category=code==null?null:categories.find(code,false);
+        return category==null?null:category.getName();
+    }
+
     public Map<String,Object> detail(Authentication auth,String claimId) {
         requireAdmin(auth);
         if(claimId==null||!claimId.matches(UUID_PATTERN))throw new VoucherClaimFailure(400,"INVALID_ADMIN_VOUCHER_CLAIM_ID");
@@ -73,14 +79,14 @@ public class AdminVoucherClaimService {
         if(claim==null)throw new VoucherClaimFailure(404,"VOUCHER_CLAIM_NOT_FOUND");
         Map<String,Object> result=new LinkedHashMap<>();
         result.put("claimId",claim.getClaimId());result.put("memberId",claim.getMemberId());result.put("status",claim.getStatus());result.put("submittedAt",claim.getSubmittedAt().getTime());
-        result.put("categoryCode",claim.getCategoryCode());result.put("eligibleValidFrom",claim.getEligibleValidFrom()==null?null:claim.getEligibleValidFrom().toString());
+        result.put("categoryCode",claim.getCategoryCode());result.put("categoryName",categoryName(claim.getCategoryCode()));result.put("eligibleValidFrom",claim.getEligibleValidFrom()==null?null:claim.getEligibleValidFrom().toString());
         result.put("eligibleValidTo",claim.getEligibleValidTo()==null?null:claim.getEligibleValidTo().toString());result.put("eligibleCheckedOn",claim.getEligibleCheckedOn().toString());
         result.put("itemCount",claim.getItemCount());result.put("totalAmount",claim.getTotalAmount());
         List<Map<String,Object>> items=new ArrayList<>();
         for(VoucherClaimItem item:repository.items(claimId)) {
             Map<String,Object> row=new LinkedHashMap<>();
             row.put("matchRequestId",item.getMatchRequestId());row.put("caregiverId",item.getCaregiverId());row.put("careStartAt",item.getCareStartAt());row.put("careEndAt",item.getCareEndAt());
-            row.put("categoryCode",item.getCategoryCode());row.put("amountRuleId",item.getAmountRuleId());row.put("amountVersion",item.getAmountVersion());row.put("lineAmount",item.getLineAmount());
+            row.put("categoryCode",item.getCategoryCode());row.put("categoryName",categoryName(item.getCategoryCode()));row.put("amountRuleId",item.getAmountRuleId());row.put("amountVersion",item.getAmountVersion());row.put("lineAmount",item.getLineAmount());
             items.add(row);
         }
         result.put("items",items);

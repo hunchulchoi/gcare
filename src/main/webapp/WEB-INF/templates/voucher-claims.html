@@ -19,7 +19,6 @@
     <p data-account-notice role="status" aria-live="polite">입금계좌 상태를 확인하는 중입니다.</p>
     <p class="consent-notice">금액은 청구 시점에 지원 분류에 적용되는 금액 규칙으로 정해지며 아래 금액은 미리보기입니다. 이용(미이용 제외)으로 후기를 작성한 이용내역만 표시합니다. 미활동으로 등록된 이용내역은 청구할 수 없습니다. 금액·취소·재청구 기준은 운영 정책에 따라 달라질 수 있습니다.</p>
     <form data-claim-filters class="table-filters">
-      <div class="table-filter"><label for="claim-q">돌보미 식별자 검색</label><input id="claim-q" name="q" type="search" maxlength="255" class="krds-input medium" autocomplete="off"></div>
       <div class="table-filter"><label for="claim-sort">정렬</label><select id="claim-sort" name="sort" class="krds-form-select medium"><option value="careEndAt,desc">돌봄 종료 최신순</option><option value="careEndAt,asc">돌봄 종료 오래된순</option></select></div>
       <div class="table-filter"><label for="claim-size">페이지당 표시</label><select id="claim-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <button type="submit" class="krds-btn medium secondary">목록 다시 조회</button>
@@ -27,7 +26,7 @@
     <p data-claim-status role="status" aria-live="polite">청구 가능한 이용내역을 불러오는 중입니다.</p>
     <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="청구 가능한 이용내역. 표가 넓으면 좌우로 이동할 수 있습니다.">
       <table data-claimable-table class="tbl data" aria-busy="true"><caption>청구 가능한 이용내역</caption>
-        <thead><tr><th scope="col">선택</th><th scope="col">돌봄 시작</th><th scope="col">돌봄 종료</th><th scope="col">돌보미 식별자</th><th scope="col">지원 분류</th><th scope="col">예상 금액</th></tr></thead><tbody></tbody>
+        <thead><tr><th scope="col">선택</th><th scope="col">돌봄 시작</th><th scope="col">돌봄 종료</th><th scope="col">돌보미</th><th scope="col">지원 분류</th><th scope="col">예상 금액</th></tr></thead><tbody></tbody>
       </table>
     </div>
     <nav class="krds-pagination" aria-label="청구 가능한 이용내역 페이지"><button type="button" data-claim-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-claim-page>아직 조회하지 않았습니다.</span><button type="button" data-claim-next class="page-navi next" disabled>다음 페이지</button></nav>

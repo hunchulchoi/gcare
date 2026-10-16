@@ -26,6 +26,7 @@ public class FavoriteCaregiverService {
     private final AccessPolicy access;
     private final ConsentService consents;
     private final SatisfactionAggregateService satisfaction;
+    @org.springframework.beans.factory.annotation.Autowired private MemberLabels labels;
     private final ObjectMapper json=new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     public FavoriteCaregiverService(FavoriteCaregiverRepository favorites,CaregiverApprovalService approval,CaregiverProfilePublicRepository publications,
             SensitiveFieldCipher cipher,AccessPolicy access,ConsentService consents,SatisfactionAggregateService satisfaction) {
@@ -64,13 +65,16 @@ public class FavoriteCaregiverService {
         Map<String,CaregiverProfilePublic> latest=publications.latestForSubmissions(submissions);
         List<Map<String,Object>> rows=new ArrayList<>();
         String needle=q==null?"":q.trim().toLowerCase(Locale.ROOT);
+        List<String> savedIds=new ArrayList<>();for(FavoriteCaregiver favorite:saved)savedIds.add(favorite.getCaregiverId());
+        Map<String,String> names=labels.names(savedIds);int ordinal=0;
         for(FavoriteCaregiver favorite:saved) {
             String id=favorite.getCaregiverId();
-            if(!needle.isEmpty()&&!id.toLowerCase(Locale.ROOT).contains(needle))continue;
+            String label=MemberLabels.label(names.get(id),"돌보미",++ordinal);
+            if(!needle.isEmpty()&&!label.toLowerCase(Locale.ROOT).contains(needle))continue;
             CaregiverApprovalService.Approval a=approved.get(id);CaregiverProfilePublic publication=a==null?null:latest.get(a.getSubmissionId());
             boolean available=publication!=null;
             if(status!=null&&!status.isEmpty()&&available!=status.equals("AVAILABLE"))continue;
-            Map<String,Object> item=new LinkedHashMap<>();item.put("caregiverId",id);item.put("createdAt",favorite.getCreatedAt().getTime());
+            Map<String,Object> item=new LinkedHashMap<>();item.put("caregiverId",id);item.put("displayLabel",label);item.put("createdAt",favorite.getCreatedAt().getTime());
             item.put("status",available?"AVAILABLE":"UNAVAILABLE");
             if(available) {
                 item.put("fields",read(cipher.decrypt(publication.getFields(),publication.getPublicId(),id,"publicProfileFields")));
