@@ -75,3 +75,12 @@ test('chart containers sit next to every distribution table and the tables stay'
   assert.match(template, /data-statistics-kpis/);
   assert.match(source, /from '\.\/svg-chart\.js'/);
 });
+
+test('each distribution places its chart and table in one side-by-side group so the page stays short', () => {
+  for (const dimension of ['region', 'careType', 'timeBucket']) {
+    const group = template.match(new RegExp(`<div class="stat-distribution">\\s*<div class="chart-block" data-statistics-chart="${dimension}"[\\s\\S]*?data-statistics-table="${dimension}"[\\s\\S]*?</table>\\s*</div>\\s*</div>`));
+    assert.ok(group, dimension);
+  }
+  const css = readFileSync(new URL('../src/main/resources/static/assets/site.css', import.meta.url), 'utf8');
+  assert.match(css, /\.stat-distribution\s*\{[^}]*grid-template-columns/);
+});

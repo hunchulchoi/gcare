@@ -496,3 +496,8 @@ body.record-modal-open { overflow: hidden; }
 
 /* ICARE-65: note shown when zero-count chart buckets are omitted */
 .chart-note { margin: 8px 0 0; color: var(--krds-light-color-text-subtle); font-size: 0.875rem; }
+
+/* Statistics distributions: chart beside its table on wide screens so the page stays short (ICARE-65). */
+.stat-distribution { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--krds-gap-5); align-items: start; margin-block-end: var(--krds-gap-8); }
+.stat-distribution .chart-block { max-width: 28rem; }
+@media (min-width: 1024px) { .stat-distribution { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
