@@ -43,7 +43,7 @@ with sync_playwright() as p:
                   loginWidth:login?.getBoundingClientRect().width,
                   paragraphWrap:main.querySelector('p') ? getComputedStyle(main.querySelector('p')).wordBreak : null,
                   filtersPadding:filters ? parseFloat(getComputedStyle(filters).paddingTop) : null,
-                  scrollRegions:[...document.querySelectorAll('.data-table-scroll')].map(e=>({right:e.getBoundingClientRect().right,width:e.clientWidth,scroll:e.scrollWidth,focusable:e.tabIndex===0})),
+                  scrollRegions:[...document.querySelectorAll('.krds-table-wrap.scroll')].map(e=>({right:e.getBoundingClientRect().right,width:e.clientWidth,scroll:e.scrollWidth,focusable:e.tabIndex===0})),
                   textareas:[...document.querySelectorAll('textarea.krds-input')].filter(e=>e.getBoundingClientRect().width>0).map(e=>e.getBoundingClientRect().height)};
             }''')
             checks = [

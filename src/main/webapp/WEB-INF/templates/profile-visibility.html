@@ -21,8 +21,8 @@
       <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled>조회</button><button type="button" data-visibility-retry class="krds-btn medium secondary" disabled>다시 조회</button></div>
     </form>
     <p data-visibility-status role="status" aria-live="polite" tabindex="-1"></p>
-    <div class="data-table-scroll" role="region" aria-label="공개 범위 변경 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다." tabindex="0"><table data-visibility-table class="data-table"><caption>공개 범위 작성본 변경 이력</caption><thead></thead><tbody></tbody></table></div>
-    <nav aria-label="변경 이력 페이지" class="table-pagination"><button type="button" data-visibility-prev class="krds-btn small secondary" disabled>이전 페이지</button><span data-visibility-page></span><button type="button" data-visibility-next class="krds-btn small secondary" disabled>다음 페이지</button></nav>
+    <div class="krds-table-wrap scroll" role="region" aria-label="공개 범위 변경 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다." tabindex="0"><table data-visibility-table class="tbl data"><caption>공개 범위 작성본 변경 이력</caption><thead></thead><tbody></tbody></table></div>
+    <nav aria-label="변경 이력 페이지" class="krds-pagination"><button type="button" data-visibility-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-visibility-page></span><button type="button" data-visibility-next class="page-navi next" disabled>다음 페이지</button></nav>
   </section>
   <a th:href="@{/admin/profile-visibility}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
 </main>

@@ -4,7 +4,7 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
-  <nav aria-label="현재 위치"><ol class="location-path"><li><a th:href="@{/}">홈</a></li><li aria-current="page">서비스 전체 메뉴</li></ol></nav>
+  <nav class="krds-breadcrumb-wrap" aria-label="현재 위치"><ol class="breadcrumb"><li class="home"><a class="txt" th:href="@{/}">홈</a></li><li><span class="txt" aria-current="page">서비스 전체 메뉴</span></li></ol></nav>
   <h1>서비스 전체 메뉴</h1>
   <p>회원에게 부여된 역할의 메뉴를 표시합니다. 준비 중인 기능은 아직 이용할 수 없습니다.</p>
   <details th:each="section : ${sections}" class="service-section" open>
