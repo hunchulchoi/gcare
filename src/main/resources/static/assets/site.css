@@ -346,7 +346,9 @@ textarea.krds-input { height: auto; min-height: 10rem; padding-block: var(--krds
 .site-logo-mark .mark-child { fill: var(--krds-light-color-border-primary-light); }
 .site-logo-text { word-break: keep-all; }
 .header-utility .utility-list { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--krds-gap-3); }
-.header-utility .krds-btn { gap: var(--krds-gap-2); }
+.header-utility .krds-btn { display: inline-flex; align-items: center; gap: var(--krds-gap-2); }
+/* KRDS #krds-footer .inner drops the side padding that every other .inner keeps, so the footer would not line up with the page. */
+#krds-footer > .inner { padding-inline: var(--krds-contents-padding-x); }
 .header-member { display: inline-flex; align-items: center; padding-inline: var(--krds-padding-4); color: var(--krds-light-color-text-subtle); font-size: var(--krds-pc-font-size-body-small); }
 .header-logout { display: contents; }
 .svg-icon.ico-login { -webkit-mask: url(https://cdn.jsdelivr.net/npm/krds-uiux@1.1.0/resources/img/component/icon/ico_login.svg) center / contain no-repeat; mask: url(https://cdn.jsdelivr.net/npm/krds-uiux@1.1.0/resources/img/component/icon/ico_login.svg) center / contain no-repeat; }
