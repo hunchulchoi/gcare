@@ -1,7 +1,7 @@
 import { createRowModal } from './row-modal.js';
 import { downloadResponse } from './file-transfer.js';
 import { showDemoNotification } from './demo-notification.js';
-import { fillCell, setCell } from './table-cell.js';
+import { fillCell, setCell, categoryText as categoryLabel } from './table-cell.js';
 import { krdsCheck } from './krds-check.js';
 
 /**
@@ -129,7 +129,7 @@ const columns = [
   { accessorKey: 'claimId', header: '청구 번호', enableSorting: false, meta: { kind: 'id' } },
   { accessorKey: 'memberId', header: '청구자 식별값', enableSorting: false, meta: { kind: 'id' } },
   { accessorKey: 'submittedAt', header: '제출 시각', meta: { format: formatTime, kind: 'time' } },
-  { accessorKey: 'categoryCode', header: '지원 분류', enableSorting: false },
+  { id: 'category', accessorFn: row => categoryLabel(row.categoryName, row.categoryCode), header: '지원 분류', enableSorting: false },
   { accessorKey: 'itemCount', header: '명세 건수', meta: { kind: 'num' } },
   { accessorKey: 'totalAmount', header: '청구 금액', meta: { format: formatMoney, kind: 'num' } },
   { accessorKey: 'status', header: '상태', enableSorting: false, meta: { format: statusLabel } },

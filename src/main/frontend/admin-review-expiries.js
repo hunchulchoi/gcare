@@ -19,6 +19,10 @@ export function createDebounce(callback, ms = 300, timers = globalThis) {
   return { cancel, call() { cancel(); id = timers.setTimeout(() => { id = null; callback(); }, ms); } };
 }
 
+/** Table column headers; raw decision, submission and member identifiers are not shown. */
+export const expiryColumnHeaders = ['선택', '돌보미', '기준명', '만료일', 'D-day', '유효 시작', '결정 시각', '만료 상태', '안내 상태'];
+export const memberText = row => row.memberLabel || '돌보미';
+
 export function registerAdminReviewExpiries(doc, swal) {
   if (!doc.querySelector('[data-admin-review-expiries]')) return () => {};
   const view = doc.defaultView || window;
@@ -44,14 +48,14 @@ export function registerAdminReviewExpiries(doc, swal) {
   const day=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value);
   const timestamp=value=>(typeof value==='number'||typeof value==='string')&&!Number.isNaN(new Date(value).getTime());
   function valid(row){return row&&uuid(row.decisionId)&&uuid(row.submissionId)&&typeof row.memberId==='string'&&row.memberId.length>0&&255>=row.memberId.length
-    &&typeof row.categoryCode==='string'&&typeof row.categoryName==='string'&&uuid(row.categoryPublicationId)&&typeof row.itemKey==='string'
+    &&typeof row.categoryCode==='string'&&typeof row.categoryName==='string'&&uuid(row.categoryPublicationId)&&typeof row.itemKey==='string'&&(row.memberLabel==null||typeof row.memberLabel==='string')
     &&Number.isSafeInteger(row.decisionNo)&&row.result==='APPROVE'&&day(row.validFrom)&&day(row.validTo)&&timestamp(row.decidedAt)
     &&Object.prototype.hasOwnProperty.call(expiryStates,row.expiryStatus)&&Number.isSafeInteger(row.daysUntilExpiry)&&Object.prototype.hasOwnProperty.call(noticeLabels,row.noticeStatus);}
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
     for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');
       const cell=doc.createElement('td'),box=doc.createElement('input'),key=value.memberId+'|'+value.validTo;box.type='checkbox';box.dataset.expirySelect=key;box.checked=selected.has(key);
-      rowTargets.set(key,{memberId:value.memberId,validTo:value.validTo});cell.append(krdsCheck(doc,box,'선택',value.memberId+' 안내 대상 선택'));tr.append(cell);
-      for(const [kind,text] of [['id',value.decisionId],['id',value.submissionId],['id',value.memberId],['text',value.categoryCode],['text',value.categoryName],['id',value.itemKey],['date',value.validTo],['text',dayLabel(value.daysUntilExpiry)],['date',value.validFrom],['time',value.decidedAt],['text',expiryStates[value.expiryStatus]],['text',noticeLabels[value.noticeStatus]]]){const td=doc.createElement('td');setCell(td,kind,text);tr.append(td);}body.append(tr);}
+      rowTargets.set(key,{memberId:value.memberId,validTo:value.validTo});cell.append(krdsCheck(doc,box,'선택',memberText(value)+' 안내 대상 선택'));tr.append(cell);
+      for(const [kind,text] of [['text',memberText(value)],['text',value.categoryName||value.categoryCode],['date',value.validTo],['text',dayLabel(value.daysUntilExpiry)],['date',value.validFrom],['time',value.decidedAt],['text',expiryStates[value.expiryStatus]],['text',noticeLabels[value.noticeStatus]]]){const td=doc.createElement('td');setCell(td,kind,text);tr.append(td);}body.append(tr);}
   }
   function defaults(){const from=filters.elements.validToFrom,to=filters.elements.validToTo;if(from.value&&to.value)return;const now=new Date();const pad=n=>String(n).padStart(2,'0');
     const today=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());const end=new Date(now.getTime());end.setDate(end.getDate()+90);

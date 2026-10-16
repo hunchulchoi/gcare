@@ -64,6 +64,8 @@ public class VoucherEligibleUserService {
         Map<String,Object> value=new LinkedHashMap<>();
         value.put("memberId",user.getMemberId());
         value.put("categoryCode",user.getCategoryCode());
+        VoucherCategory category=categories.find(user.getCategoryCode(),false);
+        value.put("categoryName",category==null?null:category.getName());
         value.put("eligibilityStatus",user.getEligibilityStatus());
         value.put("approvedAt",user.getApprovedAt().getTime());
         value.put("validFrom",user.getValidFrom()==null?null:user.getValidFrom().toString());

@@ -47,6 +47,7 @@ export function registerReviewCategories(doc, dialog) {
     {accessorKey:'status',header:'상태',enableSorting:false},{accessorKey:'updatedAt',header:'변경 시각'},
     {id:'actions',header:'관리',enableSorting:false},
   ];
+  if(voucher){const code=columns.findIndex(c=>c.accessorKey==='code'),name=columns.findIndex(c=>c.accessorKey==='name');[columns[code],columns[name]]=[columns[name],columns[code]];}
   if(voucher)for(let index=columns.length-1;index>=0;index--)if(columns[index].accessorKey==='targetKind')columns.splice(index,1);
   const table = core.createTable({
     columns, data: [], state: {}, getCoreRowModel: core.getCoreRowModel(),
@@ -245,7 +246,7 @@ export function registerReviewCategories(doc, dialog) {
     if(publication)link.href=`${root.dataset.historyBaseUrl}/${encodeURIComponent(source.code)}/publications/${encodeURIComponent(publication.publicationId)}`;
     else link.removeAttribute('href');}
     editor.elements.code.readOnly=Boolean(source);
-    part('title').textContent=source?`${source.code} · ${categoryLabel(source.status)}`:voucher?'새 지원 분류':'새 카테고리 초안';
+    part('title').textContent=source?`${voucher&&source.name?source.name:source.code} · ${categoryLabel(source.status)}`:voucher?'새 지원 분류':'새 카테고리 초안';
   }
   function edited(){dirty=true;editorControls();}
   async function ask(options){ownsDialog=true;try{return await dialog.fire({...options,returnFocus:false});}finally{ownsDialog=false;}}

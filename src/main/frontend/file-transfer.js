@@ -1,3 +1,4 @@
+import { fileSize } from './table-cell.js';
 /** Shared browser helpers for attachment download and file upload fields. */
 
 export function parseContentDisposition(header) {
@@ -14,8 +15,7 @@ export function parseContentDisposition(header) {
 
 export function fileSelectedLabel(file) {
   if(!file)return '선택된 파일이 없습니다.';
-  const size=Number.isFinite(file.size)?file.size.toLocaleString('ko-KR'):'0';
-  return `${file.name||'file'} · ${size}bytes`;
+  return `${file.name||'file'} · ${fileSize(file.size)}`;
 }
 
 export function appendFileField(file,fieldName='file',body=new FormData()) {

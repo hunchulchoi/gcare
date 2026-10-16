@@ -75,3 +75,8 @@ export function fillColumnCell(td, column, value) {
   else if (kind === 'num') td.className = 'cell-num';
   return td;
 }
+
+/** Category label for tables: the name leads, the code is only a fallback when the name is missing. */
+export function categoryText(name, code) {
+  return name || code || '-';
+}

@@ -1,12 +1,19 @@
-import { setCell } from './table-cell.js';
+import { setCell, fileSize } from './table-cell.js';
 import { profileSnapshotText } from './caregiver-profile.js';
 import {templateSnapshotText,templateChannelLabel} from './notification-templates.js';
 import {businessKeyText} from './status-labels.js';
 
+/** Day after a YYYY-MM-DD date; the server treats the end date as exclusive, so sending the next day makes it inclusive. */
+export function nextDay(value) {
+  const d = new Date(`${value}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export function adminSubmissionSnapshotText(detail) {
   const files=(detail.credentials || []).map(file => {
     const scan={QUARANTINED:'검사 미완료',REJECTED:'차단',CLEAN:'검사 완료'}[file.scanStatus] || '검사 상태 확인 필요';
-    return `${file.documentType} · 파일 버전 ${file.documentVersion} · ${file.filename} · ${file.byteSize}bytes · ${scan}${file.archivedAt?' · 보관 삭제됨':''}`;
+    return `${file.documentType} · 파일 버전 ${file.documentVersion} · ${file.filename} · ${fileSize(file.byteSize)} · ${scan}${file.archivedAt?' · 보관 삭제됨':''}`;
   });
   return `회원 ID: ${detail.memberId}\n제출 ID: ${detail.submissionId}\n제출 기준 버전: ${detail.policyVersion}\n제출 당시 사본입니다. 심사 결과는 별도 이력에서 확인합니다.\n\n${profileSnapshotText(detail)}\n\n제출에 연결된 증빙\n${files.length?files.join('\n'):'연결된 증빙이 없습니다.'}`;
 }
@@ -186,7 +193,7 @@ export function registerProfileHistory(doc, dialog) {
     controller = new AbortController();
     const params = new URLSearchParams({ q: state.globalFilter || '', page: String(state.pagination.pageIndex),
       size: String(state.pagination.pageSize), sort: `${state.sorting[0].id},${state.sorting[0].desc ? 'desc' : 'asc'}` });
-    for (const filter of state.columnFilters) if (filter.value) params.set(filter.id, filter.value);
+    for (const filter of state.columnFilters) if (filter.value) params.set(filter.id, filter.id === 'submittedBefore' ? nextDay(filter.value) : filter.value);
     const endpoint = root.dataset.apiUrl;
     try {
       const response = await fetch(`${endpoint}?${params}`, {

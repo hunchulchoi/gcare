@@ -19,7 +19,7 @@ test('parseContentDisposition prefers filename* UTF-8 and strips path junk', () 
 
 test('fileSelectedLabel formats size and empty state', () => {
   assert.equal(fileSelectedLabel(null), '선택된 파일이 없습니다.');
-  assert.equal(fileSelectedLabel({ name: '합성.pdf', size: 39 }), '합성.pdf · 39bytes');
+  assert.equal(fileSelectedLabel({ name: '합성.pdf', size: 39 }), '합성.pdf · 39 B');
 });
 
 test('appendFileField builds FormData with the file field', () => {

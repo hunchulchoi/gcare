@@ -1,4 +1,4 @@
-import { compactTime, setCell } from './table-cell.js';
+import { compactTime, setCell, categoryText, fileSize } from './table-cell.js';
 import { createRowModal } from './row-modal.js';
 /** Admin voucher eligible-user list, register, edit and upload: TanStack core table with server search/filter/sort. */
 export function registerAdminVoucherEligibleUsers(doc, swal) {
@@ -43,7 +43,7 @@ export function registerAdminVoucherEligibleUsers(doc, swal) {
   const day=value=>value===null||(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value));
   function valid(row){return row&&typeof row.memberId==='string'&&row.memberId.length>0&&255>=row.memberId.length&&typeof row.categoryCode==='string'&&row.categoryCode.length>0&&64>=row.categoryCode.length&&(row.eligibilityStatus==='APPROVED'||row.eligibilityStatus==='DELETED')&&timestamp(row.approvedAt)&&day(row.validFrom)&&day(row.validTo)&&Number.isSafeInteger(row.revision)&&row.revision>=0;}
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
-    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const [kind,text] of [['id',value.memberId],['text',value.categoryCode],['text',value.eligibilityStatus==='DELETED'?'삭제(보관)':'승인'],['time',value.approvedAt],['date',value.validFrom||'제한 없음'],['date',value.validTo||'제한 없음']]){const td=doc.createElement('td');setCell(td,kind,text);tr.append(td);}
+    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const [kind,text] of [['id',value.memberId],['text',categoryText(value.categoryName,value.categoryCode)],['text',value.eligibilityStatus==='DELETED'?'삭제(보관)':'승인'],['time',value.approvedAt],['date',value.validFrom||'제한 없음'],['date',value.validTo||'제한 없음']]){const td=doc.createElement('td');setCell(td,kind,text);tr.append(td);}
       const actions=doc.createElement('td');
       if(value.eligibilityStatus==='APPROVED')for(const [action,label] of [['edit','수정'],['delete','삭제']]){const button=doc.createElement('button');button.type='button';button.className='krds-btn small '+(action==='delete'?'tertiary':'secondary');button.dataset.eligibleAction=action;button.dataset.memberId=value.memberId;button.textContent=label;button.setAttribute('aria-label',value.memberId+' '+label);actions.append(button);}
       else actions.textContent='-';
@@ -82,7 +82,7 @@ export function registerAdminVoucherEligibleUsers(doc, swal) {
   async function uploadSubmit(){
     if(!active||busy||locked||!ready)return;const file=uploadForm.file.files[0];if(!file){uploadFeedback.textContent='CSV 파일을 선택해 주세요.';uploadFeedback.focus();return;}
     busy=true;controls();writeRequest=new AbortController();
-    try{if(!await ask('CSV 명단을 업로드할까요?',file.name+' · '+file.size.toLocaleString('ko-KR')+' bytes'))return;
+    try{if(!await ask('CSV 명단을 업로드할까요?',file.name+' · '+fileSize(file.size)))return;
       const body=new FormData();body.append('file',file);
       const result=await fetch(root.dataset.uploadUrl,{method:'POST',credentials:'same-origin',headers:csrfHeaders(false),body,signal:writeRequest.signal});if(!active||locked)return;
       if(result.status===401||result.status===403){lock(result.status);return;}
