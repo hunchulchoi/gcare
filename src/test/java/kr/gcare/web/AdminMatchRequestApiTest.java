@@ -103,7 +103,7 @@ public class AdminMatchRequestApiTest {
         assertEquals(expected.get(0),page.get("items").get(0).get("matchRequestId").asText());
         assertEquals(expected.get(1),list("size","1","page","1").get("items").get(0).get("matchRequestId").asText());
         assertEquals(0,list("page","2","size","1").get("items").size());
-        Set<String> fields=new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","memberId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","confirmDeadlineAt"));
+        Set<String> fields=new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","memberId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","confirmDeadlineAt","memberName","caregiverName"));
         for(JsonNode item:list().get("items")) {Set<String> actual=new HashSet<>();item.fieldNames().forEachRemaining(actual::add);assertEquals(fields,actual);}
         assertEquals(2,jdbc.queryForObject("select count(*) from gcare_match_event",Integer.class).intValue());
     }
@@ -117,8 +117,25 @@ public class AdminMatchRequestApiTest {
         assertEquals(c,list("sort","careStartAt,desc","size","1").get("items").get(0).get("matchRequestId").asText());
         assertEquals(2,list("fromAt","1500","toAt","3000","size","1").get("total").asInt());
     }
-    @Test public void nameFilterFailsExplicitlyUntilVerifiedMemberDirectoryExists()throws Exception {
-        JsonNode result=list();assertTrue(result.has("nameSearchAvailable"));assertFalse(result.get("nameSearchAvailable").asBoolean());
+    private void account(String memberId,String name,String role){
+        jdbc.update("insert into gcare_local_account (login_id,member_id,display_name,password_hash,enabled,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            "login-"+memberId,memberId,name,"x",true,new Timestamp(1000),new Timestamp(1000));
+        jdbc.update("insert into gcare_local_account_role (login_id,member_role) values(?,?)","login-"+memberId,role);
+    }
+    @Test public void rowsCarryDisplayNamesAndQuerySearchesMemberAndCaregiverNames()throws Exception {
+        String a=create(snapshotAt(1000,2000,child()),"caregiver-a"),b=create(snapshotAt(3000,4000,child()),"caregiver-b");
+        try{
+            account("match-owner","홍길동","USER");account("caregiver-a","김돌봄","CAREGIVER");
+            JsonNode all=list();assertTrue(all.get("nameSearchAvailable").asBoolean());
+            for(JsonNode item:all.get("items")){assertEquals("홍길동",item.get("memberName").asText());
+                if(item.get("matchRequestId").asText().equals(a))assertEquals("김돌봄",item.get("caregiverName").asText());else assertTrue(item.get("caregiverName").isNull());}
+            assertEquals(1,list("q","김돌").get("total").asInt());assertEquals(a,list("q","김돌").get("items").get(0).get("matchRequestId").asText());
+            assertEquals(2,list("q","홍길").get("total").asInt());assertEquals(0,list("q","없는이름").get("total").asInt());
+            assertEquals(b,list("q","caregiver-b").get("items").get(0).get("matchRequestId").asText());
+            assertEquals(0,list("q","%").get("total").asInt());
+        }finally{jdbc.update("delete from gcare_local_account_role where login_id in ('login-match-owner','login-caregiver-a')");jdbc.update("delete from gcare_local_account where login_id in ('login-match-owner','login-caregiver-a')");}
+    }
+    @Test public void nameFilterParametersStayRejected()throws Exception {
         for(String key:Arrays.asList("name","displayName"))for(String value:Arrays.asList("","Synthetic"))
             mvc.perform(get(root).with(authentication(admin)).param(key,value))
                 .andExpect(status().isBadRequest()).andExpect(content().string(org.hamcrest.Matchers.containsString("INVALID_ADMIN_MATCH_FILTER")));

@@ -1,5 +1,5 @@
 import { showDemoNotification } from './demo-notification.js';
-import { fillCell } from './table-cell.js';
+import { fillCell, personText } from './table-cell.js';
 import { krdsCheck } from './krds-check.js';
 import { codeLabel } from './code-labels.js';
 
@@ -83,8 +83,8 @@ export function errorMessage(status) {
 
 const columns = [
   { accessorKey: 'matchRequestId', header: '신청 식별자', enableSorting: false, meta: { kind: 'id' } },
-  { accessorKey: 'memberId', header: '이용자 식별자', enableSorting: false, meta: { kind: 'id' } },
-  { accessorKey: 'caregiverId', header: '돌보미 식별자', enableSorting: false, meta: { kind: 'id' } },
+  { id: 'member', header: '이용자', enableSorting: false, accessorFn: row => personText(row.memberName, row.memberId) },
+  { id: 'caregiver', header: '돌보미', enableSorting: false, accessorFn: row => personText(row.caregiverName, row.caregiverId) },
   { accessorKey: 'careStartAt', header: '돌봄 시작', meta: { format: formatTime, kind: 'time' } },
   { accessorKey: 'careEndAt', header: '돌봄 종료', meta: { format: formatTime, kind: 'time' } },
   { id: 'activityReport', header: '돌보미 실적', enableSorting: false, accessorFn: row => activityLabel(row.activityReport) },

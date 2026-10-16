@@ -22,7 +22,7 @@ public class AdminMatchRequestPageController {
         response.setHeader("Cache-Control","no-store");
         if(!access.hasRole(auth,"ADMIN"))unavailable(model,response,403);
         else if(service==null)unavailable(model,response,503);
-        else try{service.list(auth,"",null,null,"createdAt,desc",false,0,1);}
+        else try{service.list(auth,"",null,null,"","createdAt,desc",false,0,1);}
         catch(MatchRequestFailure failure){unavailable(model,response,failure.getStatus()==403?403:503);}
         catch(DataAccessException|PersistenceException|TransactionException failure){unavailable(model,response,503);}
         return "admin-match-requests";

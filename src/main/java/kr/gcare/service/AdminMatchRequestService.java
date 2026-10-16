@@ -31,23 +31,35 @@ public class AdminMatchRequestService {
     @org.springframework.beans.factory.annotation.Autowired private Clock clock;
     @org.springframework.beans.factory.annotation.Autowired private PostConfirmationCancelPolicy cancelPolicy;
     @org.springframework.beans.factory.annotation.Autowired private VoucherClaimRepository claims;
+    @org.springframework.beans.factory.annotation.Autowired private MemberLabels labels;
     public AdminMatchRequestService(AdminMatchRequestRepository repository,AccessPolicy access,ChildRepository children,SensitiveFieldCipher cipher,ActionNotifier notifier,WorkNoteService notes) {
         this.repository=repository;this.access=access;this.children=children;this.cipher=cipher;this.notifier=notifier;this.notes=notes;
     }
-    public Map<String,Object> list(Authentication auth,String status,Long from,Long to,String sort,boolean nameFilterPresent,int page,int size) {
+    public Map<String,Object> list(Authentication auth,String status,Long from,Long to,String q,String sort,boolean nameFilterPresent,int page,int size) {
         if(!access.hasRole(auth,"ADMIN"))throw new MatchRequestFailure(403,"ACCESS_DENIED");
         if(nameFilterPresent)throw new MatchRequestFailure(400,"INVALID_ADMIN_MATCH_FILTER");
         String[] order=sort.split(",",-1);
         if(page<0||page>1000000||size<1||size>100||!Arrays.asList("","REQUESTED","APPROVED","CONFIRMED","CANCELLED").contains(status)
             ||order.length!=2||!Arrays.asList("createdAt","updatedAt","careStartAt","careEndAt","status").contains(order[0])
-            ||!Arrays.asList("asc","desc").contains(order[1])||invalidDate(from)||invalidDate(to)||from!=null&&to!=null&&from>=to)
+            ||!Arrays.asList("asc","desc").contains(order[1])||invalidDate(from)||invalidDate(to)||from!=null&&to!=null&&from>=to||q==null||q.length()>64)
             throw new MatchRequestFailure(400,"INVALID_ADMIN_MATCH_SEARCH");
+        String term=q.trim();
+        String prefix=term.isEmpty()?null:term.replace("!","!!").replace("%","!%").replace("_","!_")+"%";
+        Set<String> nameIds=prefix==null?Collections.<String>emptySet():labels.idsByName(term);
         List<Map<String,Object>> items=new ArrayList<>();
-        for(Object[] row:repository.list(status,from,to,order[0],"desc".equals(order[1]),page,size)) {
+        for(Object[] row:repository.list(status,from,to,prefix,nameIds,order[0],"desc".equals(order[1]),page,size)) {
             Map<String,Object> item=new LinkedHashMap<>();for(int i=0;i<ROW_FIELDS.length;i++)item.put(ROW_FIELDS[i],row[i]);items.add(item);
         }
-        Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(status,from,to));
-        result.put("page",page);result.put("size",size);result.put("nameSearchAvailable",false);return result;
+        addNames(items);
+        Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(status,from,to,prefix,nameIds));
+        result.put("page",page);result.put("size",size);result.put("nameSearchAvailable",true);return result;
+    }
+    /** Adds memberName and caregiverName (null when unknown) with one directory lookup for the whole page. */
+    private void addNames(List<Map<String,Object>> items) {
+        Set<String> ids=new HashSet<>();
+        for(Map<String,Object> item:items){ids.add((String)item.get("memberId"));ids.add((String)item.get("caregiverId"));}
+        Map<String,String> names=labels.names(ids);
+        for(Map<String,Object> item:items){item.put("memberName",names.get(item.get("memberId")));item.put("caregiverName",names.get(item.get("caregiverId")));}
     }
     private boolean invalidDate(Long value){return value!=null&&(value < -62135596800000L||value > 253402300799999L);}
 
@@ -60,6 +72,7 @@ public class AdminMatchRequestService {
         byte[] partyReason=repository.partyCancelReason(id);
         try{request.put("cancelReason",partyReason==null?null:cipher.decrypt(partyReason,id,(String)row[2],MatchRequestService.CANCEL_REASON_FIELD));}
         catch(RuntimeException failure){throw new MatchRequestFailure(503,"SENSITIVE_DATA_UNAVAILABLE");}
+        addNames(Collections.singletonList(request));
         List<Map<String,Object>> events=new ArrayList<>();
         for(Object[] e:repository.events(id)) {
             Map<String,Object> item=new LinkedHashMap<>();item.put("eventId",e[0]);item.put("fromStatus",e[1]);item.put("toStatus",e[2]);item.put("actorMemberId",e[3]);item.put("actorRole",e[4]);

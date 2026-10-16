@@ -1,7 +1,7 @@
 import { createRowModal } from './row-modal.js';
 import { downloadResponse } from './file-transfer.js';
 import { showDemoNotification } from './demo-notification.js';
-import { fillCell, setCell, categoryText as categoryLabel } from './table-cell.js';
+import { fillCell, personText, setCell, categoryText as categoryLabel } from './table-cell.js';
 import { krdsCheck } from './krds-check.js';
 
 /**
@@ -127,7 +127,7 @@ export function exportErrorMessage(status) {
 
 const columns = [
   { accessorKey: 'claimId', header: '청구 번호', enableSorting: false, meta: { kind: 'id' } },
-  { accessorKey: 'memberId', header: '청구자 식별값', enableSorting: false, meta: { kind: 'id' } },
+  { id: 'member', header: '청구자', enableSorting: false, accessorFn: row => personText(row.memberName, row.memberId) },
   { accessorKey: 'submittedAt', header: '제출 시각', meta: { format: formatTime, kind: 'time' } },
   { id: 'category', accessorFn: row => categoryLabel(row.categoryName, row.categoryCode), header: '지원 분류', enableSorting: false },
   { accessorKey: 'itemCount', header: '명세 건수', meta: { kind: 'num' } },
@@ -388,14 +388,14 @@ export function registerAdminVoucherClaims(doc, swal) {
     return name ? `${name} (${code})` : code;
   }
   function renderDetail(detail) {
-    fill(panel.querySelector('[data-detail-header]'), [['청구 번호', detail.claimId], ['청구자', detail.memberId], ['상태', statusLabel(detail.status)], ['제출 시각', formatTime(detail.submittedAt)],
+    fill(panel.querySelector('[data-detail-header]'), [['청구 번호', detail.claimId], ['청구자', personText(detail.memberName, detail.memberId)], ['상태', statusLabel(detail.status)], ['제출 시각', formatTime(detail.submittedAt)],
       ['지원 분류', categoryText(detail.categoryName, detail.categoryCode)], ['지원 유효기간', `${detail.eligibleValidFrom || '-'} ~ ${detail.eligibleValidTo || '-'}`], ['대상자 확인일', detail.eligibleCheckedOn],
       ['명세 건수', detail.itemCount], ['청구 금액', formatMoney(detail.totalAmount)],
       ...(detail.decidedAt ? [['승인·반려 시각', formatTime(detail.decidedAt)]] : []), ...(detail.rejectReason ? [['반려 사유', detail.rejectReason]] : []),
       ...(detail.payout ? [['유효 지급', `${detail.payout.paidOn} · ${formatMoney(detail.payout.amount)} (청구 금액과의 차이 ${formatMoney(detail.payout.difference)})`]] : [])]);
     const itemTable = panel.querySelector('[data-detail-items]');
     const head = doc.createElement('tr');
-    for (const title of ['신청 식별자', '돌보미 식별자', '돌봄 시작', '돌봄 종료', '지원 분류', '금액 규칙 버전', '명세 금액']) {
+    for (const title of ['신청 식별자', '돌보미', '돌봄 시작', '돌봄 종료', '지원 분류', '금액 규칙 버전', '명세 금액']) {
       const th = doc.createElement('th');
       th.scope = 'col';
       th.textContent = title;
@@ -404,7 +404,7 @@ export function registerAdminVoucherClaims(doc, swal) {
     itemTable.querySelector('thead').replaceChildren(head);
     itemTable.querySelector('tbody').replaceChildren(...detail.items.map(item => {
       const tr = doc.createElement('tr');
-      tr.append(setCell(doc.createElement('td'), 'id', item.matchRequestId), setCell(doc.createElement('td'), 'id', item.caregiverId), cell(formatTime(item.careStartAt)), cell(formatTime(item.careEndAt)), cell(categoryText(item.categoryName, item.categoryCode)), cell(item.amountVersion), cell(formatMoney(item.lineAmount)));
+      tr.append(setCell(doc.createElement('td'), 'id', item.matchRequestId), cell(personText(item.caregiverName, item.caregiverId)), cell(formatTime(item.careStartAt)), cell(formatTime(item.careEndAt)), cell(categoryText(item.categoryName, item.categoryCode)), cell(item.amountVersion), cell(formatMoney(item.lineAmount)));
       return tr;
     }));
     const account = detail.account;

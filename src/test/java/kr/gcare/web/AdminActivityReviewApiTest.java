@@ -95,6 +95,21 @@ public class AdminActivityReviewApiTest {
             if(id.equals(both)){assertEquals("USER_NO_SHOW",activity.get("inactiveReasonCode").asText());assertEquals("CAREGIVER_NO_SHOW",review.get("unusedReasonCode").asText());assertEquals("MATCH_UNUSED",item.get("reportingStatus").asText());}
         }
     }
+    private void account(String memberId,String name,String role){
+        jdbc.update("insert into gcare_local_account (login_id,member_id,display_name,password_hash,enabled,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            "login-"+memberId,memberId,name,"x",true,new Timestamp(1000),new Timestamp(1000));
+        jdbc.update("insert into gcare_local_account_role (login_id,member_role) values(?,?)","login-"+memberId,role);
+    }
+    private void dropAccounts(String... ids){for(String id:ids){jdbc.update("delete from gcare_local_account_role where login_id=?","login-"+id);jdbc.update("delete from gcare_local_account where login_id=?","login-"+id);}}
+    @Test public void rowsCarryDisplayNamesOrNullWhenUnknown() throws Exception {
+        account("ar-user-4","홍길동","USER");account("ar-cg-2","김돌봄","CAREGIVER");
+        try {
+            for(JsonNode item:list("").get("items")) {
+                if(item.get("matchRequestId").asText().equals(both)){assertEquals("홍길동",item.get("memberName").asText());assertEquals("김돌봄",item.get("caregiverName").asText());}
+                else if(item.get("memberId").asText().equals("ar-user-1")){assertTrue(item.get("memberName").isNull());assertTrue(item.get("caregiverName").isNull());}
+            }
+        } finally {dropAccounts("ar-user-4","ar-cg-2");}
+    }
     @Test public void filtersByRegistrationStatus()throws Exception {
         assertEquals(set(bothMissing,reviewOnly),ids(list("?activityReport=MISSING")));
         assertEquals(set(reportOnly,both),ids(list("?activityReport=REGISTERED")));

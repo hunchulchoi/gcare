@@ -1,4 +1,4 @@
-import { compactTime, setCell } from './table-cell.js';
+import { compactTime, personText, setCell } from './table-cell.js';
 import { showDemoNotification } from './demo-notification.js';
 import { statusLabel, statusOptions } from './status-labels.js';
 import { createRowModal } from './row-modal.js';
@@ -55,7 +55,7 @@ export function registerAdminMatchRequests(doc, swal) {
   const timestamp=value=>(typeof value==='number'||typeof value==='string')&&!Number.isNaN(new Date(value).getTime());
   function valid(row){return row&&uuid(row.matchRequestId)&&uuid(row.demandId)&&uuid(row.demandSnapshotId)&&typeof row.memberId==='string'&&typeof row.caregiverId==='string'&&255>=row.memberId.length&&255>=row.caregiverId.length&&statusOptions('matchStatus').some(option=>option.value===row.status)&&timestamp(row.createdAt)&&timestamp(row.updatedAt)&&Number.isSafeInteger(row.careStartAt)&&Number.isSafeInteger(row.careEndAt)&&timestamp(row.careStartAt)&&timestamp(row.careEndAt)&&row.careEndAt>row.careStartAt&&(row.cancelCause===null||typeof row.cancelCause==='string')&&(row.confirmDeadlineAt==null||Number.isSafeInteger(row.confirmDeadlineAt));}
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
-    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const [kind,text] of [['id',value.matchRequestId],['id',value.memberId],['id',value.caregiverId],['time',value.createdAt],['time',value.careStartAt],['time',value.careEndAt],['text',stateText(value.status)],['time',value.updatedAt],['text',statusLabel('cancelCause',value.cancelCause)]]){const td=doc.createElement('td');setCell(td,kind,text);tr.append(td);}
+    for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const [kind,text] of [['id',value.matchRequestId],['text',personText(value.memberName,value.memberId)],['text',personText(value.caregiverName,value.caregiverId)],['time',value.createdAt],['time',value.careStartAt],['time',value.careEndAt],['text',stateText(value.status)],['time',value.updatedAt],['text',statusLabel('cancelCause',value.cancelCause)]]){const td=doc.createElement('td');setCell(td,kind,text);tr.append(td);}
       const cell=doc.createElement('td'),open=doc.createElement('button');open.type='button';open.className='krds-btn small secondary';open.textContent='상세';open.setAttribute('aria-label','매칭 상세 '+value.matchRequestId);
       open.dataset.id=value.matchRequestId;open.addEventListener('click',()=>openDetail(value.matchRequestId,open));cell.append(open);tr.append(cell);body.append(tr);}
   }
@@ -63,11 +63,11 @@ export function registerAdminMatchRequests(doc, swal) {
   async function load(){if(!active||locked)return;const current=++sequence;listRequest?.abort();listRequest=new AbortController();loading=true;clear();notice.textContent='매칭 내역을 불러오는 중입니다.';element.setAttribute('aria-busy','true');
     const size=Number(filters.elements.size.value),requestedPage=page,sort=filters.elements.sort.value,status=filters.elements.status.value;
     try{if(!filters.checkValidity())throw new Error('조회 조건을 올바르게 입력해 주세요.');const from=bound('fromAt'),to=bound('toAt');if(from!==null&&to!==null&&from>=to)throw new Error('기간 종료는 시작보다 뒤여야 합니다.');
-      const query=new URLSearchParams({status,sort,page:String(requestedPage),size:String(size)});if(from!==null)query.set('fromAt',String(from));if(to!==null)query.set('toAt',String(to));
+      const query=new URLSearchParams({status,sort,page:String(requestedPage),size:String(size)});const term=filters.elements.q.value.trim();if(term)query.set('q',term);if(from!==null)query.set('fromAt',String(from));if(to!==null)query.set('toAt',String(to));
       const result=await fetch(root.dataset.apiUrl+'?'+query,{credentials:'same-origin',headers:{Accept:'application/json'},signal:listRequest.signal});if(!active||current!==sequence||locked)return;
       if(result.status===401||result.status===403){lock(result.status);return;}if(!result.ok)throw new Error(result.status===400?'조회 조건을 확인해 주세요.':'조회하지 못했습니다. 잠시 후 다시 조회해 주세요.');
       const data=await result.json();if(!active||current!==sequence||locked)return;
-      if(!data||data.nameSearchAvailable!==false||!Array.isArray(data.items)||data.items.length>size||data.items.some(row=>!valid(row))||!Number.isSafeInteger(data.total)||0>data.total||data.items.length>data.total||data.page!==requestedPage||data.size!==size)throw new Error('목록 응답을 확인할 수 없습니다. 다시 조회해 주세요.');
+      if(!data||data.nameSearchAvailable!==true||!Array.isArray(data.items)||data.items.length>size||data.items.some(row=>!valid(row))||!Number.isSafeInteger(data.total)||0>data.total||data.items.length>data.total||data.page!==requestedPage||data.size!==size)throw new Error('목록 응답을 확인할 수 없습니다. 다시 조회해 주세요.');
       if(page>0&&data.items.length===0){page=data.total>0?Math.min(1000000,Math.ceil(data.total/size)-1):0;return load();}
       total=data.total;const [key,direction]=sort.split(',');table.setOptions(options=>({...options,data:data.items,state:{pagination:{pageIndex:page,pageSize:size},sorting:[{id:key,desc:direction==='desc'}],columnFilters:status?[{id:'status',value:status}]:[]}}));ready=true;render(sort);notice.textContent=total===0?'매칭 내역이 없습니다.':'총 '+total+'건';pageLabel.textContent=(page+1)+' / '+Math.max(1,Math.ceil(total/size))+' 페이지';
     }catch(error){if(active&&current===sequence&&!locked&&error.name!=='AbortError'){clear();notice.textContent=error.message;pageLabel.textContent='조회하지 못했습니다.';}}
@@ -83,7 +83,7 @@ export function registerAdminMatchRequests(doc, swal) {
   function row(body,values){const tr=doc.createElement('tr');for(const text of values){const td=doc.createElement('td');td.textContent=text==null||text===''?'—':String(text);tr.append(td);}body.append(tr);}
   function renderDetail(detail){
     const request=detail.request;summary.replaceChildren();
-    for(const [term,text] of [['신청 식별자',request.matchRequestId],['이용자 식별자',request.memberId],['돌보미 식별자',request.caregiverId],['상태',stateText(request.status)],['돌봄 시작',date(request.careStartAt)],['돌봄 종료',date(request.careEndAt)],['변경 시각',date(request.updatedAt)],['확정 마감',request.confirmDeadlineAt?date(request.confirmDeadlineAt):'—'],['취소 원인',statusLabel('cancelCause',request.cancelCause)],['당사자 취소 사유',request.cancelReason??'—']]){
+    for(const [term,text] of [['신청 식별자',request.matchRequestId],['이용자',personText(request.memberName,request.memberId)],['돌보미',personText(request.caregiverName,request.caregiverId)],['상태',stateText(request.status)],['돌봄 시작',date(request.careStartAt)],['돌봄 종료',date(request.careEndAt)],['변경 시각',date(request.updatedAt)],['확정 마감',request.confirmDeadlineAt?date(request.confirmDeadlineAt):'—'],['취소 원인',statusLabel('cancelCause',request.cancelCause)],['당사자 취소 사유',request.cancelReason??'—']]){
       const dt=doc.createElement('dt'),dd=doc.createElement('dd');dt.textContent=term;dd.textContent=String(text);summary.append(dt,dd);}
     eventBody.replaceChildren();for(const e of detail.events)row(eventBody,[date(e.occurredAt),stateText(e.fromStatus),stateText(e.toStatus),e.actorMemberId,statusLabel('actorRole',e.actorRole),e.evidenceType==null?null:evidenceLabel(e.evidenceType)]);
     auditBody.replaceChildren();for(const a of detail.audits)row(auditBody,[date(a.occurredAt),a.adminMemberId,a.action==='ADMIN_CANCEL'?'관리자 취소':a.action,stateText(a.beforeStatus),stateText(a.afterStatus),a.reason]);
@@ -137,8 +137,10 @@ export function registerAdminMatchRequests(doc, swal) {
   on(cancelButton,'click',adminCancel);
   on(closeButton,'click',()=>closeDetail(true));on(xButton,'click',()=>closeDetail(true));
   on(filters,'submit',event=>{event.preventDefault();page=0;load();});
-  on(filters,'change',()=>{page=0;load();});
+  let queryTimer;
+  on(filters.elements.q,'input',()=>{clearTimeout(queryTimer);queryTimer=setTimeout(()=>{page=0;load();},300);});
+  on(filters,'change',()=>{clearTimeout(queryTimer);page=0;load();});
   on(prev,'click',()=>{if(!prev.disabled){page--;load().then(()=>{if(active)notice.focus();});}});
   on(next,'click',()=>{if(!next.disabled){page++;load().then(()=>{if(active)notice.focus();});}});
-  load();return ()=>{active=false;sequence++;listRequest?.abort();detailRequest?.abort();actionController?.abort();modalUi.destroy();listeners.forEach(remove=>remove());locked=true;clear();notice.textContent='';pageLabel.textContent='';element.setAttribute('aria-busy','false');};
+  load();return ()=>{active=false;clearTimeout(queryTimer);sequence++;listRequest?.abort();detailRequest?.abort();actionController?.abort();modalUi.destroy();listeners.forEach(remove=>remove());locked=true;clear();notice.textContent='';pageLabel.textContent='';element.setAttribute('aria-busy','false');};
 }

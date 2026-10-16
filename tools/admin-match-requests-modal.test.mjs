@@ -24,7 +24,7 @@ function build() {
   Object.assign(root.dataset, { apiUrl: '/api/m', loginUrl: '/login' });
   const filters = d.el('form', { 'data-match-filters': '' }, root);
   const field = value => Object.assign(new El(d, 'select'), { value });
-  filters.elements = { size: field('20'), sort: field('createdAt,desc'), status: field(''), fromAt: field(''), toAt: field('') };
+  filters.elements = { size: field('20'), sort: field('createdAt,desc'), status: field(''), q: field(''), fromAt: field(''), toAt: field('') };
   filters.checkValidity = () => true;
   const notice = d.el('p', { 'data-match-status': '' }, root);
   const table = d.el('table', { 'data-match-table': '' }, root);
@@ -53,14 +53,14 @@ function harness({ dialogResult = { isConfirmed: true, value: '  사유  ' }, de
   f.d.querySelector = sel => sel === '[data-admin-match-requests]' ? f.root : sel.includes('csrf-token') ? csrf[0] : sel.includes('csrf-header') ? csrf[1] : null;
   f.d.defaultView = { TableCore: realTableCore(), location: { assign() {} } };
   const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value });
-  const request = (id, status) => ({ matchRequestId: id, demandId: ID1, demandSnapshotId: ID2, memberId: 'u1', caregiverId: 'cg1', status, createdAt: NOW - 3e6, updatedAt: NOW - 2e6, careStartAt: NOW + 1e6, careEndAt: NOW + 2e6, cancelCause: null, cancelReason: null, confirmDeadlineAt: null });
+  const request = (id, status) => ({ matchRequestId: id, demandId: ID1, demandSnapshotId: ID2, memberId: 'u1', memberName: '홍길동', caregiverId: 'cg1', caregiverName: null, status, createdAt: NOW - 3e6, updatedAt: NOW - 2e6, careStartAt: NOW + 1e6, careEndAt: NOW + 2e6, cancelCause: null, cancelReason: null, confirmDeadlineAt: null });
   let status = detailStatus;
   const state = { failDetail: false };
   const fetcher = async (url, options = {}) => {
     const method = options.method || 'GET', key = method + ' ' + url.split('?')[0];
     calls.push(key); if (options.body) { bodies.push(JSON.parse(options.body)); headers.push(options.headers); }
     if (gates[key]) await gates[key].promise;
-    if (key === 'GET /api/m') return json({ items: [request(ID1, status), request(ID2, 'REQUESTED')], total: 2, page: 0, size: 20, nameSearchAvailable: false });
+    if (key === 'GET /api/m') return json({ items: [request(ID1, status), request(ID2, 'REQUESTED')], total: 2, page: 0, size: 20, nameSearchAvailable: true });
     if (method === 'POST') { status = 'CANCELLED'; return json({ changed: true }); }
     if (state.failDetail) return json({}, 500);
     const id = url.split('/')[3];
@@ -81,6 +81,8 @@ function harness({ dialogResult = { isConfirmed: true, value: '  사유  ' }, de
 test('상세 shows only the clicked button as loading, opens the modal after the fetch and moves it under body', async () => {
   const h = harness(); await h.withApp(async () => {
     assert.equal(h.f.modal.parent, h.f.d.body);
+    assert.match(h.f.body.textContent, /홍길동 \(u1\)/, 'user column shows name beside id');
+    assert.match(h.f.body.textContent, /cg1/);
     const gate = h.gates[`GET /api/m/${ID1}`] = deferred();
     h.open(ID1).dispatch('click'); await ticks();
     assert.equal(h.open(ID1).getAttribute('aria-busy'), 'true');

@@ -89,6 +89,13 @@ public class VoucherEligibleUserApiTest {
             .andExpect(status().isForbidden());
     }
 
+    @Test public void listRowsCarryTheMemberDisplayName() throws Exception {
+        create("name-a","support-a",201);create("name-b","support-a",201);
+        jdbc.update("insert into gcare_local_account (login_id,member_id,display_name,password_hash,enabled,created_at,updated_at) values(?,?,?,?,?,?,?)","login-name-a","name-a","홍길동","x",true,new java.sql.Timestamp(1000),new java.sql.Timestamp(1000));
+        jdbc.update("insert into gcare_local_account_role (login_id,member_role) values(?,?)","login-name-a","USER");
+        JsonNode listed=json.readTree(mvc.perform(get(root).param("sort","memberId,asc").with(authentication(admin))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals("홍길동",listed.get("items").get(0).get("memberName").asText());assertTrue(listed.get("items").get(1).get("memberName").isNull());
+    }
     @Test public void boundaryRolesCsrfAndInvalidInputDoNotCreateRows() throws Exception {
         mvc.perform(post(root).with(csrf()).contentType("application/json").content(body("u","support-a")))
             .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("AUTHENTICATION_REQUIRED")));
