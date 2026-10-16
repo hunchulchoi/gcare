@@ -50,7 +50,16 @@ export function registerCareDemands(doc, dialog) {
   root.querySelector('[data-demand-time-zone]').textContent = `입력 시각은 기기 시간대(${Intl.DateTimeFormat().resolvedOptions().timeZone})를 기준으로 표시합니다.`;
   return registerRecordForm(doc, dialog, {
     fields, sensitiveFields: ['addressDetail'], label: '돌봄 수요', prefix: 'demand', idKey: 'demandId', messages,
-    listLabel: record => `${record.careType ? codeLabel('careType', record.careType) : '유형 미입력'} · ${record.regionCode ? codeLabel('region', record.regionCode) : '지역 미입력'} ·${record.writeStatus === 'COMPLETE' ? '작성완료' : '임시저장'}`,
+    card: (record, index) => ({ title: `돌봄 수요 ${index + 1}`,
+      meta: `${record.careType ? codeLabel('careType', record.careType) : '유형 미입력'} · ${record.regionCode ? codeLabel('region', record.regionCode) : '지역 미입력'}` }),
+    cardName: title => `${title} `,
+    cardExtra(record, manager) {
+      const link = doc.createElement('a');
+      link.className = 'krds-btn small tertiary'; link.textContent = '사본 이력';
+      link.setAttribute('href', `${manager.dataset.snapshotsBase}/${encodeURIComponent(record.demandId)}/snapshots`);
+      link.setAttribute('data-snapshots-link', record.demandId);
+      return link;
+    },
     readValue(name, control) {
       if (name === 'childIds') return [...control.selectedOptions].map(option => option.value);
       if (control.value === '') return null;
@@ -67,9 +76,9 @@ export function registerCareDemands(doc, dialog) {
         else control.dataset.timestamp = String(value);
       } else control.value = value == null ? '' : String(value);
     },
-    applyPolicy(root, policy) {
+    applyPolicy(scope, policy) {
       if (!Array.isArray(policy.children)) return;
-      const select = root.querySelector('[name=childIds]');
+      const select = scope.querySelector('[name=childIds]');
       const selected = new Set([...select.selectedOptions].map(option => option.value));
       select.replaceChildren();
       policy.children.forEach((child, index) => {

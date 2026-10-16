@@ -367,3 +367,33 @@ textarea.krds-input { height: auto; min-height: 10rem; padding-block: var(--krds
   .header-member { font-size: var(--krds-mobile-font-size-body-small); }
   #krds-footer .f-menu a { min-height: var(--krds-size-height-7); }
 }
+/* ICARE-7: record cards and the edit modal (reuses krds-modal classes; shown by the page module, not krds ui-script) */
+.record-list { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 32rem), 1fr)); gap: var(--krds-gap-5); }
+.record-card { display: flex; align-items: center; justify-content: space-between; gap: var(--krds-gap-4); min-width: 0; padding: var(--krds-padding-6) var(--krds-padding-7); border: 1px solid var(--krds-light-color-border-gray-light); border-radius: var(--krds-radius-large2); background: var(--krds-light-color-surface-white); transition: background-color 0.3s, border-color 0.3s; }
+.record-card-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--krds-gap-3); min-width: 0; }
+.record-card-title { font-size: var(--krds-pc-font-size-heading-small); font-weight: 700; overflow-wrap: anywhere; }
+.record-card-meta { color: var(--krds-light-color-text-subtle); }
+.record-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--krds-gap-3); flex-shrink: 0; }
+.record-card-empty { grid-column: 1 / -1; padding: var(--krds-padding-7); color: var(--krds-light-color-text-subtle); }
+.record-card-saved { background: var(--krds-light-color-action-secondary-hover); border-color: var(--krds-light-color-border-primary); }
+@media (prefers-reduced-motion: reduce) { .record-card { transition: none; } }
+body.record-modal-open { overflow: hidden; }
+.record-modal .modal-dialog .modal-content { max-height: 90%; }
+.record-modal .modal-header, .record-modal .modal-btn { flex-shrink: 0; }
+.record-modal .modal-conts { flex: 1 1 auto; min-height: 0; }
+.record-modal .modal-btn { flex-wrap: wrap; border-top: 1px solid var(--krds-light-color-border-gray-light); padding-top: var(--krds-padding-5); padding-bottom: var(--krds-padding-6); }
+.record-modal .conts-area { gap: var(--krds-gap-4); }
+.record-modal-help, .record-modal-feedback { color: var(--krds-light-color-text-subtle); }
+.record-modal-feedback:empty { display: none; }
+.record-modal .child-form { gap: var(--krds-gap-4); }
+.record-modal .child-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--krds-gap-4); padding: var(--krds-padding-6); }
+.record-modal .child-fields > legend, .record-modal .record-field-wide { grid-column: 1 / -1; }
+.record-modal .table-filter { gap: var(--krds-gap-2); }
+.record-modal textarea.krds-input { min-height: 8rem; }
+.record-modal .demand-children { min-height: 9rem; }
+@media (min-width: 768px) { .record-modal .child-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) {
+  .record-card { flex-wrap: wrap; }
+  .record-modal .krds-input.medium, .record-modal .krds-form-select.medium, .record-modal .modal-btn .krds-btn { min-height: var(--krds-size-height-6); }
+  .record-modal .modal-btn .krds-btn { flex: 1 1 auto; }
+}

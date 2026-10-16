@@ -16,43 +16,59 @@
   <section th:if="${unavailableMessage == null}" data-child-manager class="child-manager"
            th:attr="data-api-url=@{/api/children},data-login-url=@{/login},data-complete-available=${formPolicy.completeAvailable},data-sensitive-allowed=${formPolicy.sensitiveAllowed},data-archive-available=${formPolicy.archiveAvailable},data-required-fields=${#strings.listJoin(formPolicy.requiredFields, ',')}">
     <h2 class="consent-section-title">등록된 아이</h2>
-    <ul data-child-list class="child-list">
-      <li th:each="child : ${children}"><button type="button" class="krds-btn medium secondary" disabled
-          th:attr="data-child-id=${child.childId}" th:text="${child.relation ?: '아이'} + ' · ' + ${child.birthYearMonth ?: '생년월 미입력'} + ' · ' + (${child.writeStatus == 'COMPLETE'} ? '작성완료' : '임시저장')">아이정보</button></li>
-      <li th:if="${#lists.isEmpty(children)}">등록된 아이가 없습니다.</li>
+    <p data-child-feedback role="status" aria-live="polite"></p>
+    <ul data-child-list class="record-list">
+      <li th:each="child : ${children}" class="record-card">
+        <div class="record-card-body">
+          <strong class="record-card-title" th:text="${child.relation ?: '아이'}">조카</strong>
+          <span class="record-card-meta" th:text="${child.birthYearMonth ?: '생년월 미입력'}">2020-03</span>
+          <span class="krds-badge" th:classappend="${child.writeStatus == 'COMPLETE'} ? 'bg-light-success' : 'bg-light-gray'" th:text="${child.writeStatus == 'COMPLETE'} ? '작성완료' : '임시저장'">임시저장</span>
+        </div>
+        <div class="record-card-actions"><button type="button" class="krds-btn small secondary" disabled th:attr="data-child-id=${child.childId}"><span class="sr-only" th:text="(${child.relation ?: '아이'}) + ' 아이정보 '">아이정보 </span><span class="record-action-text">수정</span></button></div>
+      </li>
+      <li th:if="${#lists.isEmpty(children)}" class="record-card-empty">등록된 아이정보가 없습니다.</li>
     </ul>
-    <div class="consent-actions"><button type="button" data-child-new class="krds-btn medium secondary" disabled>새 아이정보 등록</button>
+    <div class="consent-actions"><button type="button" data-child-new class="krds-btn medium primary" disabled>새 아이정보 등록</button>
       <button type="button" data-child-reload class="krds-btn medium tertiary" disabled>현재 정보 다시 불러오기</button></div>
     <noscript><p class="consent-notice">등록된 아이의 요약은 확인할 수 있습니다. 저장·수정하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
-    <p data-child-feedback role="status" aria-live="polite"></p>
-    <form data-child-form class="child-form" novalidate>
-      <h2 data-child-form-title tabindex="-1" class="consent-section-title">새 아이정보</h2>
-      <p>작성완료 필수항목은 완료 단계에서 확인합니다. 임시저장은 빈 항목을 남길 수 있습니다.</p>
-      <fieldset data-child-general class="child-fields" disabled><legend>기본 정보</legend>
-        <div class="table-filter"><label for="child-gender">성별 <span data-required-for="gender"></span></label>
-          <select id="child-gender" name="gender" class="krds-form-select"><option value="">선택해 주세요</option></select></div>
-        <div class="table-filter"><label for="child-relation">관계 <span data-required-for="relation"></span></label>
-          <input id="child-relation" name="relation" class="krds-input" maxlength="64" autocomplete="off"></div>
-        <fieldset class="profile-group"><legend>생년월 <span data-required-for="birthYearMonth"></span></legend>
-          <input type="hidden" name="birthYearMonth">
-          <div class="profile-inline"><label for="child-birth-year" class="sr-only">출생 연도</label><select id="child-birth-year" data-birth-year class="krds-form-select"><option value="">연도</option></select>
-          <label for="child-birth-month" class="sr-only">출생 월</label><select id="child-birth-month" data-birth-month class="krds-form-select"><option value="">월</option></select></div></fieldset>
-      </fieldset>
-      <p data-child-sensitive-notice>민감정보를 입력하려면 해당 동의가 필요합니다.</p>
-      <fieldset data-child-sensitive class="child-fields" disabled><legend>돌봄에 필요한 민감정보</legend>
-        <div class="table-filter"><label for="child-allergy">알레르기</label><textarea id="child-allergy" name="allergy" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
-        <div class="table-filter"><label for="child-medication">복약</label><textarea id="child-medication" name="medication" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
-        <div class="table-filter"><label for="child-condition">장애·질환</label><textarea id="child-condition" name="disabilityDisease" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
-        <div class="table-filter"><label for="child-notes">돌봄 유의사항</label><textarea id="child-notes" name="notes" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
-      </fieldset>
-      <p data-child-policy-notice></p>
-      <div class="consent-actions">
-        <button type="submit" name="saveMode" value="DRAFT" class="krds-btn medium secondary" data-child-draft disabled>임시저장</button>
-        <button type="submit" name="saveMode" value="COMPLETE" class="krds-btn medium primary" data-child-complete disabled>작성완료</button>
-        <button type="button" data-child-archive class="krds-btn medium tertiary" hidden disabled>목록에서 삭제</button>
-      </div>
-    </form>
     <a th:href="@{/user/children}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
+    <section data-child-modal class="krds-modal record-modal" role="dialog" aria-modal="true" aria-labelledby="child-modal-title">
+      <div class="modal-dialog modal-md"><div class="modal-content">
+        <div class="modal-header"><h2 id="child-modal-title" class="modal-title" data-child-form-title tabindex="-1">새 아이정보</h2></div>
+        <div class="modal-conts"><div class="conts-area">
+          <p class="record-modal-help">작성완료 필수항목은 완료 단계에서 확인합니다. 임시저장은 빈 항목을 남길 수 있습니다.</p>
+          <p data-child-modal-feedback role="status" aria-live="polite" class="record-modal-feedback"></p>
+          <form id="child-form" data-child-form class="child-form" novalidate>
+            <fieldset data-child-general class="child-fields" disabled><legend>기본 정보</legend>
+              <div class="table-filter"><label for="child-gender">성별 <span data-required-for="gender"></span></label>
+                <select id="child-gender" name="gender" class="krds-form-select medium"><option value="">선택해 주세요</option></select></div>
+              <div class="table-filter"><label for="child-relation">관계 <span data-required-for="relation"></span></label>
+                <input id="child-relation" name="relation" class="krds-input medium" maxlength="64" autocomplete="off"></div>
+              <fieldset class="profile-group"><legend>생년월 <span data-required-for="birthYearMonth"></span></legend>
+                <input type="hidden" name="birthYearMonth">
+                <div class="profile-inline"><label for="child-birth-year" class="sr-only">출생 연도</label><select id="child-birth-year" data-birth-year class="krds-form-select medium"><option value="">연도</option></select>
+                <label for="child-birth-month" class="sr-only">출생 월</label><select id="child-birth-month" data-birth-month class="krds-form-select medium"><option value="">월</option></select></div></fieldset>
+            </fieldset>
+            <p data-child-sensitive-notice>민감정보를 입력하려면 해당 동의가 필요합니다.</p>
+            <fieldset data-child-sensitive class="child-fields" disabled><legend>돌봄에 필요한 민감정보</legend>
+              <div class="table-filter record-field-wide"><label for="child-allergy">알레르기</label><textarea id="child-allergy" name="allergy" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+              <div class="table-filter record-field-wide"><label for="child-medication">복약</label><textarea id="child-medication" name="medication" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+              <div class="table-filter record-field-wide"><label for="child-condition">장애·질환</label><textarea id="child-condition" name="disabilityDisease" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+              <div class="table-filter record-field-wide"><label for="child-notes">돌봄 유의사항</label><textarea id="child-notes" name="notes" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+            </fieldset>
+            <p data-child-policy-notice></p>
+          </form>
+        </div></div>
+        <div class="modal-btn btn-wrap">
+          <button type="button" data-child-archive class="krds-btn medium tertiary" hidden disabled>목록에서 삭제</button>
+          <button type="button" data-child-modal-reload class="krds-btn medium tertiary" hidden>현재 정보 다시 불러오기</button>
+          <button type="submit" form="child-form" name="saveMode" value="DRAFT" class="krds-btn medium secondary" data-child-draft disabled>임시저장</button>
+          <button type="submit" form="child-form" name="saveMode" value="COMPLETE" class="krds-btn medium primary" data-child-complete disabled>작성완료</button>
+        </div>
+        <button type="button" data-child-close class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+      </div></div>
+      <div class="modal-back"></div>
+    </section>
   </section>
 </main>
 <footer th:replace="fragments :: footer"></footer>

@@ -339,7 +339,9 @@ public class CareDemandApiTest {
     }
     @Test public void demandPageAndPolicyExposeSafeFormMetadata() throws Exception {
         mvc.perform(get("/user/care-demands").with(authentication(user))).andExpect(status().isOk())
-            .andExpect(content().string(containsString("data-demand-manager")));
+            .andExpect(content().string(containsString("data-demand-manager")))
+            .andExpect(content().string(containsString("aria-labelledby=\"demand-modal-title\"")))
+            .andExpect(content().string(containsString("aria-modal=\"true\"")));
         mvc.perform(get("/api/care-demands/form-policy").with(authentication(user))).andExpect(status().isOk())
             .andExpect(content().string(containsString("\"completeAvailable\":true")));
         policy.put("gcare.demand.required-fields","");
