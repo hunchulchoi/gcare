@@ -4,9 +4,11 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content dashboard" tabindex="-1">
-  <div class="dashboard-intro">
+  <div class="dashboard-band">
+    <span class="dashboard-role" th:text="${workspaceLabel}">이용자</span>
     <h1 th:text="${workspaceLabel} + ' 서비스'">서비스</h1>
     <p><strong th:text="${memberName} + '님'">회원님</strong>, 반갑습니다. 필요한 업무를 골라 시작해 주세요.</p>
+    <p class="dashboard-pending" th:if="${pendingSummary != null}" th:text="${pendingSummary}" th:classappend="${#strings.startsWith(pendingSummary, '지금 처리할 일:')} ? 'is-pending'">지금 처리할 일이 없습니다.</p>
   </div>
 
   <section class="dashboard-section" aria-labelledby="dashboard-status-title" th:unless="${#lists.isEmpty(statusCards)}">
@@ -14,6 +16,7 @@
     <ul class="status-cards">
       <li th:each="card : ${statusCards}" th:classappend="${card.attention} ? 'is-attention' : (${card.empty} ? 'is-empty')">
         <a th:href="@{${card.path}}">
+          <span class="status-icon"><th:block th:replace="icons :: icon(${card.icon})"></th:block></span>
           <span class="status-card-label" th:text="${card.label}">항목</span>
           <strong class="status-card-value" th:text="${card.value}">0건</strong>
           <span class="status-card-hint" th:text="${card.hint}">설명</span>
@@ -37,10 +40,13 @@
 
   <section class="dashboard-section" th:each="group, status : ${groups}" th:attr="aria-labelledby=${'dashboard-group-' + status.index}">
     <h2 th:id="${'dashboard-group-' + status.index}" th:text="${group.label}">메뉴 묶음</h2>
-    <ul class="dashboard-cards">
+    <ul class="quick-tiles quick-tiles-detail">
       <li th:each="item : ${group.items}">
-        <a th:href="@{${item.path}}" th:text="${item.label}">메뉴</a>
-        <p th:text="${item.description}">설명</p>
+        <a th:href="@{${item.path}}" class="quick-tile">
+          <span class="quick-icon"><th:block th:replace="icons :: icon(${item.icon})"></th:block></span>
+          <span class="quick-label" th:text="${item.label}">메뉴</span>
+          <span class="quick-desc" th:text="${item.description}">설명</span>
+        </a>
       </li>
     </ul>
   </section>

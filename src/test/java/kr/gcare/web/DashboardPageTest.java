@@ -17,6 +17,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import static kr.gcare.support.TestMembers.member;
 import static org.hamcrest.Matchers.*;
+import static org.junit.Assert.assertTrue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -55,5 +56,25 @@ public class DashboardPageTest {
             .andExpect(status().isOk()).andExpect(content().string(containsString("심사 대기 제출본")))
             .andExpect(content().string(containsString("href=\"/admin/profile-submissions\"")))
             .andExpect(content().string(containsString("href=\"/admin/notification-dispatches\"")));
+    }
+
+    @Test public void dashboardHasRoleBadgeGreetingSummaryAndIconTiles() throws Exception {
+        String user = mvc.perform(get("/user").with(authentication(member("dash-band-user", "김보호", MemberRole.USER))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(user.contains("class=\"dashboard-band\""));
+        assertTrue(user.contains("<span class=\"dashboard-role\">이용자</span>"));
+        assertTrue(user.contains("지금 처리할 일이 없습니다."));
+        assertTrue(user.contains("class=\"quick-tiles quick-tiles-detail\""));
+        assertTrue(user.contains("<a href=\"/user/caregivers\" class=\"quick-tile\">"));
+        assertTrue(user.contains("class=\"quick-icon\""));
+        assertTrue(user.contains("class=\"status-icon\""));
+        assertTrue(user.contains("class=\"dashboard-steps\""));
+        mvc.perform(get("/caregiver").with(authentication(member("dash-band-cg", "돌보미", MemberRole.CAREGIVER))))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("<span class=\"dashboard-role\">돌보미</span>")))
+            .andExpect(content().string(containsString("지금 처리할 일: 프로필 심사 상태 작성 전")))
+            .andExpect(content().string(not(containsString("지금 처리할 일이 없습니다."))));
+        mvc.perform(get("/admin").with(authentication(member("dash-band-admin", "관리자", MemberRole.ADMIN))))
+            .andExpect(content().string(containsString("<span class=\"dashboard-role\">관리자</span>")));
     }
 }

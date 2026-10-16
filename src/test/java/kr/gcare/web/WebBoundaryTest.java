@@ -26,6 +26,7 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 @RunWith(SpringJUnit4ClassRunner.class)
 @WebAppConfiguration
@@ -135,6 +136,25 @@ public class WebBoundaryTest {
             .andExpect(content().string(containsString("돌보미 활동 절차")))
             .andExpect(content().string(containsString("최종 확정된 돌보미에게만")))
             .andExpect(content().string(containsString("데모 계정으로 둘러보기")));
+    }
+
+    @Test public void homeHasLoginPanelNoticeStripAndSixQuickServicesWithDecorativeIcons() throws Exception {
+        String html = mvc.perform(get("/")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String panel = html.substring(html.indexOf("class=\"home-login\""), html.indexOf("id=\"home-features-title\""));
+        assertTrue(panel.contains("로그인하시면 필요한 서비스를 바로 확인할 수 있습니다."));
+        assertTrue(panel.contains("href=\"/login\" class=\"krds-btn large primary\""));
+        assertTrue(panel.contains("시연용 데모 계정으로 역할별 화면을 체험할 수 있습니다."));
+        assertTrue(panel.contains("class=\"home-notice\""));
+        assertTrue(panel.contains("시연용 데모 누리집입니다. 화면의 데이터는 모두 가상의 자료입니다."));
+        assertTrue(panel.contains("자주 찾는 서비스"));
+        String quick = panel.substring(panel.indexOf("class=\"quick-tiles\""));
+        for (String label : new String[] {"돌보미 찾기", "돌봄 수요 등록", "신청 내역", "만족도·후기", "돌보미 활동 등록", "이용 안내"}) {
+            assertTrue(label, quick.contains(label));
+        }
+        assertEquals(6, quick.split("class=\"quick-icon\"", -1).length - 1);
+        assertEquals(6, quick.split("<svg aria-hidden=\"true\" focusable=\"false\"", -1).length - 1);
+        assertTrue(quick.contains("href=\"#service-guide\""));
+        assertFalse(html.contains("demo-login"));
     }
 
     @Test public void serviceGuideIsAnInfographicFlowWithDecorativeIconsAndTextSteps() throws Exception {
