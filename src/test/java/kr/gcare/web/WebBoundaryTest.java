@@ -146,6 +146,15 @@ public class WebBoundaryTest {
         assertTrue(guide.contains("flow-meet"));
     }
 
+    @Test public void everyPublicPageCarriesTheDemoMastheadAndFooterNotice() throws Exception {
+        for (String path : new String[] {"/", "/login"}) {
+            mvc.perform(get(path))
+                .andExpect(content().string(containsString("id=\"krds-masthead\"")))
+                .andExpect(content().string(containsString("시연용 데모 누리집")))
+                .andExpect(content().string(containsString("운영기관 정보는 확정 후 표시합니다")));
+        }
+    }
+
     @Test public void protectedPageRequiresLogin() throws Exception {
         mvc.perform(get("/account")).andExpect(status().isFound())
             .andExpect(redirectedUrl("/login"));

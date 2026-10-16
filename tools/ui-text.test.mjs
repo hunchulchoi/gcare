@@ -79,3 +79,10 @@ test('table cells wrap Korean by word so short text columns are not squeezed to 
   assert.match(rule,/word-break:\s*keep-all/);
   assert.doesNotMatch(rule,/overflow-wrap:\s*anywhere/);
 });
+
+test('templates keep presentation in site.css instead of inline style attributes', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = new URL('../src/main/webapp/WEB-INF/templates/', import.meta.url);
+  const offenders = readdirSync(dir).filter(name => name.endsWith('.html') && /\sstyle="/.test(readFileSync(new URL(name, dir), 'utf8')));
+  assert.deepEqual(offenders, []);
+});
