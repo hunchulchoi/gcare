@@ -1,6 +1,7 @@
 /** USER favorite caregivers: TanStack core table with server search/filter/sort, removal with a SweetAlert2 confirmation and a public profile detail. */
 import { formatTime } from './admin-activity-reviews.js';
 import { satisfactionText } from './caregiver-search.js';
+import { createModalDialog } from './modal-dialog.js';
 
 const debounced = new Set(['q']);
 export const fieldLabels = {
@@ -105,8 +106,11 @@ export function registerFavoriteCaregivers(doc, dialog) {
   const pageLabel = root.querySelector('[data-table-page]');
   const feedback = root.querySelector('[data-feedback]');
   const detail = root.querySelector('[data-detail]');
+  const detailTitle = root.querySelector('[data-detail-title]');
   const detailStatus = root.querySelector('[data-detail-status]');
   const detailList = root.querySelector('[data-detail-list]');
+  // The dialog lives directly under body so the whole page can be made inert while it is open.
+  doc.body?.append(detail);
   let filters = readFilters();
   let loading = false;
   let failed = false;
@@ -117,6 +121,9 @@ export function registerFavoriteCaregivers(doc, dialog) {
   let detailController;
   let writeController;
   let debounce;
+  let detailLoading = null;
+  let returnId = null;
+  const shell = createModalDialog(doc, detail, { title: detailTitle, onEscape: () => closeDetail() });
 
   const table = core.createTable({
     columns, data: [], state: {}, rowCount: 0, getCoreRowModel: core.getCoreRowModel(),
@@ -169,6 +176,11 @@ export function registerFavoriteCaregivers(doc, dialog) {
             button.textContent = label;
             button.setAttribute('aria-label', `${row.original.caregiverId} ${label}`);
             button.disabled = busy;
+            if (action === 'detail') {
+              const on = detailLoading === row.original.caregiverId;
+              button.setAttribute('aria-busy', String(on));
+              if (on) button.textContent = '불러오는 중';
+            }
             td.append(button);
           }
         } else td.textContent = cell.getValue() || '-';
@@ -249,14 +261,25 @@ export function registerFavoriteCaregivers(doc, dialog) {
     table.setState(old => ({ ...old, pagination: { pageIndex: 0, pageSize: Number(form.elements.size.value) } }));
   }
 
-  async function showDetail(id, origin) {
+  function detailButton(id) {
+    return [...body.querySelectorAll('button')].find(button => button.dataset.action === 'detail' && button.dataset.id === id);
+  }
+  /** Only the clicked 상세 button shows the loading state; the other rows stay usable. */
+  function markDetailBusy() {
+    for (const button of body.querySelectorAll('button')) {
+      if (button.dataset.action !== 'detail') continue;
+      const on = detailLoading !== null && button.dataset.id === detailLoading;
+      button.setAttribute('aria-busy', String(on));
+      button.textContent = on ? '불러오는 중' : '상세';
+    }
+  }
+  async function showDetail(id) {
     detailController?.abort();
     detailController = new AbortController();
     const current = detailController;
-    detail.hidden = false;
-    detailList.replaceChildren();
-    detailStatus.textContent = '상세 정보를 불러오는 중입니다.';
-    detail.focus();
+    detailLoading = id;
+    returnId = id;
+    markDetailBusy();
     try {
       const response = await fetch(`${root.dataset.profileUrl}/${encodeURIComponent(id)}/public-profile`, {
         headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store', signal: current.signal,
@@ -269,6 +292,7 @@ export function registerFavoriteCaregivers(doc, dialog) {
       if (!response.ok) throw new Error(response.status === 404 ? '현재 승인되어 공개된 프로필이 아닙니다. 목록을 다시 조회해 주세요.' : '상세 정보를 불러오지 못했습니다. 다시 시도해 주세요.');
       const profile = await response.json();
       if (!active || current.signal.aborted) return;
+      detailList.replaceChildren();
       detailStatus.textContent = `${id} 공개 프로필`;
       const entries = Object.entries(profile.fields || {});
       for (const [key, value] of entries.length ? entries : [['', null]]) {
@@ -278,17 +302,34 @@ export function registerFavoriteCaregivers(doc, dialog) {
         description.textContent = key ? valueText(key, value) : '공개 범위로 허용된 항목이 없습니다.';
         detailList.append(term, description);
       }
+      if (!shell.isOpen()) shell.show();
     } catch (error) {
-      if (!active || error.name === 'AbortError') return;
-      detailStatus.textContent = error.message;
+      if (!active || current.signal.aborted || error.name === 'AbortError') return;
+      say(error.message);
+      try {
+        await dialog.fire({ icon: 'error', title: '처리하지 못했습니다', text: error.message, confirmButtonText: '확인', buttonsStyling: false,
+          customClass: { confirmButton: 'krds-btn medium primary' }, returnFocus: false });
+      } catch {
+        // The inline message already carries the failure when the dialog service is unavailable.
+      }
+      detailButton(id)?.focus();
+    } finally {
+      if (active && detailController === current) {
+        detailLoading = null;
+        markDetailBusy();
+      }
     }
-    if (origin?.isConnected === false) detail.focus();
   }
   function closeDetail() {
     detailController?.abort();
-    detail.hidden = true;
+    detailLoading = null;
+    if (shell.isOpen()) shell.hide();
     detailList.replaceChildren();
     detailStatus.textContent = '';
+    markDetailBusy();
+    const target = returnId && detailButton(returnId);
+    returnId = null;
+    if (target?.isConnected) target.focus();
   }
 
   async function removeFavorite(id, origin) {
@@ -347,7 +388,7 @@ export function registerFavoriteCaregivers(doc, dialog) {
     if (event.target.closest('[data-detail-close]')) closeDetail();
     const action = event.target.closest('button[data-action]');
     if (action && !action.disabled) {
-      if (action.dataset.action === 'detail') showDetail(action.dataset.id, action);
+      if (action.dataset.action === 'detail') showDetail(action.dataset.id);
       else removeFavorite(action.dataset.id, action);
     }
   }
@@ -372,6 +413,7 @@ export function registerFavoriteCaregivers(doc, dialog) {
   form.addEventListener('input', input);
   form.addEventListener('change', change);
   root.addEventListener('click', click);
+  detail.addEventListener('click', click);
   root.querySelector('[data-table-search]').disabled = false;
   retry.disabled = false;
   applyFilters();
@@ -389,6 +431,9 @@ export function registerFavoriteCaregivers(doc, dialog) {
     form.removeEventListener('input', input);
     form.removeEventListener('change', change);
     root.removeEventListener('click', click);
+    detail.removeEventListener('click', click);
+    shell.destroy();
+    detail.remove();
     table.setOptions(options => ({ ...options, data: [] }));
   };
 }

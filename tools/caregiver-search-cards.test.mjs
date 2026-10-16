@@ -29,13 +29,13 @@ function fixture() {
   const hooks = {
     '[data-search-filters]': form, '[data-caregiver-cards]': list, '[data-table-status]': node(), '[data-table-retry]': node(), '[data-table-prev]': node(),
     '[data-table-next]': node(), '[data-table-page]': node(), '[data-sort-basis]': node(), '[data-slot-status]': node(), '[data-feedback]': node(),
-    '[data-detail]': node(), '[data-detail-status]': node(), '[data-detail-list]': node(), '[data-table-search]': node(),
+    '[data-detail]': Object.assign(node(), { classList: { add() {}, remove() {} }, remove() {}, querySelector: () => null }), '[data-detail-title]': node(), '[data-detail-actions]': node(), '[data-detail-status]': node(), '[data-detail-list]': node(), '[data-table-search]': node(),
   };
   const root = node();
   root.dataset = { apiUrl: '/gcare/api/caregivers', profileUrl: '/gcare/api/caregivers', matchUrl: '/gcare/api/match-requests', demandsUrl: '/gcare/api/care-demands', favoritesUrl: '/gcare/api/user/favorite-caregivers', loginUrl: '/gcare/login' };
   root.querySelector = selector => hooks[selector];
   const view = { TableCore: realTableCore(), location: { assign() {}, reload() {} } };
-  const doc = { defaultView: view, createElement: () => node(), querySelector: selector => (selector === '[data-caregiver-search]' ? root : null) };
+  const doc = { defaultView: view, body: { classList: { add() {}, remove() {} }, children: [], append() {} }, createElement: () => node(), querySelector: selector => (selector === '[data-caregiver-search]' ? root : null) };
   return { doc, root, form, list, hooks, sortSelect };
 }
 const item = (n, over = {}) => ({ caregiverId: `demo-cg-0${n}`, displayLabel: `김○○ 돌보미`, publishedAt: n, fields: { regionCodes: ['SEOUL-GN'] },

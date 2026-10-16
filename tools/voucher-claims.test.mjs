@@ -11,7 +11,7 @@ function dom() {
   const make = (tag = 'div') => {
     const node = {
       tag, dataset: {}, children: [], textContent: '', value: '', disabled: false, hidden: false, checked: false, attrs: {}, handlers: {}, subs: new Map(),
-      append(...items) { node.children.push(...items); }, replaceChildren(...items) { node.children = items; },
+      classList: { add() {}, remove() {} }, remove() {}, append(...items) { node.children.push(...items); }, replaceChildren(...items) { node.children = items; },
       setAttribute(name, value) { node.attrs[name] = value; }, removeAttribute() {},
       addEventListener(name, handler) { live.add(`${id(node)}:${name}:${id(handler)}`); node.handlers[name] = handler; },
       removeEventListener(name, handler) { live.delete(`${id(node)}:${name}:${id(handler)}`); delete node.handlers[name]; },
@@ -32,7 +32,7 @@ function dom() {
       return table;
     } } };
   const doc = {
-    defaultView: view, createElement: tag => make(tag),
+    defaultView: view, body: { classList: { add() {}, remove() {} }, children: [], append() {} }, createElement: tag => make(tag),
     querySelector: selector => (selector === '[data-voucher-claims]' ? root : selector.includes('csrf-token') ? { content: 'tok' } : selector.includes('csrf-header') ? { content: 'X-CSRF-TOKEN' } : null),
   };
   const find = (node, predicate) => {
@@ -379,7 +379,7 @@ test('the claim detail offers cancellation for a SUBMITTED claim and refreshes a
   try {
     const release = env.start();
     await settle();
-    const detail = env.node('[data-claim-detail]');
+    const detail = env.node('[data-claim-detail]').querySelector('[data-claim-detail-body]');
     const { tbody } = cancelButtons(env);
     const show = env.find(tbody, child => child.dataset?.claimId === A);
     await tbody.handlers.click({ target: show });

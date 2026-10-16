@@ -468,3 +468,17 @@ body.record-modal-open { overflow: hidden; }
 .match-step.is-current { border-color: var(--krds-light-color-border-primary); background: var(--krds-light-color-surface-primary-subtler); color: var(--krds-light-color-text-primary); font-weight: 700; }
 .match-step.is-ended { background: var(--krds-light-color-surface-gray-subtler); text-decoration: line-through; }
 .krds-table-wrap .tbl.data td .krds-badge { white-space: nowrap; }
+
+/* user detail modals */
+.record-modal dl { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr); width: 100%; margin: 0; border-top: 1px solid var(--krds-light-color-border-gray-light); }
+.record-modal dl > :is(dt, dd) { margin: 0; padding: var(--krds-padding-5) var(--krds-padding-6); border-bottom: 1px solid var(--krds-light-color-border-gray-light); overflow-wrap: anywhere; }
+.record-modal dl:empty { display: none; }
+.record-modal .modal-btn-actions { display: flex; flex-wrap: wrap; gap: var(--krds-gap-3); }
+.record-modal .modal-btn-actions:empty { display: none; }
+.record-modal .modal-conts .krds-table-wrap { max-width: 100%; }
+.record-modal [data-claim-detail-body] ul { margin: 0; padding-inline-start: var(--krds-padding-8); overflow-wrap: anywhere; }
+@media (max-width: 767px) {
+  .record-modal dl { grid-template-columns: minmax(0, 1fr); }
+  .record-modal .modal-btn-actions { flex: 1 1 100%; }
+  .record-modal .modal-btn-actions .krds-btn { flex: 1 1 auto; }
+}

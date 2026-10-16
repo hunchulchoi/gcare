@@ -4,6 +4,7 @@ import { compactTime, setCell } from './table-cell.js';
  * a SweetAlert2 confirmation, an idempotent submission and the user's own claims, which the user can cancel while they are SUBMITTED. All filtering and paging is done by the server.
  */
 import { krdsCheck } from './krds-check.js';
+import { createModalDialog } from './modal-dialog.js';
 const MESSAGES = {
   VOUCHER_CLAIM_NOT_ELIGIBLE: '바우처 지원 대상자로 승인된 이용자만 청구할 수 있습니다.',
   VOUCHER_ACCOUNT_REQUIRED: '입금계좌를 먼저 등록해 주세요.',
@@ -43,7 +44,12 @@ export function registerVoucherClaims(doc, swal) {
   const selectPage = $('[data-claim-select-page]'), clearSelection = $('[data-claim-clear]'), feedback = $('[data-claim-feedback]');
   const claimsBody = $('[data-claims-table]').querySelector('tbody'), claimsNotice = $('[data-claims-status]');
   const claimsPrev = $('[data-claims-prev]'), claimsNext = $('[data-claims-next]'), claimsPage = $('[data-claims-page]');
-  const detail = $('[data-claim-detail]');
+  const modal = $('[data-claim-detail]');
+  const detail = modal.querySelector('[data-claim-detail-body]');
+  const detailTitle = modal.querySelector('[data-claim-detail-title]');
+  const detailFeedback = modal.querySelector('[data-claim-detail-feedback]');
+  // The dialog lives directly under body so the whole page can be made inert while it is open.
+  doc.body?.append(modal);
   if (!core?.createTable || !swal?.fire) {
     notice.textContent = '화면 기능을 불러오지 못했습니다. 화면을 다시 불러와 주세요.';
     tableElement.setAttribute('aria-busy', 'false');
@@ -62,7 +68,8 @@ export function registerVoucherClaims(doc, swal) {
 
   let active = true, locked = false, busy = false, listLoading = false, claimsLoading = false;
   let page = 0, total = 0, claimsPageIndex = 0, claimsTotal = 0, unitAmount = null, maxItems = 50, accountReady = false;
-  let shownClaimId = null;
+  let shownClaimId = null, detailLoadingId = null, returnClaimId = null;
+  const shell = createModalDialog(doc, modal, { title: detailTitle, onEscape: () => closeDetail() });
   let listSequence = 0, claimsSequence = 0, detailSequence = 0, listRequest, claimsRequest, detailRequest, writeRequest, popup, timer;
   const selected = new Map();
   let pending = null; // { key, signature }: kept while the outcome of a sent submission is unknown
@@ -71,7 +78,10 @@ export function registerVoucherClaims(doc, swal) {
   const won = value => `${Number(value).toLocaleString('ko-KR')}원`;
   const date = compactTime;
   const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
-  const say = message => { feedback.textContent = message; feedback.focus(); };
+  const say = message => {
+    feedback.textContent = message;
+    if (shell.isOpen()) detailFeedback.textContent = message; else feedback.focus();
+  };
   const pageSize = () => Number(filters.elements.size.value) || 20;
   const cell = (row, text) => { const td = doc.createElement('td'); td.textContent = String(text); row.append(td); return td; };
 
@@ -85,7 +95,7 @@ export function registerVoucherClaims(doc, swal) {
     clearSelection.disabled = !idle || selected.size === 0;
     submit.disabled = !idle || selected.size === 0 || !accountReady || unitAmount === null;
     for (const box of body.querySelectorAll?.('input') ?? []) box.disabled = !idle;
-    for (const button of root.querySelectorAll?.('button[data-claim-cancel-id]') ?? []) button.disabled = !idle;
+    for (const scope of [root, modal]) for (const button of scope.querySelectorAll?.('button[data-claim-cancel-id]') ?? []) button.disabled = !idle;
     form.setAttribute('aria-busy', String(busy));
   }
   function updateSummary() {
@@ -98,7 +108,7 @@ export function registerVoucherClaims(doc, swal) {
     locked = true; listSequence++; claimsSequence++; detailSequence++;
     listRequest?.abort(); claimsRequest?.abort(); detailRequest?.abort(); writeRequest?.abort();
     if (popup && dialog.getPopup?.() === popup) dialog.close();
-    popup = null; selected.clear();
+    popup = null; selected.clear(); closeDetail(false);
     table.setOptions(options => ({ ...options, data: [] })); body.replaceChildren(); claimsBody.replaceChildren();
     notice.textContent = status === 401 ? '세션이 만료되었습니다. 다시 로그인해 주세요.' : '이용자 권한, 지원 대상자 승인과 필수 동의를 확인해 주세요.';
     say(notice.textContent); updateSummary();
@@ -180,6 +190,7 @@ export function registerVoucherClaims(doc, swal) {
       button.setAttribute('aria-label', `${date(claim.submittedAt)} 청구 명세 보기`);
       td.append(button);
       if (claim.status === 'SUBMITTED') td.append(cancelButton(claim));
+      if (claim.claimId === detailLoadingId) markDetailBusy();
       tr.append(td); claimsBody.append(tr);
     }
   }
@@ -204,10 +215,30 @@ export function registerVoucherClaims(doc, swal) {
       if (active && current === claimsSequence) { claimsLoading = false; controls(); }
     }
   }
-  async function showDetail(claimId) {
+  const claimButton = id => [...claimsBody.querySelectorAll('button')].find(button => button.dataset.claimId === id);
+  /** Only the clicked 명세 보기 button shows the loading state; the other rows stay usable. */
+  function markDetailBusy() {
+    for (const button of claimsBody.querySelectorAll('button')) {
+      if (!button.dataset.claimId) continue;
+      const on = detailLoadingId !== null && button.dataset.claimId === detailLoadingId;
+      button.setAttribute('aria-busy', String(on));
+      button.textContent = on ? '불러오는 중' : '명세 보기';
+    }
+  }
+  function closeDetail(restoreFocus = true) {
+    detailSequence++; detailRequest?.abort(); detailLoadingId = null; shownClaimId = null;
+    if (shell.isOpen()) shell.hide();
+    detail.replaceChildren(); detailFeedback.textContent = '';
+    markDetailBusy();
+    const target = returnClaimId && claimButton(returnClaimId);
+    returnClaimId = null;
+    if (restoreFocus && target?.isConnected) target.focus?.();
+  }
+  /** trigger is true for a click on 명세 보기 (the dialog opens after the fetch succeeds); false refreshes the open dialog in place. */
+  async function showDetail(claimId, trigger = false) {
     const current = ++detailSequence;
     detailRequest?.abort(); detailRequest = new AbortController();
-    detail.textContent = '청구 명세를 불러오는 중입니다.';
+    if (trigger) { detailLoadingId = claimId; returnClaimId = claimId; markDetailBusy(); } else detail.textContent = '청구 명세를 불러오는 중입니다.';
     try {
       const result = await getJson(`${root.dataset.claimsUrl}/${encodeURIComponent(claimId)}`, detailRequest.signal);
       if (!result || !active || current !== detailSequence || locked) return;
@@ -229,9 +260,22 @@ export function registerVoucherClaims(doc, swal) {
       detail.replaceChildren(heading, ...results, list);
       if (claim.status === 'SUBMITTED') detail.append(cancelButton(claim));
       shownClaimId = claim.claimId;
-      detail.focus();
+      if (!shell.isOpen()) shell.show(); else detailTitle.focus();
     } catch (error) {
-      if (active && current === detailSequence && !locked && error.name !== 'AbortError') detail.textContent = error.message;
+      if (active && current === detailSequence && !locked && error.name !== 'AbortError') {
+        if (shell.isOpen()) detail.textContent = error.message;
+        else {
+          say(error.message);
+          try {
+            await dialog.fire({ icon: 'error', title: '처리하지 못했습니다', text: error.message, confirmButtonText: '확인', returnFocus: false });
+          } catch {
+            // The inline message already carries the failure when the dialog service is unavailable.
+          }
+          claimButton(claimId)?.focus?.();
+        }
+      }
+    } finally {
+      if (active && current === detailSequence && detailLoadingId !== null) { detailLoadingId = null; markDetailBusy(); }
     }
   }
 
@@ -364,16 +408,17 @@ export function registerVoucherClaims(doc, swal) {
     const cancel = event.target?.closest?.('button[data-claim-cancel-id]');
     if (cancel?.dataset.claimCancelId) return cancelClaim(cancel);
     const button = event.target?.closest?.('button[data-claim-id]');
-    if (button && !locked) showDetail(button.dataset.claimId);
+    if (button && !locked && button.dataset.claimId !== detailLoadingId) showDetail(button.dataset.claimId, true);
   });
   on(detail, 'click', event => { const cancel = event.target?.closest?.('button[data-claim-cancel-id]'); if (cancel?.dataset.claimCancelId) return cancelClaim(cancel); });
+  on(modal, 'click', event => { if (event.target?.closest?.('[data-claim-detail-close]')) closeDetail(); });
 
   updateSummary(); loadClaimable(); loadClaims();
   return () => {
     active = false; clearTimeout(timer); listSequence++; claimsSequence++; detailSequence++;
     listRequest?.abort(); claimsRequest?.abort(); detailRequest?.abort(); writeRequest?.abort();
     if (popup && dialog.getPopup?.() === popup) dialog.close();
-    listeners.forEach(remove => remove()); locked = true; selected.clear();
+    listeners.forEach(remove => remove()); locked = true; selected.clear(); shell.destroy(); modal.remove?.();
     table.setOptions(options => ({ ...options, data: [] })); body.replaceChildren(); claimsBody.replaceChildren();
   };
 }

@@ -84,31 +84,39 @@
       <button type="button" class="page-navi next" data-table-next disabled>다음 페이지</button>
     </nav>
 
-    <section class="snapshot-detail-section" data-snapshot-detail hidden aria-labelledby="snapshot-detail-heading">
-      <h2 id="snapshot-detail-heading" class="consent-section-title" tabindex="-1" data-detail-heading>사본 상세 정보 (사본 번호 <span data-field="snapshotNo">-</span>)</h2>
-      <div class="summary-details">
-        <p><strong>사본 식별자:</strong> <span data-field="demandSnapshotId">-</span></p>
-        <p><strong>동결 시각:</strong> <span data-field="capturedAt">-</span></p>
-        <p><strong>희망 돌봄 유형:</strong> <span data-field="careType">-</span></p>
-        <p><strong>지역:</strong> <span data-field="regionCode">-</span></p>
-        <p><strong>희망 인력풀:</strong> <span data-field="preferredPool">-</span></p>
-        <p><strong>연락 가능 시간:</strong> <span data-field="contactableTime">-</span></p>
-        <p><strong>돌봄 시작 시각:</strong> <span data-field="careStartAt">-</span></p>
-        <p><strong>돌봄 종료 시각:</strong> <span data-field="careEndAt">-</span></p>
-        <p><strong>동시돌봄 여부:</strong> <span data-field="multiChildCare">-</span></p>
-        <p><strong>CCTV 설치 여부:</strong> <span data-field="cctvPresent">-</span></p>
-        <p><strong>대상 아이 수:</strong> <span data-field="childCount">-</span></p>
-      </div>
-      <h3>대상 아이 정보 (비민감 항목)</h3>
-      <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="대상 아이 목록">
-        <table class="tbl data" data-snapshot-children>
-          <caption>당시 대상 아이 일반 정보</caption>
-          <thead><tr><th scope="col">순번</th><th scope="col">성별</th><th scope="col">관계</th><th scope="col">생년월</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <p class="summary-notice">아이 상세 민감정보 및 주소는 사본에 저장되거나 반환되지 않습니다.</p>
-      <button type="button" class="krds-btn medium tertiary" data-detail-close>상세 닫기</button>
+    <section data-snapshot-detail class="krds-modal record-modal" role="dialog" aria-modal="true" aria-labelledby="snapshot-detail-heading">
+      <div class="modal-dialog modal-md"><div class="modal-content">
+        <div class="modal-header"><h2 id="snapshot-detail-heading" class="modal-title" tabindex="-1" data-detail-heading>사본 상세 정보 (사본 번호 <span data-field="snapshotNo">-</span>)</h2></div>
+        <div class="modal-conts"><div class="conts-area">
+          <div class="summary-details">
+            <p><strong>사본 식별자:</strong> <span data-field="demandSnapshotId">-</span></p>
+            <p><strong>동결 시각:</strong> <span data-field="capturedAt">-</span></p>
+            <p><strong>희망 돌봄 유형:</strong> <span data-field="careType">-</span></p>
+            <p><strong>지역:</strong> <span data-field="regionCode">-</span></p>
+            <p><strong>희망 인력풀:</strong> <span data-field="preferredPool">-</span></p>
+            <p><strong>연락 가능 시간:</strong> <span data-field="contactableTime">-</span></p>
+            <p><strong>돌봄 시작 시각:</strong> <span data-field="careStartAt">-</span></p>
+            <p><strong>돌봄 종료 시각:</strong> <span data-field="careEndAt">-</span></p>
+            <p><strong>동시돌봄 여부:</strong> <span data-field="multiChildCare">-</span></p>
+            <p><strong>CCTV 설치 여부:</strong> <span data-field="cctvPresent">-</span></p>
+            <p><strong>대상 아이 수:</strong> <span data-field="childCount">-</span></p>
+          </div>
+          <h3>대상 아이 정보 (비민감 항목)</h3>
+          <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="대상 아이 목록">
+            <table class="tbl data" data-snapshot-children>
+              <caption>당시 대상 아이 일반 정보</caption>
+              <thead><tr><th scope="col">순번</th><th scope="col">성별</th><th scope="col">관계</th><th scope="col">생년월</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="summary-notice">아이 상세 민감정보 및 주소는 사본에 저장되거나 반환되지 않습니다.</p>
+        </div></div>
+        <div class="modal-btn btn-wrap">
+          <button type="button" class="krds-btn medium secondary" data-detail-close>닫기</button>
+        </div>
+        <button type="button" data-detail-close class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+      </div></div>
+      <div class="modal-back"></div>
     </section>
   </section>
 </main>

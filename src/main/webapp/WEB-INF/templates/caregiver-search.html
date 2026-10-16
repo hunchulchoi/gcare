@@ -64,11 +64,20 @@
       <span class="page-links" data-table-page>아직 조회하지 않았습니다.</span>
       <button type="button" class="page-navi next" data-table-next disabled>다음 페이지</button>
     </nav>
-    <section data-detail class="consent-notice" aria-labelledby="cs-detail-title" tabindex="-1" hidden>
-      <h2 id="cs-detail-title" class="consent-section-title">돌보미 상세</h2>
-      <p data-detail-status role="status" aria-live="polite"></p>
-      <dl data-detail-list></dl>
-      <button type="button" class="krds-btn medium tertiary" data-detail-close>상세 닫기</button>
+    <section data-detail class="krds-modal record-modal" role="dialog" aria-modal="true" aria-labelledby="cs-detail-title">
+      <div class="modal-dialog modal-md"><div class="modal-content">
+        <div class="modal-header"><h2 id="cs-detail-title" class="modal-title" data-detail-title tabindex="-1">돌보미 상세</h2></div>
+        <div class="modal-conts"><div class="conts-area">
+          <p data-detail-status role="status" aria-live="polite" class="record-modal-help"></p>
+          <dl data-detail-list></dl>
+        </div></div>
+        <div class="modal-btn btn-wrap">
+          <div data-detail-actions class="modal-btn-actions"></div>
+          <button type="button" data-detail-close class="krds-btn medium secondary">닫기</button>
+        </div>
+        <button type="button" data-detail-close class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+      </div></div>
+      <div class="modal-back"></div>
     </section>
   </section>
 </main>
