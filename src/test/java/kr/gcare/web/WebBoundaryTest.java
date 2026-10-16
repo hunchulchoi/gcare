@@ -219,6 +219,12 @@ public class WebBoundaryTest {
             .andExpect(content().string(matchesPattern("(?s).*<form[^>]*class=\"header-logout\"[^>]*method=\"post\"[^>]*action=\"/logout\".*name=\"_csrf\".*")));
     }
 
+    @Test public void accountPageOffersLogoutOnlyOnceThroughTheHeader() throws Exception {
+        String html = mvc.perform(get("/account").with(authentication(member("one-logout", "김보호", MemberRole.USER))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(1, html.split("action=\"/logout\"", -1).length - 1);
+    }
+
     @Test public void footerFollowsKrdsStructureWithOwnCopyrightAndNoGovernmentIdentifier() throws Exception {
         mvc.perform(get("/"))
             .andExpect(content().string(containsString("id=\"krds-footer\"")))

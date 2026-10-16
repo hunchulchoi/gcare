@@ -342,8 +342,8 @@ textarea.krds-input { height: auto; min-height: 10rem; padding-block: var(--krds
 /* Shared frame: logo, header utility links, footer and breadcrumb. KRDS tokens only. */
 .site-logo { display: inline-flex; align-items: center; gap: var(--krds-gap-3); min-height: var(--krds-size-height-6); font-weight: 700; font-size: var(--krds-pc-font-size-heading-small); color: var(--krds-light-color-text-basic); }
 .site-logo-mark { flex: none; width: var(--krds-size-height-6); height: var(--krds-size-height-6); }
-.site-logo-mark .mark-adult { fill: var(--krds-light-color-icon-primary); }
-.site-logo-mark .mark-child { fill: var(--krds-light-color-border-primary-light); }
+.site-logo-mark .mark-adult { fill: var(--krds-light-color-text-primary); }
+.site-logo-mark .mark-child { fill: var(--krds-color-light-primary-40); }
 .site-logo-text { word-break: keep-all; }
 .header-utility .utility-list { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--krds-gap-3); }
 .header-utility .krds-btn { display: inline-flex; align-items: center; gap: var(--krds-gap-2); }

@@ -25,3 +25,9 @@ test('the shared header keeps its skip link, demo masthead and logout as a POST 
   assert.equal(/style="/.test(html),false,'no inline style attributes');
   assert.equal(html.includes('공식 전자정부'),false);
 });
+
+test('the logo mark keeps both figures distinguishable from the white header (no pale primary-10 fill)',()=>{
+  const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
+  assert.match(css,/\.site-logo-mark \.mark-child \{ fill: var\(--krds-color-light-primary-40\); \}/);
+  assert.match(css,/\.site-logo-mark \.mark-adult \{ fill: var\(--krds-light-color-text-primary\); \}/);
+});
