@@ -49,7 +49,7 @@ test('cards and tables render text and a missing key reads as unspecified', asyn
     return table;
   } };
   const view = { TableCore: core, location: { assign() {} } };
-  const doc = { defaultView: view, createElement: () => make(), querySelector: selector => (selector === '[data-admin-statistics]' ? root : null) };
+  const doc = { defaultView: view, createElement: () => make(), createElementNS: () => make(), querySelector: selector => (selector === '[data-admin-statistics]' ? root : null) };
   const old = globalThis.fetch;
   globalThis.fetch = async url => ({ ok: true, status: 200, json: async () => (String(url).includes('summary') ? { metrics }
     : { dimension: new URL(url, 'http://x').searchParams.get('dimension'), items: [{ key: null, demandCount: 1, requestCount: 2 }] }) });
@@ -61,6 +61,17 @@ test('cards and tables render text and a missing key reads as unspecified', asyn
     assert.deepEqual(cards.find(([label]) => label.startsWith('승인율')), ['승인율(승인 이상 요청/요청)', '50.0%']);
     const row = nodes.get('[data-statistics-table="region"]').querySelector('tbody').children[0];
     assert.deepEqual(row.children.map(td => td.textContent), ['(미지정)', '1건', '2건']);
+    const kpis = nodes.get('[data-statistics-kpis]').children.map(li => li.children.map(item => item.textContent));
+    assert.deepEqual(kpis.map(([label]) => label).length, 4);
+    assert.deepEqual(kpis.find(([label]) => label.startsWith('확정률')), ['확정률(확정 수요/수요)', '25.0%']);
+    const chart = nodes.get('[data-statistics-chart="region"]');
+    assert.equal(chart.children.length, 2);
     release();
   } finally { globalThis.fetch = old; }
+});
+
+test('chart containers sit next to every distribution table and the tables stay', () => {
+  for (const dimension of ['region', 'careType', 'timeBucket']) assert.match(template, new RegExp(`data-statistics-chart="${dimension}"`));
+  assert.match(template, /data-statistics-kpis/);
+  assert.match(source, /from '\.\/svg-chart\.js'/);
 });
