@@ -7,9 +7,9 @@
   <nav th:replace="fragments :: breadcrumb('돌보미 찾기')"></nav>
   <a th:href="@{/user}" class="krds-btn small tertiary">이용자 메뉴로 돌아가기</a>
   <h1>돌보미 찾기</h1>
-  <p>관리자 심사에서 현재 승인된 돌보미만 조회합니다. 조건은 모두 충족해야 하며 점수나 퍼센트로 순위를 매기지 않습니다. 표에는 공개 범위로 허용된 정보만 표시합니다.</p>
+  <p>현재 승인된 돌보미만 조회하며 공개 범위로 허용된 정보만 보여 줍니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
-    <p th:text="${unavailableMessage}">돌보미 검색을 준비 중입니다.</p>
+    <p th:text="${unavailableMessage}">지금은 돌보미를 검색할 수 없습니다. 잠시 후 다시 시도해 주세요.</p>
     <a th:href="@{/user/caregivers}" class="krds-btn medium secondary">다시 불러오기</a>
   </div>
   <section th:if="${unavailableMessage == null}" data-caregiver-search class="admin-consents"
@@ -21,7 +21,7 @@
         <p id="cs-snapshot-help" class="consent-notice">선택하면 사본의 돌봄 일정으로 일정 조건을 적용하고 잔여 요청 슬롯을 표시하며 매칭 요청에 사용합니다.</p></div>
 
       <h2 class="consent-section-title table-filters-heading">조회 조건</h2>
-      <div class="table-filter"><label for="cs-q">검색어 (식별자·자기소개·자격·경력)</label>
+      <div class="table-filter"><label for="cs-q">검색어 (자기소개·자격·경력)</label>
         <input id="cs-q" name="q" type="search" maxlength="100" class="krds-input medium"></div>
       <div class="table-filter"><label for="cs-region">활동 지역</label>
         <select id="cs-region" name="regionCode" class="krds-form-select medium"><option value="">전체</option></select></div>
@@ -39,20 +39,26 @@
         <input id="cs-end" name="careEndAt" type="datetime-local" class="krds-input medium"></div>
       <div class="table-filter"><div class="krds-form-check"><input id="cs-declared" name="declaredAvailable" type="checkbox"><label for="cs-declared">기간 전체를 가능 일정으로 등록한 돌보미만</label></div></div>
       <div class="table-filter"><div class="krds-form-check"><input id="cs-fav" name="favoriteOnly" type="checkbox"><label for="cs-fav">관심 돌보미만</label></div></div>
+      <div class="table-filter"><label for="cs-sort">정렬</label>
+        <select id="cs-sort" name="sortKey" class="krds-form-select medium"><option value="publishedAt,desc">최근 등록순</option><option value="rating,desc">만족도 높은순</option><option value="hourlyRate,asc">희망 시급 낮은순</option><option value="hourlyRate,desc">희망 시급 높은순</option><option value="availability,desc">가능 일정 등록 우선</option></select></div>
       <div class="table-filter"><label for="cs-size">페이지당 표시</label>
-        <select id="cs-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+        <select id="cs-size" name="size" class="krds-form-select medium"><option value="12">12명</option><option value="24">24명</option><option value="48">48명</option></select></div>
       <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
         <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
     </form>
-    <p>기간을 입력하면 불가 일정이 겹치거나 확정 일정이 겹치는 돌보미는 제외합니다. 가능 일정을 등록하지 않은 돌보미는 제외하지 않고 &quot;가능 일정 미등록&quot;으로 표시합니다. 공개 범위에 없는 항목은 조건으로 쓸 수 없습니다.</p>
+    <details class="caregiver-rules">
+      <summary>자세히 보기</summary>
+      <p>조건은 모두 충족한 돌보미만 보여 주며 점수나 퍼센트로 순위를 매기지 않습니다.</p>
+      <p>기간을 입력하면 불가 일정이나 확정 일정이 겹치는 돌보미는 제외합니다. 가능 일정을 등록하지 않은 돌보미는 제외하지 않습니다.</p>
+      <p>공개 범위에 없는 항목은 조건으로 쓸 수 없습니다.</p>
+    </details>
     <noscript><p class="consent-notice">돌보미를 조회하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
     <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
     <p data-sort-basis role="status" aria-live="polite"></p>
     <p data-slot-status role="status" aria-live="polite"></p>
     <p data-feedback role="status" aria-live="polite" tabindex="-1"></p>
-    <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="돌보미 검색 결과 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
-      <table class="tbl data" data-caregiver-table aria-busy="true"><caption>현재 승인된 돌보미 검색 결과</caption><thead></thead><tbody></tbody></table>
-    </div>
+    <h2 class="consent-section-title">검색 결과</h2>
+    <ul class="caregiver-cards" data-caregiver-cards aria-busy="true" aria-label="현재 승인된 돌보미 검색 결과"></ul>
     <nav class="krds-pagination" aria-label="검색 결과 페이지">
       <button type="button" class="page-navi prev" data-table-prev disabled>이전 페이지</button>
       <span class="page-links" data-table-page>아직 조회하지 않았습니다.</span>

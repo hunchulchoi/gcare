@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync,readFileSync } from 'node:fs';
 
 // Files owned by other work streams are not checked here; their owners rewrite the wording.
-const EXCLUDED=new Set(['caregiver-search.html','caregiver-search.js','match-requests.html','match-requests.js','caregiver-match-requests.html','caregiver-match-requests.js','fragments.html','home.html','workspace.html','care-demands.html','care-demands.js','children.html','record-form.js','admin-statistics.html','admin-statistics.js']);
+const EXCLUDED=new Set(['fragments.html','home.html','workspace.html','care-demands.html','care-demands.js','children.html','record-form.js','admin-statistics.html','admin-statistics.js']);
 const FORBIDDEN=['개발 가정','임시 기준','정책 미합의','미합의','준비 중','stage-','스테이지'];
 const sources=[['../src/main/frontend/','.js'],['../src/main/webapp/WEB-INF/templates/','.html'],['../src/main/java/kr/gcare/','.java']];
 const visible=(file,text)=>file.endsWith('.html')?text.replace(/<!--[\s\S]*?-->/g,''):text.replace(/\/\*[\s\S]*?\*\//g,'').replace(/(^|\s)\/\/.*$/gm,'$1');

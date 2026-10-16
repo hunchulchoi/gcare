@@ -5,14 +5,14 @@
 <main id="main" class="inner page-content" tabindex="-1">
   <nav th:replace="fragments :: breadcrumb('신청 내역')"></nav>
   <h1>신청 내역</h1>
-  <p>본인의 돌봄 신청과 현재 잔여 슬롯을 확인합니다. 요청 중인 신청은 취소할 수 있고, 요청 중이거나 승인된 신청은 이용자 확정을 할 수 있습니다.</p>
+  <p>내 돌봄 신청의 진행 상태를 확인하고 취소하거나 확정합니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
   <section th:if="${unavailableMessage == null}" data-match-requests class="admin-consents"
     th:attr="data-api-url=@{/api/match-requests},data-notes-url=@{/user/match-requests},data-login-url=@{/login}">
     <h2>나의 신청 목록</h2>
     <form data-table-filters class="table-filters">
-      <div class="table-filter"><label for="match-query">돌보미 식별자·신청 번호 검색</label>
-        <input id="match-query" name="q" type="search" maxlength="100" pattern="[A-Za-z0-9._@:\-]*" class="krds-input medium" placeholder="돌보미 식별자 또는 신청 번호"></div>
+      <div class="table-filter"><label for="match-query">신청 번호 검색</label>
+        <input id="match-query" name="q" type="search" maxlength="100" pattern="[A-Za-z0-9._@:\-]*" class="krds-input medium" placeholder="신청 번호"></div>
       <div class="table-filter"><label for="match-status">상태</label>
         <select id="match-status" name="status" class="krds-form-select medium"><option value="">전체</option><option value="REQUESTED">요청 중</option><option value="APPROVED">승인</option><option value="CONFIRMED">확정</option><option value="CANCELLED">취소</option></select></div>
       <div class="table-filter"><label for="match-from">돌봄 기간 시작일</label><input id="match-from" name="from" type="date" class="krds-input medium"></div>
@@ -21,12 +21,17 @@
       <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
         <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
     </form>
-    <p>기본 정렬은 신청 시각 내림차순이며 신청 시각·돌봄 시작 열 제목으로 정렬을 바꿀 수 있습니다. 기간 조건은 돌봄 시간이 선택한 기간과 겹치는 신청을 찾습니다. 잔여 슬롯은 같은 자녀·일정 기준이며 다른 신청으로 달라질 수 있습니다.</p>
+    <details class="match-rules">
+      <summary>자세히 보기</summary>
+      <p>기본 정렬은 신청일시 내림차순이며 신청일시·시작 일시 제목으로 정렬을 바꿀 수 있습니다.</p>
+      <p>기간 조건은 돌봄 시간이 선택한 기간과 겹치는 신청을 찾습니다.</p>
+      <p>잔여 슬롯은 같은 자녀·일정 기준이며 다른 신청으로 달라질 수 있습니다.</p>
+    </details>
     <p data-table-status role="status" aria-live="polite">조회 기능을 준비하고 있습니다.</p>
     <p data-table-feedback role="status" aria-live="polite" tabindex="-1"></p>
     <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="신청 내역 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
       <table data-match-table class="tbl data" aria-busy="true"><caption>본인 돌봄 신청 내역</caption>
-        <thead><tr><th scope="col" aria-sort="descending">신청 시각</th><th scope="col">돌보미 식별자</th><th scope="col">돌봄 시작</th><th scope="col">돌봄 종료</th><th scope="col">상태</th><th scope="col">확정 현황</th><th scope="col">활성 대상 / 최대</th><th scope="col">잔여 슬롯</th><th scope="col">관리</th></tr></thead><tbody></tbody>
+        <thead><tr><th scope="col" aria-sort="descending">신청일시</th><th scope="col">돌보미</th><th scope="col">시작 일시</th><th scope="col">종료 일시</th><th scope="col">진행 상태</th><th scope="col">확정 마감</th><th scope="col">양측 확정</th><th scope="col">활성/최대</th><th scope="col">잔여</th><th scope="col">관리</th></tr></thead><tbody></tbody>
       </table>
     </div>
     <nav class="krds-pagination" aria-label="신청 내역 페이지"><button type="button" data-table-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-table-page>아직 조회하지 않았습니다.</span><button type="button" data-table-next class="page-navi next" disabled>다음 페이지</button></nav>

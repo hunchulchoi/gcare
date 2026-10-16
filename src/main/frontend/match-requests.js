@@ -2,7 +2,8 @@
 import { formatTime } from './care-demand-snapshots.js';
 import { WORK_NOTE_MAX, WORK_NOTE_VISIBILITY, workNoteInputError } from './work-notes.js';
 import { showDemoNotification } from './demo-notification.js';
-import { fillColumnCell } from './table-cell.js';
+import { compactTime, fillColumnCell } from './table-cell.js';
+import { fillStatusCell } from './match-status.js';
 
 export const stateLabels = { REQUESTED: '요청 중', APPROVED: '승인', CONFIRMED: '확정', CANCELLED: '취소' };
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -171,6 +172,7 @@ export function matchErrorMessage(status, code) {
 }
 function validRow(row) {
   return !!row && uuidPattern.test(row.matchRequestId) && typeof row.caregiverId === 'string' && row.caregiverId.length <= 255
+    && (row.displayLabel == null || typeof row.displayLabel === 'string')
     && Object.prototype.hasOwnProperty.call(stateLabels, row.status)
     && Number.isSafeInteger(row.careStartAt) && Number.isSafeInteger(row.careEndAt) && row.careEndAt > row.careStartAt
     && !Number.isNaN(new Date(row.createdAt).getTime())
@@ -192,7 +194,7 @@ const confirmedCancelAction = {
 };
 const configs = {
   user: {
-    root: '[data-match-requests]', side: 'user', csrfOnList: false, idColumn: 'caregiverId', idHeader: '돌보미 식별자', empty: '조건에 맞는 신청 내역이 없습니다.',
+    root: '[data-match-requests]', side: 'user', csrfOnList: false, partyHeader: '돌보미', partyFallback: '돌보미', empty: '조건에 맞는 신청 내역이 없습니다.',
     actions: [
       { key: 'cancel', label: '신청 취소', path: 'cancel', eligible: row => row.status === 'REQUESTED', expect: 'CANCELLED',
         title: '이 신청을 취소할까요?', done: () => '신청을 취소했습니다.' },
@@ -201,7 +203,7 @@ const configs = {
     ],
   },
   caregiver: {
-    root: '[data-caregiver-match-requests]', side: 'caregiver', csrfOnList: true, idColumn: 'matchRequestId', idHeader: '신청 번호', empty: '조건에 맞는 받은 신청이 없습니다.',
+    root: '[data-caregiver-match-requests]', side: 'caregiver', csrfOnList: true, partyHeader: '이용자', partyFallback: '이용자', empty: '조건에 맞는 받은 신청이 없습니다.',
     actions: [
       { key: 'approve', label: '승인', path: 'approve', eligible: row => row.status === 'REQUESTED', expect: 'APPROVED',
         title: '이 신청을 승인할까요?', done: () => '신청을 승인했습니다.' },
@@ -241,15 +243,15 @@ function register(config, doc, dialog) {
   const next = root.querySelector('[data-table-next]');
   const pageLabel = root.querySelector('[data-table-page]');
   const columns = [
-    { accessorKey: 'createdAt', header: '신청 시각', meta: { format: formatTime, kind: 'time' } },
-    { accessorKey: config.idColumn, header: config.idHeader, enableSorting: false, meta: { kind: 'id' } },
-    { accessorKey: 'careStartAt', header: '돌봄 시작', meta: { format: formatTime, kind: 'time' } },
-    { accessorKey: 'careEndAt', header: '돌봄 종료', enableSorting: false, meta: { format: formatTime, kind: 'time' } },
-    { accessorKey: 'status', header: '상태', enableSorting: false, meta: { format: value => stateLabels[value] } },
+    { accessorKey: 'createdAt', header: '신청일시', meta: { format: compactTime, kind: 'time' } },
+    { accessorKey: 'displayLabel', header: config.partyHeader, enableSorting: false },
+    { accessorKey: 'careStartAt', header: '시작 일시', meta: { format: compactTime, kind: 'time' } },
+    { accessorKey: 'careEndAt', header: '종료 일시', enableSorting: false, meta: { format: compactTime, kind: 'time' } },
+    { accessorKey: 'status', header: '진행 상태', enableSorting: false },
     { id: 'deadline', header: '확정 마감', enableSorting: false },
-    { id: 'confirmation', header: '확정 현황', enableSorting: false },
-    { id: 'slots', header: '활성 대상 / 최대', enableSorting: false },
-    { accessorKey: 'remainingSlots', header: '잔여 슬롯', enableSorting: false },
+    { id: 'confirmation', header: '양측 확정', enableSorting: false },
+    { id: 'slots', header: '활성/최대', enableSorting: false },
+    { accessorKey: 'remainingSlots', header: '잔여', enableSorting: false },
     { id: 'actions', header: '관리', enableSorting: false },
   ];
   let filters = { q: '', status: '', from: '', to: '' };
@@ -300,6 +302,9 @@ function register(config, doc, dialog) {
     next.disabled = !idle || failed || !table.getCanNextPage();
     for (const button of body.querySelectorAll('button')) button.disabled = !idle || failed;
   }
+  function partyLabel(row) {
+    return typeof row.displayLabel === 'string' && row.displayLabel ? row.displayLabel : config.partyFallback;
+  }
   function cell(tr, text) {
     const td = doc.createElement('td');
     td.textContent = text;
@@ -320,7 +325,9 @@ function register(config, doc, dialog) {
       const tr = doc.createElement('tr');
       for (const column of table.getAllLeafColumns()) {
         if (column.id === 'confirmation') cell(tr, confirmationLabel(row));
-        else if (column.id === 'deadline') cell(tr, row.status === 'APPROVED' && row.confirmDeadlineAt ? formatTime(row.confirmDeadlineAt) : '-');
+        else if (column.id === 'deadline') cell(tr, row.status === 'APPROVED' && row.confirmDeadlineAt ? compactTime(row.confirmDeadlineAt) : '-').className = 'cell-date';
+        else if (column.id === 'displayLabel') cell(tr, partyLabel(row));
+        else if (column.id === 'status') fillStatusCell(doc, cell(tr, ''), row);
         else if (column.id === 'slots') cell(tr, `${row.activeCount} / ${row.max}`);
         else if (column.id === 'actions') {
           const td = doc.createElement('td');
@@ -333,7 +340,7 @@ function register(config, doc, dialog) {
             button.dataset.matchAction = action.key;
             button.dataset.id = row.matchRequestId;
             button.textContent = action.label;
-            button.setAttribute('aria-label', `${row.caregiverId} ${formatTime(row.careStartAt)} 신청 ${action.label}`);
+            button.setAttribute('aria-label', `${partyLabel(row)} ${compactTime(row.careStartAt)} 신청 ${action.label}`);
             td.append(button);
           }
           if (root.dataset.notesUrl) {
@@ -341,7 +348,7 @@ function register(config, doc, dialog) {
             link.className = 'krds-btn small secondary';
             link.href = `${root.dataset.notesUrl}/${encodeURIComponent(row.matchRequestId)}/work-notes`;
             link.textContent = '업무 기록';
-            link.setAttribute('aria-label', `${row.caregiverId} ${formatTime(row.careStartAt)} 신청 업무 기록`);
+            link.setAttribute('aria-label', `${partyLabel(row)} ${compactTime(row.careStartAt)} 신청 업무 기록`);
             td.append(link);
           }
           tr.append(td);

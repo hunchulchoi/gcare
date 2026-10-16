@@ -239,12 +239,12 @@ test('search is debounced, filters refetch at once, and a late older response ca
     assert.equal(calls.length, 3, 'status change fetches immediately');
     assert.equal(new URL(calls[2].url, 'http://x').searchParams.get('status'), 'APPROVED');
     assert.equal(calls[1].options.signal.aborted, true, 'the superseded request is aborted');
-    gates[2].resolve(page([row(2, { status: 'APPROVED' })]));
+    gates[2].resolve(page([row(2, { status: 'APPROVED', displayLabel: '김○○ 돌보미' })]));
     await tick();
     gates[1].resolve(page([row(1)]));
     await tick();
     assert.deepEqual(f.buttons().map(button => button.dataset.matchAction), ['confirm']);
-    assert.match(f.body.children[0].children[1].textContent, /cg-2/);
+    assert.match(f.body.children[0].children[1].textContent, /김○○ 돌보미/);
     release();
   });
 });
@@ -565,4 +565,66 @@ test('the deadline column shows the confirmation deadline only for approved requ
     assert.equal(cells[2][5], '-');
     release();
   });
+});
+
+const cellsOf = f => f.body.children.map(tr => tr.children);
+const flat = node => [node.textContent, ...(node.children || []).map(flat)].join(' ');
+
+test('rows show the masked display label, never the raw member id, and the user sees the caregiver label', async () => {
+  const f = fixture('user');
+  await withFetch(async () => page([row(1, { displayLabel: '김○○ 돌보미' }), row(2)]), async () => {
+    const release = registerMatchRequests(f.doc, dialogOf([]));
+    await tick();
+    const rows = cellsOf(f);
+    assert.equal(rows[0][1].textContent, '김○○ 돌보미');
+    assert.equal(rows[1][1].textContent, '돌보미', 'a missing label never falls back to the raw id');
+    assert.doesNotMatch(f.body.children.map(tr => flat(tr)).join(' '), /cg-\d/);
+    for (const button of f.buttons()) assert.doesNotMatch(button.attrs['aria-label'], /cg-\d/);
+    assert.match(f.buttons()[0].attrs['aria-label'], /김○○ 돌보미/);
+    release();
+  });
+});
+
+test('the caregiver inbox labels the other party as the user', async () => {
+  const f = fixture('caregiver');
+  await withFetch(async () => page([row(1, { displayLabel: '박○○ 이용자' }), row(2)]), async () => {
+    const release = registerCaregiverMatchRequests(f.doc, dialogOf([]));
+    await tick();
+    const rows = cellsOf(f);
+    assert.equal(rows[0][1].textContent, '박○○ 이용자');
+    assert.equal(rows[1][1].textContent, '이용자');
+    release();
+  });
+});
+
+test('the status column shows a badge with a progress list and dates are compact without seconds', async () => {
+  const f = fixture('user');
+  await withFetch(async () => page([row(1, { status: 'APPROVED', createdAt: Date.UTC(2026, 9, 20, 1, 2, 3) }), row(2, { status: 'CANCELLED', cancelCause: 'CAREGIVER_DECLINED' })]), async () => {
+    const release = registerMatchRequests(f.doc, dialogOf([]));
+    await tick();
+    const rows = cellsOf(f);
+    const [badge, steps] = rows[0][4].children;
+    assert.equal(badge.className, 'krds-badge bg-light-warning');
+    assert.equal(badge.textContent, '승인');
+    assert.equal(steps.children.filter(li => li.className.includes('is-current')).length, 1);
+    assert.equal(rows[1][4].children[0].textContent, '거절');
+    assert.equal(rows[0][0].textContent, '2026-10-20 10:02');
+    assert.equal(rows[0][0].className, 'cell-date');
+    release();
+  });
+});
+
+test('templates use short headers, one-line explanations and a disclosure for rule details', () => {
+  for (const template of [userTemplate, caregiverTemplate]) {
+    const head = template.match(/<thead>.*<\/thead>/s)[0];
+    assert.doesNotMatch(head, /식별자|신청 번호|활성 대상|돌봄 시작|돌봄 종료|확정 현황<|잔여 슬롯/);
+    assert.match(head, /<th scope="col" aria-sort="descending">신청일시<\/th>/);
+    assert.match(template, /<details[^>]*>\s*<summary>자세히 보기<\/summary>/);
+    const intro = template.match(/<h1>[^<]*<\/h1>\s*<p>([^<]*)<\/p>/)[1];
+    assert.ok(intro.length <= 60, `intro too long (${intro.length}): ${intro}`);
+    assert.doesNotMatch(template, /기본 정렬은 신청 시각 내림차순이며 신청 시각·돌봄 시작 열 제목으로/);
+  }
+  assert.match(userTemplate, /<th scope="col">돌보미<\/th>/);
+  assert.match(caregiverTemplate, /<th scope="col">이용자<\/th>/);
+  assert.doesNotMatch(userTemplate + caregiverTemplate, /돌보미 식별자/);
 });

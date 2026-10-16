@@ -128,6 +128,28 @@ public class MatchRequestApiTest {
         jdbc.update("delete from gcare_demand_child");
         code(request(user,snapshot(a,b),"caregiver-next",409),"MATCH_LIMIT_REACHED");
     }
+    private void account(String login,String memberId,String name,String role) {
+        jdbc.update("insert into gcare_local_account (login_id,member_id,display_name,password_hash,enabled,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            login,memberId,name,"x",true,new Timestamp(1000),new Timestamp(1000));
+        jdbc.update("insert into gcare_local_account_role (login_id,member_role) values(?,?)",login,role);
+    }
+    @Test public void listsShowMaskedNamesInsteadOfMemberIds() throws Exception {
+        account("lbl-user","match-owner","박민수","USER");account("lbl-cg","label-cg-a","김철수","CAREGIVER");
+        String snapshot=snapshot(child());create(snapshot,"label-cg-a");create(snapshot,"label-cg-b");
+        try {
+            String own=mvc.perform(get("/api/match-requests").with(authentication(user))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            List<String> labels=new ArrayList<>();for(JsonNode item:json.readTree(own).get("items"))labels.add(item.get("displayLabel").asText());
+            assertTrue(labels.toString(),labels.contains("김○○ 돌보미"));
+            for(String label:labels)assertTrue(label,label.equals("김○○ 돌보미")||label.matches("돌보미 \\d+"));
+            assertFalse(own.contains("김철수"));
+            JsonNode inbox=received(caregiver("label-cg-a"),0,20);
+            assertEquals("박○○ 이용자",inbox.get("items").get(0).get("displayLabel").asText());
+            assertFalse(inbox.toString().contains("박민수"));assertFalse(inbox.toString().contains("match-owner"));
+            assertEquals("박○○ 이용자",received(caregiver("label-cg-b"),0,20).get("items").get(0).get("displayLabel").asText());
+            jdbc.update("delete from gcare_local_account_role");jdbc.update("delete from gcare_local_account");
+            assertEquals("이용자 1",received(caregiver("label-cg-b"),0,20).get("items").get(0).get("displayLabel").asText());
+        } finally {jdbc.update("delete from gcare_local_account_role");jdbc.update("delete from gcare_local_account");}
+    }
     @Test public void ownListIsPagedAndDoesNotExposePayloads() throws Exception {
         String snapshot=snapshot(child());create(snapshot,"caregiver-a");create(snapshot,"caregiver-b");
         MvcResult r=mvc.perform(get("/api/match-requests").param("size","1").with(authentication(user)))
@@ -411,7 +433,7 @@ public class MatchRequestApiTest {
         JsonNode page=received(actor,0,1);assertEquals(2,page.get("total").asInt());assertEquals(1,page.get("items").size());
         JsonNode item=page.get("items").get(0);assertEquals(second,item.get("matchRequestId").asText());slots(item,3,0);
         Set<String> fields=new HashSet<>();item.fieldNames().forEachRemaining(fields::add);
-        assertEquals(new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","userConfirmed","caregiverConfirmed","confirmDeadlineAt","max","activeCount","remainingSlots","reportRegistered")),fields);
+        assertEquals(new HashSet<>(Arrays.asList("matchRequestId","demandSnapshotId","caregiverId","status","careStartAt","careEndAt","createdAt","demandId","updatedAt","cancelCause","userConfirmed","caregiverConfirmed","confirmDeadlineAt","displayLabel","max","activeCount","remainingSlots","reportRegistered")),fields);
         assertFalse(item.get("reportRegistered").asBoolean());
         item=received(actor,1,1).get("items").get(0);assertEquals(first,item.get("matchRequestId").asText());slots(item,2,1);
         assertEquals(0,received(actor,2,1).get("items").size());assertEquals(0,received(caregiver("caregiver-empty"),0,20).get("total").asInt());

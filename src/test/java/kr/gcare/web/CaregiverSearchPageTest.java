@@ -52,7 +52,7 @@ public class CaregiverSearchPageTest {
             .andExpect(content().string(containsString("csrf-token")))
             .andExpect(content().string(containsString("integrity=")))
             .andExpect(content().string(containsString("@tanstack/table-core@8.21.3")))
-            .andExpect(content().string(containsString("data-caregiver-table")))
+            .andExpect(content().string(containsString("data-caregiver-cards")))
             .andExpect(content().string(not(containsString("hx-confirm"))))
             .andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm("))))

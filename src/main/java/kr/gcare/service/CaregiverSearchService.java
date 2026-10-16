@@ -41,6 +41,7 @@ public class CaregiverSearchService {
     private final ConsentService consents;
     private final FavoriteCaregiverRepository favorites;
     private final SatisfactionAggregateService satisfaction;
+    @org.springframework.beans.factory.annotation.Autowired private MemberLabels labels;
     private final ObjectMapper json=new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     public CaregiverSearchService(CaregiverApprovalService approval,CaregiverProfilePublicRepository publications,CaregiverSearchRepository availability,
             MatchRequestRepository matches,ProfileVisibilityRepository rules,SensitiveFieldCipher cipher,AccessPolicy access,ConsentService consents,FavoriteCaregiverRepository favorites,SatisfactionAggregateService satisfaction) {
@@ -100,8 +101,11 @@ public class CaregiverSearchService {
         List<Map<String,Object>> items=new ArrayList<>();
         List<Row> pageRows=rows.subList(Math.min(rows.size(),page*size),Math.min(rows.size(),page*size+size));
         attachSatisfaction(pageRows);
+        List<String> pageIds=new ArrayList<>();for(Row row:pageRows)pageIds.add(row.id);
+        Map<String,String> names=labels.names(pageIds);int ordinal=page*size;
         for(Row row:pageRows) {
-            Map<String,Object> item=new LinkedHashMap<>();item.put("caregiverId",row.id);item.put("publishedAt",row.publishedAt.getTime());
+            ordinal++;
+            Map<String,Object> item=new LinkedHashMap<>();item.put("caregiverId",row.id);item.put("displayLabel",MemberLabels.label(names.get(row.id),"돌보미",ordinal));item.put("publishedAt",row.publishedAt.getTime());
             item.put("fields",row.fields);Map<String,Object> badge=new LinkedHashMap<>();badge.put("validUntil",row.validUntil);item.put("approval",badge);
             item.put("availability",row.availability);item.put("favorite",saved.contains(row.id));item.put("satisfaction",row.satisfaction.toView());if(demandSlots!=null)item.put("alreadyRequested",requested.contains(row.id));
             items.add(item);
@@ -176,7 +180,7 @@ public class CaregiverSearchService {
             :"hourlyRate".equals(field)?"희망 시급 "+(descending?"높은순":"낮은순")+" (시급 미공개 인력은 마지막)"
             :"rating".equals(field)?"평균 만족도 "+(descending?"높은순":"낮은순")+" (후기 부족으로 평균이 없는 인력은 마지막)"
             :"조회 기간 전체를 활동 가능 일정으로 등록한 인력 "+(descending?"우선":"나중");
-        basis.put("description",description+", 동률은 돌보미 식별자 오름차순");return basis;
+        basis.put("description",description+", 동률은 항상 같은 순서로 표시");return basis;
     }
 
     /** Remaining request slots for the snapshot, using the same rule as match request creation: up to 3 active caregivers per child and schedule, none after a confirmation. */
