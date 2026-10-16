@@ -29,12 +29,39 @@ export function formatDemandTime(value) {
   const pad = (number, length = 2) => String(number).padStart(length, '0');
   return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 }
+const pad2 = number => String(number).padStart(2, '0');
+const monthDay = date => `${date.getMonth() + 1}월 ${date.getDate()}일`;
+const clock = date => `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+
+/**
+ * Card text for one demand: title = care type label and date range, meta = region label, name = care type and start day
+ * (the accessible name of the 수정 button). Times use the viewer's time zone. The server renders the same text
+ * (CareDemandCards.java) so the list does not change when it is refreshed.
+ */
+export function demandCard(record) {
+  const type = record.careType ? codeLabel('careType', record.careType) : '돌봄 유형 미입력';
+  const start = record.careStartAt == null ? null : new Date(record.careStartAt);
+  const end = record.careEndAt == null ? null : new Date(record.careEndAt);
+  let range = '일정 미입력';
+  if (start && end) {
+    range = monthDay(start) === monthDay(end) && start.getFullYear() === end.getFullYear()
+      ? `${monthDay(start)} ${clock(start)}–${clock(end)}`
+      : `${monthDay(start)} ${clock(start)} – ${monthDay(end)} ${clock(end)}`;
+  } else if (start) range = `${monthDay(start)} ${clock(start)} 시작`;
+  else if (end) range = `${monthDay(end)} ${clock(end)} 종료`;
+  return {
+    title: `${type} · ${range}`,
+    meta: record.regionCode ? codeLabel('region', record.regionCode) : '지역 미입력',
+    name: start ? `${type} ${monthDay(start)}` : type,
+  };
+}
+
 const messages = {
   REQUIRED_CONSENT_MISSING: '필수 동의를 확인해 주세요.',
   ADDRESS_CONSENT_MISSING: '주소 수집·이용 동의를 확인해 주세요.',
-  ADDRESS_CONSENT_POLICY_UNAVAILABLE: '주소 입력 서비스를 준비 중입니다.',
-  DEMAND_FORM_POLICY_UNAVAILABLE: '작성완료 기준을 준비 중입니다. 임시저장을 이용해 주세요.',
-  DEMAND_DELETION_POLICY_UNAVAILABLE: '삭제 기준을 준비 중입니다.',
+  ADDRESS_CONSENT_POLICY_UNAVAILABLE: '주소 입력은 운영 정책이 확정되면 이용할 수 있습니다.',
+  DEMAND_FORM_POLICY_UNAVAILABLE: '작성완료는 운영 정책이 확정되면 이용할 수 있습니다. 임시저장을 이용해 주세요.',
+  DEMAND_DELETION_POLICY_UNAVAILABLE: '삭제는 운영 정책이 확정되면 이용할 수 있습니다.',
   INVALID_DEMAND_TIME: '돌봄 시작·종료 시각을 확인해 주세요.',
   INVALID_COMPLETE_DEMAND: '일정·아이 선택·동시돌봄 여부를 확인해 주세요.',
   CHILD_NOT_COMPLETE: '선택한 아이정보를 먼저 작성완료해 주세요.',
@@ -50,9 +77,8 @@ export function registerCareDemands(doc, dialog) {
   root.querySelector('[data-demand-time-zone]').textContent = `입력 시각은 기기 시간대(${Intl.DateTimeFormat().resolvedOptions().timeZone})를 기준으로 표시합니다.`;
   return registerRecordForm(doc, dialog, {
     fields, sensitiveFields: ['addressDetail'], label: '돌봄 수요', prefix: 'demand', idKey: 'demandId', messages,
-    card: (record, index) => ({ title: `돌봄 수요 ${index + 1}`,
-      meta: `${record.careType ? codeLabel('careType', record.careType) : '유형 미입력'} · ${record.regionCode ? codeLabel('region', record.regionCode) : '지역 미입력'}` }),
-    cardName: title => `${title} `,
+    card: record => demandCard(record),
+    cardName: (title, info) => `${info.name} `,
     cardExtra(record, manager) {
       const link = doc.createElement('a');
       link.className = 'krds-btn small tertiary'; link.textContent = '사본 이력';

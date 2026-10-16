@@ -48,6 +48,18 @@ public class DashboardPageTest {
             .andExpect(content().string(not(containsString("심사 대기 제출본"))));
     }
 
+    @Test public void bandPointsAtTheNextStepAndEmptyStatusCardsStayCompact() throws Exception {
+        String user = mvc.perform(get("/user").with(authentication(member("dash-next-user", "김보호", MemberRole.USER))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(user.contains("class=\"krds-btn medium primary dashboard-next\""));
+        assertTrue(user.contains("href=\"/user/children\""));
+        assertTrue(user.contains("다음 할 일: 아이정보 등록"));
+        assertTrue(user.contains("class=\"is-empty\""));
+        mvc.perform(get("/caregiver").with(authentication(member("dash-next-cg", "돌보미", MemberRole.CAREGIVER))))
+            .andExpect(content().string(containsString("다음 할 일: 프로필 심사 상태 확인")))
+            .andExpect(content().string(containsString("href=\"/caregiver/profile\" class=\"krds-btn medium primary dashboard-next\"")));
+    }
+
     @Test public void caregiverAndAdminHomesShowTheirOwnCards() throws Exception {
         mvc.perform(get("/caregiver").with(authentication(member("dash-page-cg", "돌보미", MemberRole.CAREGIVER))))
             .andExpect(status().isOk()).andExpect(content().string(containsString("프로필 심사 상태")))

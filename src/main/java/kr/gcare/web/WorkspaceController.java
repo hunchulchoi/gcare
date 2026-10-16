@@ -43,23 +43,14 @@ public class WorkspaceController {
         model.addAttribute("memberName", principal.getDisplayName());
         List<Map<String, Object>> cards = statusCards(role, principal.getMemberId());
         model.addAttribute("statusCards", cards);
-        model.addAttribute("pendingSummary", pendingSummary(cards));
+        model.addAttribute("pendingSummary", DashboardGuide.summary(role, cards));
+        model.addAttribute("nextStep", DashboardGuide.nextStep(role, cards, navigation.linksFor(role)));
         model.addAttribute("steps", navigation.stepsFor(role));
         model.addAttribute("groups", navigation.groupsFor(role));
         model.addAttribute("menus", navigation.menusFor(role));
         model.addAttribute("childManagement", role == MemberRole.USER);
         model.addAttribute("menuLinks", navigation.linksFor(role));
         return "workspace";
-    }
-
-    /** One line naming the first card that needs action; null when there are no cards to judge from. */
-    private String pendingSummary(List<Map<String, Object>> cards) {
-        if (cards.isEmpty()) return null;
-        List<Map<String, Object>> pending = new ArrayList<>();
-        for (Map<String, Object> card : cards) if (Boolean.TRUE.equals(card.get("attention"))) pending.add(card);
-        if (pending.isEmpty()) return "지금 처리할 일이 없습니다.";
-        Map<String, Object> first = pending.get(0);
-        return "지금 처리할 일: " + first.get("label") + " " + first.get("value") + (pending.size() > 1 ? " 외 " + (pending.size() - 1) + "개" : "");
     }
 
     /** Status cards with the page each one links to; empty when persistence is not available or the lookup fails. */

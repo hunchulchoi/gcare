@@ -337,6 +337,23 @@ public class CareDemandApiTest {
             assertFalse(result.getResponse().getContentAsString().contains("secret-"));
         }
     }
+    @Test public void demandCardsShowCareTypeLabelAndDateRangeInsteadOfRunningNumbersOrRawCodes() throws Exception {
+        mvc.perform(get("/user/care-demands").with(authentication(user))).andExpect(status().isOk())
+            .andExpect(content().string(containsString("class=\"empty-state\"")))
+            .andExpect(content().string(containsString("등록된 수요가 없습니다.")));
+        mvc.perform(post("/api/care-demands").with(authentication(user)).with(csrf())
+            .header("Idempotency-Key",UUID.randomUUID().toString()).contentType("application/json")
+            .content(payload(-1).replace("test-type","AFTER_SCHOOL").replace("test-region","SEOUL-GN")))
+            .andExpect(status().isCreated());
+        mvc.perform(get("/user/care-demands").with(authentication(user))).andExpect(status().isOk())
+            .andExpect(content().string(containsString("방과후 돌봄 · 1월 1일 09:00–10:00")))
+            .andExpect(content().string(containsString("서울 강남구")))
+            .andExpect(content().string(containsString("방과후 돌봄 1월 1일 ")))
+            .andExpect(content().string(not(containsString("돌봄 수요 1"))))
+            .andExpect(content().string(not(containsString("AFTER_SCHOOL"))))
+            .andExpect(content().string(not(containsString("SEOUL-GN"))))
+            .andExpect(content().string(not(containsString("class=\"empty-state\""))));
+    }
     @Test public void demandPageAndPolicyExposeSafeFormMetadata() throws Exception {
         mvc.perform(get("/user/care-demands").with(authentication(user))).andExpect(status().isOk())
             .andExpect(content().string(containsString("data-demand-manager")))

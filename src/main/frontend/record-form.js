@@ -1,3 +1,5 @@
+import { emptyStateNode } from './empty-state.js';
+
 export function registerRecordForm(doc, dialog, spec) {
   const { fields, sensitiveFields, label, prefix, messages } = spec;
   const selector = name => '[data-' + prefix + '-' + name + ']';
@@ -53,8 +55,8 @@ export function registerRecordForm(doc, dialog, spec) {
     archive.disabled = locked || !recordId || !policy.archiveAvailable;
     part('sensitive-notice').hidden = policy.sensitiveAllowed;
     part('policy-notice').textContent = !policy.completeAvailable
-      ? '작성완료 기준을 준비 중입니다. 임시저장은 이용할 수 있습니다.'
-      : recordId && !policy.archiveAvailable ? '현재 삭제 기준을 준비 중입니다.' : '';
+      ? '작성완료는 운영 정책이 확정되면 이용할 수 있습니다. 임시저장은 이용할 수 있습니다.'
+      : recordId && !policy.archiveAvailable ? '삭제는 운영 정책이 확정되면 이용할 수 있습니다.' : '';
     for (const label of modal.querySelectorAll('[data-required-for]')) {
       label.textContent = policy.requiredFields.includes(label.dataset.requiredFor) ? '(작성완료 시 필수)' : '';
     }
@@ -103,7 +105,7 @@ export function registerRecordForm(doc, dialog, spec) {
       const actions = make('div', 'record-card-actions');
       const button = make('button', 'krds-btn small secondary');
       button.setAttribute('type', 'button'); button.setAttribute('data-' + prefix + '-id', id);
-      button.append(make('span', 'sr-only', spec.cardName(info.title)), make('span', 'record-action-text', '수정'));
+      button.append(make('span', 'sr-only', spec.cardName(info.title, info)), make('span', 'record-action-text', '수정'));
       button.disabled = needsReload;
       if (id === loadingId) paintLoading(button, true);
       actions.append(button);
@@ -111,7 +113,11 @@ export function registerRecordForm(doc, dialog, spec) {
       if (extra) actions.append(extra);
       li.append(body, actions); list.append(li);
     });
-    if (!records.length) list.append(make('li', 'record-card-empty', '등록된 ' + label + '가 없습니다.'));
+    if (!records.length) {
+      const empty = make('li', 'record-card-empty');
+      empty.append(emptyStateNode(doc, { icon: prefix, message: '등록된 ' + label + '가 없습니다.' }));
+      list.append(empty);
+    }
   }
 
   const focusable = () => [...modal.querySelectorAll('button, input, select, textarea, a')].filter(node =>
