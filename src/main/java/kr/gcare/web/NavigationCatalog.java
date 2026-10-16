@@ -20,6 +20,7 @@ public class NavigationCatalog {
     private final Map<MemberRole, List<String[]>> headerGroups = new EnumMap<>(MemberRole.class);
     private final Map<MemberRole, List<String>> steps = new EnumMap<>(MemberRole.class);
     private final Map<String, String> descriptions = new LinkedHashMap<>();
+    private final Map<String, String> icons = new LinkedHashMap<>();
 
     @Autowired public NavigationCatalog(AccessPolicy policy) {
         this.policy = policy;
@@ -78,6 +79,16 @@ public class NavigationCatalog {
             {"운영 통계·엑셀", "운영 지표를 조회하고 CSV로 내려받습니다."},
             {"동의 이력", "회원별 동의 현재 상태와 변경 이력을 조회합니다."}};
         for (String[] entry : text) descriptions.put(entry[0], entry[1]);
+        // Decorative icon key per menu name; the icons template draws each key.
+        String[][] iconKeys = {
+            {"동의 관리", "consent"}, {"동의 이력", "consent"}, {"아이정보 관리", "child"}, {"돌봄 수요 관리", "demand"}, {"돌보미 찾기", "search"},
+            {"관심 돌보미", "heart"}, {"신청 내역", "list"}, {"만족도·후기", "star"}, {"바우처 청구", "card"}, {"바우처 청구 현황", "card"},
+            {"입금계좌 관리", "bank"}, {"프로필·심사", "profile"}, {"증빙 관리", "file"}, {"일정 캘린더", "calendar"}, {"돌보미 일정", "calendar"},
+            {"받은 신청", "bell"}, {"활동 실적", "clipboard"}, {"돌보미 심사", "shield"}, {"심사 기준·공개 범위", "shield"}, {"프로필 공개 범위", "shield"},
+            {"돌보미 현황", "people"}, {"수요자 현황", "people"}, {"심사 만료자", "calendar"}, {"매칭 내역", "list"}, {"활동 실적·만족도·후기", "star"},
+            {"바우처 지원 분류·금액규칙", "card"}, {"지원 대상자 명단", "people"}, {"발송 템플릿 작성본", "mail"}, {"발송 업무 이벤트", "bell"},
+            {"알림 발송 이력", "mail"}, {"운영 통계·엑셀", "chart"}};
+        for (String[] entry : iconKeys) icons.put(entry[0], entry[1]);
     }
 
     public Map<String,String> linksFor(MemberRole role) {
@@ -163,10 +174,15 @@ public class NavigationCatalog {
             String path=links.get(name);
             if(path==null)continue;
             Map<String,String> item=new LinkedHashMap<>();
-            item.put("label",name);item.put("path",path);item.put("description",descriptions.getOrDefault(name,""));
+            item.put("label",name);item.put("path",path);item.put("description",descriptions.getOrDefault(name,""));item.put("icon",iconFor(name));
             items.add(Collections.unmodifiableMap(item));
         }
         return Collections.unmodifiableList(items);
+    }
+
+    /** Decorative icon key for a menu name; a generic one when the name has none. */
+    public String iconFor(String menu){
+        return icons.getOrDefault(menu,"list");
     }
 
     public List<String> menusFor(MemberRole role) {

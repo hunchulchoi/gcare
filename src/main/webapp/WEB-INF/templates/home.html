@@ -7,12 +7,44 @@
   <section class="home-hero" aria-labelledby="home-title">
     <img class="home-hero-photo" th:src="@{/assets/images/home-care-moment.jpg}" alt="" width="1672" height="941" fetchpriority="high" decoding="async">
     <div class="inner page-content home-hero-content" data-reveal>
-      <h1 id="home-title">안심할 수 있는 돌봄,<br>함께하는 일상</h1>
-      <p>아이를 위한 돌봄과<br>퇴직공무원 돌보미를 연결합니다.</p>
-      <div class="home-hero-actions">
-        <a th:href="@{/login}" class="krds-btn large primary">로그인</a>
-        <a href="#service-guide" class="krds-btn large tertiary">이용 안내 보기</a>
+      <div class="home-hero-copy">
+        <h1 id="home-title">안심할 수 있는 돌봄,<br>함께하는 일상</h1>
+        <p>아이를 위한 돌봄과<br>퇴직공무원 돌보미를 연결합니다.</p>
+        <div class="home-hero-actions">
+          <a th:href="@{/login}" class="krds-btn large primary">로그인</a>
+          <a href="#service-guide" class="krds-btn large tertiary">이용 안내 보기</a>
+        </div>
       </div>
+      <section class="home-login" aria-labelledby="home-login-title">
+        <h2 id="home-login-title"><span class="home-login-icon"><th:block th:replace="icons :: icon('login')"></th:block></span> 로그인</h2>
+        <p>로그인하시면 필요한 서비스를 바로 확인할 수 있습니다.</p>
+        <a th:href="@{/login}" class="krds-btn large primary">로그인</a>
+        <ul>
+          <li>시연용 데모 계정으로 역할별 화면을 체험할 수 있습니다.</li>
+          <li>이용자·돌보미·관리자 화면을 각각 둘러볼 수 있습니다.</li>
+        </ul>
+      </section>
+
+  <div class="home-notice" role="note">
+    <div class="inner">
+      <strong class="home-notice-label">알림</strong>
+      <p>시연용 데모 누리집입니다. 화면의 데이터는 모두 가상의 자료입니다.</p>
+    </div>
+  </div>
+
+  <section class="home-quick" aria-labelledby="home-quick-title">
+    <div class="inner home-section">
+      <h2 id="home-quick-title" data-reveal>자주 찾는 서비스</h2>
+      <ul class="quick-tiles" data-reveal>
+        <li><a th:href="@{/login}" class="quick-tile"><span class="quick-icon"><th:block th:replace="icons :: icon('search')"></th:block></span><span class="quick-label">돌보미 찾기</span></a></li>
+        <li><a th:href="@{/login}" class="quick-tile"><span class="quick-icon"><th:block th:replace="icons :: icon('demand')"></th:block></span><span class="quick-label">돌봄 수요 등록</span></a></li>
+        <li><a th:href="@{/login}" class="quick-tile"><span class="quick-icon"><th:block th:replace="icons :: icon('list')"></th:block></span><span class="quick-label">신청 내역</span></a></li>
+        <li><a th:href="@{/login}" class="quick-tile"><span class="quick-icon"><th:block th:replace="icons :: icon('star')"></th:block></span><span class="quick-label">만족도·후기</span></a></li>
+        <li><a th:href="@{/login}" class="quick-tile"><span class="quick-icon"><th:block th:replace="icons :: icon('profile')"></th:block></span><span class="quick-label">돌보미 활동 등록</span></a></li>
+        <li><a href="#service-guide" class="quick-tile"><span class="quick-icon"><th:block th:replace="icons :: icon('guide')"></th:block></span><span class="quick-label">이용 안내</span></a></li>
+      </ul>
+    </div>
+  </section>
     </div>
   </section>
 
@@ -22,14 +54,17 @@
       <p class="home-lead" data-reveal>돌봄이 필요한 가정과 서류 심사를 마친 퇴직공무원 돌보미를 한곳에서 연결하고, 신청부터 이용 후 기록까지 함께 관리합니다.</p>
       <ul class="home-cards" data-reveal>
         <li>
+          <span class="card-icon"><th:block th:replace="icons :: icon('shield')"></th:block></span>
           <h3>심사를 마친 돌보미 찾기</h3>
           <p>자격·경력 증빙 심사에서 승인되고 활동 중인 돌보미만 검색됩니다. 지역, 돌봄 유형, 가능한 일정으로 찾아볼 수 있습니다.</p>
         </li>
         <li>
+          <span class="card-icon"><th:block th:replace="icons :: icon('list')"></th:block></span>
           <h3>요청부터 확정까지 한눈에</h3>
           <p>돌봄 수요를 등록하고 돌보미에게 요청합니다. 같은 자녀·같은 일정은 확정 전까지 최대 3명에게 요청할 수 있고, 진행 상태를 신청 내역에서 확인합니다.</p>
         </li>
         <li>
+          <span class="card-icon"><th:block th:replace="icons :: icon('star')"></th:block></span>
           <h3>이용 후 기록과 후기</h3>
           <p>돌봄이 끝나면 돌보미는 활동 실적을, 이용자는 만족도와 후기를 남깁니다. 이 기록은 이후 이용 내역 확인에 활용됩니다.</p>
         </li>
@@ -122,14 +157,17 @@
       <h2 id="home-trust-title" data-reveal>안심하고 이용할 수 있도록</h2>
       <ul class="home-cards" data-reveal>
         <li>
+          <span class="card-icon"><th:block th:replace="icons :: icon('consent')"></th:block></span>
           <h3>정보 공개 범위 제한</h3>
           <p>상세주소와 아이의 민감정보는 해당 매칭에서 최종 확정된 돌보미에게만 공개됩니다.</p>
         </li>
         <li>
+          <span class="card-icon"><th:block th:replace="icons :: icon('file')"></th:block></span>
           <h3>동의는 언제든 확인</h3>
           <p>동의한 항목과 변경 이력을 내 정보의 동의 관리에서 확인할 수 있습니다.</p>
         </li>
         <li>
+          <span class="card-icon"><th:block th:replace="icons :: icon('clipboard')"></th:block></span>
           <h3>관리자 심사와 기록</h3>
           <p>돌보미 승인과 매칭 진행 내역은 관리자가 확인하고, 상태 변경 이력이 남습니다.</p>
         </li>
