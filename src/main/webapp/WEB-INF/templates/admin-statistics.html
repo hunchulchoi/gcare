@@ -26,18 +26,23 @@
       </div>
     </form>
     <p data-statistics-status role="status" aria-live="polite" tabindex="-1">통계를 불러오는 중입니다.</p>
+    <h2>핵심 지표</h2>
+    <ul class="stat-kpis" data-statistics-kpis aria-label="핵심 지표" aria-busy="true"></ul>
     <h2>요약</h2>
     <ul class="stat-cards" data-statistics-cards aria-label="운영 통계 요약" aria-busy="true"></ul>
     <h2>분포</h2>
     <p>분포의 수요 수는 구간·항목마다 중복 없이 센 값이라 항목을 더하면 전체 수요 수와 다를 수 있습니다(시간대는 돌봄 시작 시각 2시간 단위, 한국 시간).</p>
+    <div class="chart-block" data-statistics-chart="region" aria-label="지역별 분포 차트" aria-busy="true"></div>
     <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="지역별 분포 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
       <table data-statistics-table="region" class="tbl data" aria-busy="true"><caption>지역별 분포</caption>
         <thead><tr><th scope="col">지역</th><th scope="col">수요 수</th><th scope="col">요청 수</th></tr></thead><tbody></tbody></table>
     </div>
+    <div class="chart-block" data-statistics-chart="careType" aria-label="돌봄 유형별 분포 차트" aria-busy="true"></div>
     <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="돌봄 유형별 분포 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
       <table data-statistics-table="careType" class="tbl data" aria-busy="true"><caption>돌봄 유형별 분포</caption>
         <thead><tr><th scope="col">돌봄 유형</th><th scope="col">수요 수</th><th scope="col">요청 수</th></tr></thead><tbody></tbody></table>
     </div>
+    <div class="chart-block" data-statistics-chart="timeBucket" aria-label="돌봄 시작 시간대별 분포 차트" aria-busy="true"></div>
     <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="돌봄 시작 시간대별 분포 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
       <table data-statistics-table="timeBucket" class="tbl data" aria-busy="true"><caption>돌봄 시작 시간대별 분포</caption>
         <thead><tr><th scope="col">시간대</th><th scope="col">수요 수</th><th scope="col">요청 수</th></tr></thead><tbody></tbody></table>
