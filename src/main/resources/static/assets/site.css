@@ -493,3 +493,6 @@ body.record-modal-open { overflow: hidden; }
   .record-modal.record-modal-wide .modal-dialog { width: 100%; max-width: 100%; }
   .record-modal .conts-area dl { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ICARE-65: note shown when zero-count chart buckets are omitted */
+.chart-note { margin: 8px 0 0; color: var(--krds-light-color-text-subtle); font-size: 0.875rem; }
