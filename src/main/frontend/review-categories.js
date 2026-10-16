@@ -1,4 +1,5 @@
 import { setCell } from './table-cell.js';
+import { emptyStateNode } from './empty-state.js';
 import { createRowModal } from './row-modal.js';
 const labels={PROFILE:'사전정보',CREDENTIAL:'증빙',OTHER:'기타',STORED:'등록',DRAFT:'초안',APPLIED:'적용 중',ARCHIVED:'보관',CREATED:'생성',UPDATED:'수정',PUBLISHED:'기준 적용'};
 export function categoryLabel(value){return typeof labels[value]==='string'?labels[value]:'상태 확인 필요';}
@@ -126,7 +127,9 @@ export function registerReviewCategories(doc, dialog) {
       const tr = doc.createElement('tr');
       const td = doc.createElement('td');
       td.colSpan = columns.length;
-      td.textContent = loading ? '조회 중입니다.' : failed ? '목록을 불러오지 못했습니다.' : '조회 조건에 맞는 결과가 없습니다.';
+      if (!history && !loading && !failed && !state.globalFilter && !state.columnFilters.some(filter => filter.value)) {
+        td.append(emptyStateNode(doc, { icon: 'list', message: voucher ? '등록된 지원 분류가 없습니다.' : '등록된 심사 카테고리 초안이 없습니다.', actionLabel: voucher ? '새 지원 분류' : '새 초안 작성', actionAttribute: 'data-category-new' }));
+      } else td.textContent = loading ? '조회 중입니다.' : failed ? '목록을 불러오지 못했습니다.' : '조회 조건에 맞는 결과가 없습니다.';
       tr.append(td);
       body.append(tr);
     }

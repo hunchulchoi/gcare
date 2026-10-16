@@ -36,7 +36,7 @@ function svg(doc, className, viewBox, shapes) {
   return root;
 }
 
-export function emptyStateNode(doc, { icon = 'list', message, actionLabel, actionHref }) {
+export function emptyStateNode(doc, { icon = 'list', message, actionLabel, actionHref, actionAttribute }) {
   const box = doc.createElement('div'); box.className = 'empty-state';
   const art = doc.createElement('span'); art.className = 'empty-state-art'; art.setAttribute('aria-hidden', 'true');
   if (doc.createElementNS) {
@@ -47,6 +47,12 @@ export function emptyStateNode(doc, { icon = 'list', message, actionLabel, actio
   if (actionLabel && actionHref) {
     const action = doc.createElement('a'); action.className = 'krds-btn medium secondary';
     action.setAttribute('href', actionHref); action.textContent = actionLabel;
+    box.append(action);
+  }
+  if (actionLabel && actionAttribute) {
+    // A button that an existing delegated click handler recognises by its data attribute (e.g. the page's own create action).
+    const action = doc.createElement('button'); action.className = 'krds-btn medium secondary';
+    action.setAttribute('type', 'button'); action.setAttribute(actionAttribute, ''); action.textContent = actionLabel;
     box.append(action);
   }
   return box;

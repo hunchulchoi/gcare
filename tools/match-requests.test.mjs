@@ -628,3 +628,10 @@ test('templates use short headers, one-line explanations and a disclosure for ru
   assert.match(caregiverTemplate, /<th scope="col">이용자<\/th>/);
   assert.doesNotMatch(userTemplate + caregiverTemplate, /돌보미 식별자/);
 });
+
+test('cancelled requests show a dash in the both-sides confirmation column (ICARE-66)', async () => {
+  const { confirmationLabel } = await import('../src/main/frontend/match-requests.js');
+  assert.equal(confirmationLabel({ status: 'CANCELLED', cancelCause: 'AUTO_CANCEL', userConfirmed: true, caregiverConfirmed: false }), '-');
+  assert.equal(confirmationLabel({ status: 'CANCELLED', userConfirmed: true, caregiverConfirmed: true }), '-');
+  assert.equal(confirmationLabel({ status: 'APPROVED', userConfirmed: true, caregiverConfirmed: false }), '이용자 확정 / 돌보미 미확정');
+});

@@ -68,3 +68,24 @@ test('record-form renders its empty list with the shared helper', () => {
   assert.match(source, /import \{ emptyStateNode \} from '\.\/empty-state\.js'/);
   assert.match(source, /emptyStateNode\(doc/);
 });
+
+test('emptyStateNode renders an action button carrying a data attribute when actionAttribute is given (ICARE-64)', async () => {
+  const { emptyStateNode } = await import('../src/main/frontend/empty-state.js');
+  const node = emptyStateNode(fakeDoc(), { icon: 'list', message: '등록된 템플릿 작성본이 없습니다.', actionLabel: '새 작성본', actionAttribute: 'data-template-new' });
+  const button = find(node, n => n.tag === 'button')[0];
+  assert.equal(button.textContent, '새 작성본');
+  assert.equal(button.attrs.type, 'button');
+  assert.equal(button.attrs['data-template-new'], '');
+  assert.equal(find(node, n => n.tag === 'a').length, 0);
+});
+
+test('unfiltered empty template and category lists show the empty state with the create action (ICARE-64)', () => {
+  const src = file => readFileSync(new URL('../src/main/frontend/' + file, import.meta.url), 'utf8');
+  const history = src('profile-history.js'), categories = src('review-categories.js');
+  assert.match(history, /emptyStateNode/);
+  assert.match(history, /등록된 템플릿 작성본이 없습니다\./);
+  assert.match(history, /actionAttribute: 'data-template-new'/);
+  assert.match(categories, /emptyStateNode/);
+  assert.match(categories, /등록된 (심사 카테고리 초안|지원 분류)가 없습니다\./);
+  assert.match(categories, /actionAttribute: 'data-category-new'/);
+});

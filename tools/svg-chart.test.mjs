@@ -45,3 +45,17 @@ test('module has no hex colors, inline style or innerHTML', () => {
   const source = readFileSync(new URL('../src/main/frontend/svg-chart.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /#[0-9a-fA-F]{3,6}\b|innerHTML|\.style\b|'style'/);
 });
+
+test('rows where every series is zero are split off so the chart stays compact (ICARE-65)', async () => {
+  const { splitZeroRows } = await import('../src/main/frontend/svg-chart.js');
+  const rows = [{ label: 'a', demandCount: 0, requestCount: 0 }, { label: 'b', demandCount: 0, requestCount: 3 }, { label: 'c', demandCount: 0, requestCount: 0 }];
+  const { shown, omitted } = splitZeroRows(rows, series);
+  assert.deepEqual(shown.map(row => row.label), ['b']);
+  assert.equal(omitted, 2);
+});
+
+test('statistics charts omit zero buckets and say how many were left out', () => {
+  const source = readFileSync(new URL('../src/main/frontend/admin-statistics.js', import.meta.url), 'utf8');
+  assert.match(source, /splitZeroRows/);
+  assert.match(source, /0건 구간 \$\{omitted\}개 생략/);
+});

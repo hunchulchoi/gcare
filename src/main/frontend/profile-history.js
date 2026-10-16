@@ -1,4 +1,5 @@
 import { setCell } from './table-cell.js';
+import { emptyStateNode } from './empty-state.js';
 import { profileSnapshotText } from './caregiver-profile.js';
 import {templateSnapshotText,templateChannelLabel} from './notification-templates.js';
 import {businessKeyText} from './status-labels.js';
@@ -156,7 +157,9 @@ export function registerProfileHistory(doc, dialog) {
       const tr = doc.createElement('tr');
       const td = doc.createElement('td');
       td.colSpan = columns.length;
-      td.textContent = loading ? '조회 중입니다.' : failed ? '목록을 불러오지 못했습니다.' : '조회 조건에 맞는 결과가 없습니다.';
+      if (templates && !templateHistory && !loading && !failed && !state.globalFilter && !state.columnFilters.some(filter => filter.value)) {
+        td.append(emptyStateNode(doc, { icon: 'list', message: '등록된 템플릿 작성본이 없습니다.', actionLabel: '새 작성본', actionAttribute: 'data-template-new' }));
+      } else td.textContent = loading ? '조회 중입니다.' : failed ? '목록을 불러오지 못했습니다.' : '조회 조건에 맞는 결과가 없습니다.';
       tr.append(td);
       body.append(tr);
     }

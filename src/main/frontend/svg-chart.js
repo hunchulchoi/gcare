@@ -6,6 +6,12 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDTH = 360, LABEL_HEIGHT = 20, BAR_HEIGHT = 16, BAR_GAP = 4, ROW_GAP = 14, VALUE_ROOM = 84;
 const MAX_BAR_WIDTH = WIDTH - VALUE_ROOM;
 
+/** Separates rows whose every series value is zero from the rest; the caller reports the omitted count. */
+export function splitZeroRows(items, series) {
+  const shown = items.filter(item => series.some(s => (Number(item[s.field]) || 0) > 0));
+  return { shown, omitted: items.length - shown.length };
+}
+
 export function barChartModel({ items, series, format, title }) {
   const max = Math.max(0, ...items.flatMap(item => series.map(s => Number(item[s.field]) || 0)));
   let y = 0;

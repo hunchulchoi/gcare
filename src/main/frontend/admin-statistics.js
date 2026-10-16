@@ -1,6 +1,6 @@
 import { downloadResponse } from './file-transfer.js';
 import { codeLabel, codeOptions } from './code-labels.js';
-import { renderBarChart } from './svg-chart.js';
+import { renderBarChart, splitZeroRows } from './svg-chart.js';
 import { columnText } from './table-cell.js';
 
 /**
@@ -115,7 +115,8 @@ export function registerAdminStatistics(doc, swal) {
   }
   function renderChart(section, items) {
     const label = item => (item.key == null ? '(미지정)' : KEY_GROUP[section.dimension] ? codeLabel(KEY_GROUP[section.dimension], item.key) : item.key);
-    const chart = renderBarChart(doc, { items: items.map(item => ({ ...item, label: label(item) })), series: CHART_SERIES, format: count, title: CHART_TITLES[section.dimension] });
+    const { shown, omitted } = splitZeroRows(items, CHART_SERIES);
+    const chart = renderBarChart(doc, { items: shown.map(item => ({ ...item, label: label(item) })), series: CHART_SERIES, format: count, title: CHART_TITLES[section.dimension] });
     section.chart.replaceChildren();
     if (items.length) {
       const legend = doc.createElement('ul');
@@ -124,6 +125,12 @@ export function registerAdminStatistics(doc, swal) {
       section.chart.append(legend);
     }
     section.chart.append(chart);
+    if (omitted) {
+      const note = doc.createElement('p');
+      note.setAttribute('class', 'chart-note');
+      note.textContent = `0건 구간 ${omitted}개 생략 (전체 값은 아래 표에서 확인할 수 있습니다.)`;
+      section.chart.append(note);
+    }
   }
   const validSummary = data => data && data.metrics && CARDS.every(([field, , format]) => (format === count || format === money ? isCount(data.metrics[field]) : isRatio(data.metrics[field])));
   const validDistribution = (data, dimension) => data && data.dimension === dimension && Array.isArray(data.items)
