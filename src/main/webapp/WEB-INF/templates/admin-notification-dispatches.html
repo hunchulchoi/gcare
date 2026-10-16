@@ -57,9 +57,14 @@
       <button type="button" class="page-navi next" data-table-next disabled>다음 페이지</button>
     </nav>
 
-    <section data-detail hidden tabindex="-1" aria-labelledby="nd-detail-title">
-      <h2 id="nd-detail-title" class="consent-section-title">발송 상세와 시도 타임라인</h2>
-      <div data-detail-body></div>
+    <section data-detail class="krds-modal record-modal record-modal-wide" role="dialog" aria-modal="true" aria-labelledby="nd-detail-title">
+      <div class="modal-dialog modal-lg"><div class="modal-content">
+        <div class="modal-header"><h2 id="nd-detail-title" class="modal-title" data-detail-title tabindex="-1">발송 상세와 시도 타임라인</h2></div>
+        <div class="modal-conts"><div class="conts-area"><div data-detail-body></div></div></div>
+        <div class="modal-btn btn-wrap"><button type="button" data-detail-close class="krds-btn medium secondary">닫기</button></div>
+        <button type="button" data-detail-x class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+      </div></div>
+      <div class="modal-back"></div>
     </section>
   </section>
 </main>
