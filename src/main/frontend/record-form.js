@@ -1,4 +1,5 @@
 import { emptyStateNode } from './empty-state.js';
+import { createModalDialog } from './modal-dialog.js';
 
 export function registerRecordForm(doc, dialog, spec) {
   const { fields, sensitiveFields, label, prefix, messages } = spec;
@@ -20,6 +21,7 @@ export function registerRecordForm(doc, dialog, spec) {
   // The dialog lives outside the page container so the whole page can be made inert while it is open.
   doc.body.append(modal);
   const abort = new AbortController();
+  const shell = createModalDialog(doc, modal, { title, onEscape: () => { if (!busy) closeModal(); } });
   let active = true;
   let busy = false;
   let dirty = false;
@@ -32,7 +34,6 @@ export function registerRecordForm(doc, dialog, spec) {
   let loadingId = null;
   let focusDone = false;
   let savedTimer = null;
-  let inerted = [];
   let policy = { completeAvailable: root.dataset.completeAvailable === 'true',
     sensitiveAllowed: root.dataset.sensitiveAllowed === 'true', archiveAvailable: root.dataset.archiveAvailable === 'true',
     requiredFields: (root.dataset.requiredFields || '').split(',').filter(Boolean) };
@@ -120,25 +121,8 @@ export function registerRecordForm(doc, dialog, spec) {
     }
   }
 
-  const focusable = () => [...modal.querySelectorAll('button, input, select, textarea, a')].filter(node =>
-    !node.disabled && !node.hidden && node.type !== 'hidden' && !node.closest('fieldset[disabled]') && !node.closest('[hidden]'));
-  function showModal() {
-    modalOpen = true;
-    modal.classList.add('shown', 'in');
-    modal.querySelector('.modal-back')?.classList.add('in');
-    doc.body.classList.add('record-modal-open');
-    inerted = [...doc.body.children].filter(node => node !== modal && !node.classList.contains('swal2-container') && !node.inert);
-    for (const node of inerted) node.inert = true;
-    title.focus();
-  }
-  function hideModal() {
-    modalOpen = false;
-    modal.classList.remove('shown', 'in');
-    modal.querySelector('.modal-back')?.classList.remove('in');
-    doc.body.classList.remove('record-modal-open');
-    for (const node of inerted) node.inert = false;
-    inerted = [];
-  }
+  const showModal = () => { modalOpen = true; shell.show(); };
+  const hideModal = () => { modalOpen = false; shell.hide(); };
   function focusOpener() {
     focusDone = true;
     const found = opener?.id ? cardButton(opener.id) : opener?.reload ? pageReload : fresh;
@@ -153,17 +137,6 @@ export function registerRecordForm(doc, dialog, spec) {
     savedTimer = setTimeout(() => item.classList.remove('record-card-saved'), 3000);
     focusDone = true; button.focus();
   }
-  function keydown(event) {
-    if (event.key === 'Escape') { event.preventDefault(); if (!busy) closeModal(); return; }
-    if (event.key !== 'Tab') return;
-    const items = focusable();
-    if (!items.length) { event.preventDefault(); title.focus(); return; }
-    const first = items[0], last = items[items.length - 1], current = doc.activeElement;
-    if (event.shiftKey ? (current === first || current === title || !modal.contains(current)) : (current === last || !modal.contains(current))) {
-      event.preventDefault(); (event.shiftKey ? last : first).focus();
-    }
-  }
-
   async function request(url, options = {}) {
     const headers = { Accept: 'application/json', ...options.headers };
     if (options.method && options.method !== 'GET') {
@@ -343,13 +316,12 @@ const value=response.status === 204 ? null : await response.json();if(!active)th
   form.addEventListener('input', input);
   root.addEventListener('click', click);
   modal.addEventListener('click', click);
-  modal.addEventListener('keydown', keydown);
   if (spec.applyPolicy) spec.applyPolicy(modal, policy);
   controls();
   function cleanup() {
-    active = false; abort.abort(); clear(); list.replaceChildren(); clearTimeout(savedTimer); hideModal();
+    active = false; abort.abort(); clear(); list.replaceChildren(); clearTimeout(savedTimer); hideModal(); shell.destroy();
     needsReload = true; busy = false; controls(); modal.remove();
-    form.removeEventListener('submit', submit); form.removeEventListener('input', input); root.removeEventListener('click', click); modal.removeEventListener('click', click); modal.removeEventListener('keydown', keydown);
+    form.removeEventListener('submit', submit); form.removeEventListener('input', input); root.removeEventListener('click', click); modal.removeEventListener('click', click);
     window.removeEventListener('pagehide', cleanup); doc.removeEventListener('htmx:beforeCleanupElement', beforeCleanup);
   }
   function beforeCleanup(event) { if (event.detail?.elt === root || event.detail?.elt?.contains(root)) cleanup(); }
