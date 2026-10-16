@@ -4,6 +4,7 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('아이정보 관리')"></nav>
   <a th:href="@{/user}" class="krds-btn small tertiary">이용자 메뉴로 돌아가기</a>
   <h1>아이정보 관리</h1>
   <p>돌봄 대상 아이의 정보를 관리합니다. 임시저장한 내용을 확인한 뒤 작성완료할 수 있습니다.</p>

@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('매칭 내역')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('매칭 내역')"></nav>
   <h1>매칭 내역</h1>
   <p>전체 매칭의 상태와 돌봄 일정을 조회합니다. 요청 중, 승인 또는 확정된 신청은 상세에서 사유를 입력해 취소할 수 있습니다. 돌봄이 시작된 뒤의 확정 취소는 관리자만 할 수 있고, 바우처가 청구된 이용내역은 취소할 수 없습니다. 일정 변경은 취소 후 다시 신청해야 합니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>

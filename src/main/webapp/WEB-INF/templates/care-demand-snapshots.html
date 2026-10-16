@@ -4,14 +4,7 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
-  <nav class="krds-breadcrumb-wrap" aria-label="현재 위치">
-    <ol class="breadcrumb">
-      <li class="home"><a class="txt" th:href="@{/}">홈</a></li>
-      <li><a class="txt" th:href="@{/user}">이용자 서비스</a></li>
-      <li><a class="txt" th:href="@{/user/care-demands}">돌봄 수요 관리</a></li>
-      <li><span class="txt" aria-current="page">사본 이력</span></li>
-    </ol>
-  </nav>
+  <nav th:replace="fragments :: breadcrumb('사본 이력')"></nav>
   <a th:href="@{/user/care-demands}" class="krds-btn small tertiary">돌봄 수요 목록으로 돌아가기</a>
   <h1>돌봄 수요 사본 이력</h1>
   <p>작성완료(COMPLETE) 시점에 생성된 불변 사본 목록입니다. 과거 사본의 조건과 당시 대상 아이 정보를 확인할 수 있으며, 사본은 수정·삭제되지 않습니다.</p>

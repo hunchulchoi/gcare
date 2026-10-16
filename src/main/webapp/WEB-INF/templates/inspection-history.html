@@ -4,6 +4,7 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('증빙 검사 이력')"></nav>
   <a th:href="@{/caregiver/credentials}" class="krds-btn small tertiary">증빙 관리로 돌아가기</a>
   <h1>증빙 검사 이력</h1>
   <p>선택한 파일 버전의 전체 검사 이력입니다. 악성파일 검사 통과가 최종 검사 완료나 심사 승인을 의미하지 않습니다.</p>

@@ -156,4 +156,26 @@ public class NavigationCatalogTest {
             contains("돌보미 관리", "매칭·이용", "바우처", "알림·통계"));
         assertThat(catalog.headerMenusFor(null), empty());
     }
+
+    @Test
+    public void trailFollowsServiceHomeGroupAndMenuAndMarksTheCurrentPage() {
+        Authentication user = TestMembers.member("t-user", "회원", MemberRole.USER);
+        List<Map<String, String>> trail = catalog.trailFor(user, "/user/children");
+        assertThat(trail.stream().map(e -> e.get("label")).collect(java.util.stream.Collectors.toList()),
+            contains("이용자 서비스", "돌봄 신청", "아이정보 관리"));
+        assertThat(trail.get(0).get("path"), is("/user"));
+        assertThat(trail.get(1).get("path"), is(""));
+        assertThat(trail.get(2).get("current"), is("true"));
+        List<Map<String, String>> deeper = catalog.trailFor(user, "/user/care-demands/5/snapshots");
+        assertThat(deeper.get(deeper.size() - 1).get("label"), is("돌봄 수요 관리"));
+        assertThat(deeper.get(deeper.size() - 1).get("path"), is("/user/care-demands"));
+        assertThat(deeper.get(deeper.size() - 1).containsKey("current"), is(false));
+    }
+
+    @Test
+    public void trailIsEmptyForUnknownPathsOtherRolesAndAnonymousVisitors() {
+        assertThat(catalog.trailFor(TestMembers.member("t-user2", "회원", MemberRole.USER), "/account"), empty());
+        assertThat(catalog.trailFor(TestMembers.member("t-user3", "회원", MemberRole.USER), "/admin/statistics"), empty());
+        assertThat(catalog.trailFor(null, "/user/children"), empty());
+    }
 }

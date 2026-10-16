@@ -4,6 +4,7 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('사전정보 제출 이력')"></nav>
   <a th:href="@{/caregiver/profile}" class="krds-btn small tertiary">작성본으로 돌아가기</a>
   <h1>사전정보 제출 이력</h1>
   <p>숫자만 입력하면 제출 번호가 정확히 일치하는 기록을 찾습니다.</p>

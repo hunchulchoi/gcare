@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('심사 만료자')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('심사 만료자')"></nav>
   <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
   <h1>심사 만료자</h1>
   <p>현재 항목 승인의 만료일 범위를 조회합니다. 대상을 선택해 승인 만료 안내를 기록할 수 있습니다. 같은 돌보미·같은 만료일에는 한 번만 기록되며, 데모 버전에서는 실제로 발송되지 않습니다.</p>

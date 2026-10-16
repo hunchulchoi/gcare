@@ -4,6 +4,7 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('운영 통계·엑셀')"></nav>
   <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
   <h1>운영 통계·엑셀</h1>
   <p>돌봄 수요와 돌보미별 요청, 확정, 자동 취소, 실적·후기, 바우처 청구·지급을 집계합니다. 기간은 요청을 만든 날(신청일, 한국 시간) 기준이며 시작일과 종료일을 모두 포함합니다. 한 수요에 여러 요청이 있어도 수요는 한 번만 세고 요청은 각각 셉니다. 비율은 분모가 0이면 "-"로 표시합니다. 정책 협의 전 임시 집계 기준이며 엑셀(CSV)은 화면과 같은 조건·같은 값을 내려받습니다.</p>

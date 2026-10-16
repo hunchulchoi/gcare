@@ -34,6 +34,12 @@ public class WebBoundaryTest {
     @Autowired private WebApplicationContext context;
     private MockMvc mvc;
 
+    private static org.hamcrest.Matcher<String> matchesPattern(String regex) {
+        return new org.hamcrest.CustomTypeSafeMatcher<String>("matches " + regex) {
+            @Override protected boolean matchesSafely(String actual) { return java.util.regex.Pattern.compile(regex).matcher(actual).matches(); }
+        };
+    }
+
     @Test public void caregiverProfileWithoutPersistenceHasNoWorkingForm() throws Exception {
         mvc.perform(get("/caregiver/profile").with(authentication(member("caregiver", "Test", MemberRole.CAREGIVER))))
             .andExpect(status().isServiceUnavailable()).andExpect(content().string(not(containsString("data-profile-manager"))));
@@ -164,6 +170,56 @@ public class WebBoundaryTest {
             .andExpect(content().string(containsString("class=\"gnb-main-trigger\"")))
             .andExpect(content().string(containsString("href=\"/user/match-requests\"")))
             .andExpect(content().string(not(containsString("href=\"/admin/statistics\""))));
+    }
+
+    @Test public void anonymousHeaderShowsLogoLoginAndAllMenuWithoutAccountLinks() throws Exception {
+        mvc.perform(get("/"))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("class=\"site-logo\"")))
+            .andExpect(content().string(containsString("아이돌봄 매칭 서비스</span>")))
+            .andExpect(content().string(containsString("ico-login")))
+            .andExpect(content().string(containsString("ico-all")))
+            .andExpect(content().string(containsString("href=\"/login\"")))
+            .andExpect(content().string(not(containsString("ico-my"))))
+            .andExpect(content().string(not(containsString("action=\"/logout\""))))
+            .andExpect(content().string(not(containsString("공식 전자정부"))));
+    }
+
+    @Test public void signedInHeaderShowsNameAccountAndPostLogoutWithCsrf() throws Exception {
+        mvc.perform(get("/account").with(authentication(member("util-user", "김보호", MemberRole.USER))))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("class=\"header-member\"")))
+            .andExpect(content().string(containsString("ico-my")))
+            .andExpect(content().string(containsString("ico-all")))
+            .andExpect(content().string(containsString("class=\"header-logout\"")))
+            .andExpect(content().string(containsString("ico-logout")))
+            .andExpect(content().string(not(containsString("ico-login\""))))
+            .andExpect(content().string(matchesPattern("(?s).*<form[^>]*class=\"header-logout\"[^>]*method=\"post\"[^>]*action=\"/logout\".*name=\"_csrf\".*")));
+    }
+
+    @Test public void footerFollowsKrdsStructureWithOwnCopyrightAndNoGovernmentIdentifier() throws Exception {
+        mvc.perform(get("/"))
+            .andExpect(content().string(containsString("id=\"krds-footer\"")))
+            .andExpect(content().string(containsString("© 2026 아이돌봄 매칭 서비스 (시연용)")))
+            .andExpect(content().string(containsString("class=\"point\"")))
+            .andExpect(content().string(containsString("운영기관 정보는 확정 후 표시합니다")))
+            .andExpect(content().string(not(containsString("KRDS - Korea"))))
+            .andExpect(content().string(not(containsString("krds-identifier"))));
+    }
+
+    @Test public void subPageBreadcrumbShowsServiceHomeGroupAndCurrentPage() throws Exception {
+        mvc.perform(get("/user/match-requests").with(authentication(member("bc-user", "Test", MemberRole.USER))))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(content().string(containsString("class=\"krds-breadcrumb-wrap\"")))
+            .andExpect(content().string(containsString("href=\"/user\"")))
+            .andExpect(content().string(containsString("이용자 서비스")))
+            .andExpect(content().string(matchesPattern("(?s).*<ol class=\"breadcrumb\">.*홈.*이용자 서비스.*돌봄 신청.*aria-current=\"page\"[^>]*>신청 내역.*")));
+        mvc.perform(get("/sitemap").with(authentication(member("bc-user2", "Test", MemberRole.USER))))
+            .andExpect(content().string(matchesPattern("(?s).*<ol class=\"breadcrumb\">.*홈.*aria-current=\"page\"[^>]*>서비스 전체 메뉴.*")));
+        mvc.perform(get("/user").with(authentication(member("bc-user3", "Test", MemberRole.USER))))
+            .andExpect(content().string(not(containsString("krds-breadcrumb-wrap"))));
+        mvc.perform(get("/login"))
+            .andExpect(content().string(not(containsString("krds-breadcrumb-wrap"))));
     }
 
     @Test public void startSendsEachRoleToItsServiceHomeAndMultiRoleMembersToAccount() throws Exception {

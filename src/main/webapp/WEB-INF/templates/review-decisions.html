@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('제출 항목별 심사')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('제출 항목별 심사')"></nav>
   <a th:href="@{/admin/profile-submissions}" class="krds-btn small tertiary">제출 목록으로 돌아가기</a><h1>제출 항목별 심사</h1>
   <p>제출 당시 사전정보와 기준 사본을 확인하고 항목별 판단을 기록합니다. 항목 승인만으로 공개 자격이나 회원 승인이 확정되지는 않습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>

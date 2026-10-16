@@ -169,6 +169,38 @@ public class NavigationCatalog {
         return Collections.unmodifiableList(items);
     }
 
+    /**
+     * Breadcrumb trail below the home link: role service home, menu group, then the menu the path belongs to.
+     * A path below a menu path (for example a detail page) matches the longest menu path and leaves "current" unset.
+     * Entries are {label, path} with an empty path for the non-link group and current="true" on the exact page. Empty when no menu matches.
+     */
+    public List<Map<String,String>> trailFor(Authentication authentication,String path){
+        if(authentication==null||path==null)return Collections.emptyList();
+        WorkspaceLink bestWorkspace=null;String[] bestGroup=null;String bestName=null,bestPath="";
+        for(WorkspaceLink workspace:workspacesFor(authentication)){
+            Map<String,String> links=linksFor(workspace.role);
+            for(String[] group:headerGroups.get(workspace.role))
+                for(String name:Arrays.asList(group).subList(1,group.length)){
+                    String linked=links.get(name);
+                    if(linked==null||!(path.equals(linked)||path.startsWith(linked+"/"))||linked.length()<=bestPath.length())continue;
+                    bestWorkspace=workspace;bestGroup=group;bestName=name;bestPath=linked;
+                }
+        }
+        if(bestWorkspace==null)return Collections.emptyList();
+        List<Map<String,String>> trail=new ArrayList<>();
+        trail.add(crumb(bestWorkspace.getLabel()+" 서비스",bestWorkspace.getPath(),false));
+        trail.add(crumb(bestGroup[0],"",false));
+        trail.add(crumb(bestName,bestPath,path.equals(bestPath)));
+        return Collections.unmodifiableList(trail);
+    }
+
+    private static Map<String,String> crumb(String label,String path,boolean current){
+        Map<String,String> crumb=new LinkedHashMap<>();
+        crumb.put("label",label);crumb.put("path",path);
+        if(current)crumb.put("current","true");
+        return Collections.unmodifiableMap(crumb);
+    }
+
     public List<String> menusFor(MemberRole role) {
         List<String> entries = menus.get(role);
         return entries == null ? Collections.emptyList() : Collections.unmodifiableList(entries);

@@ -1,5 +1,6 @@
 <!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="fragments :: head('일정 캘린더')"></head><body><header th:replace="fragments :: header"></header>
-<main id="main" class="inner page-content" tabindex="-1"><a th:href="@{/caregiver}" class="krds-btn small tertiary">돌보미 메뉴로 돌아가기</a><h1>일정 캘린더</h1>
+<main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('일정 캘린더')"></nav><a th:href="@{/caregiver}" class="krds-btn small tertiary">돌보미 메뉴로 돌아가기</a><h1>일정 캘린더</h1>
 <p>본인 가능·불가 일정을 관리합니다. 확정 매칭 일정과 검색 연계는 준비 중이며 현재 입력으로 매칭 자격이나 확정 일정을 변경하지 않습니다.</p>
 <div th:if="${unavailableMessage != null}" class="consent-notice" role="status" th:text="${unavailableMessage}"></div>
 <section th:if="${unavailableMessage == null}" data-calendar-manager class="admin-consents" th:attr="data-api-url=@{/api/caregiver/calendar-slots},data-login-url=@{/login}">

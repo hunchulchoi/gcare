@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('지원 분류 금액규칙')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('지원 분류 금액규칙')"></nav>
   <a th:href="@{/admin/voucher-categories}" class="krds-btn small tertiary">지원 분류 목록으로 돌아가기</a><h1>지원 분류 금액규칙</h1>
   <p>금액을 새 버전으로 등록하거나 보관합니다. 기존 버전의 금액은 수정할 수 없습니다. 청구·지급에는 아직 적용되지 않습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>

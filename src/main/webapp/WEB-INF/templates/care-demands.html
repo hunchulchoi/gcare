@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('돌봄 수요 관리')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('돌봄 수요 관리')"></nav>
 <a th:href="@{/user}" class="krds-btn small tertiary">이용자 메뉴로 돌아가기</a>
 <h1>돌봄 수요 관리</h1><p>돌봄 일정과 대상 아이를 선택하고 필요한 조건을 입력해 주세요.</p>
 <div class="consent-actions"><a th:href="@{/account/consents}" class="krds-btn small secondary">동의 관리</a><a th:href="@{/user/children}" class="krds-btn small secondary">아이정보 관리</a></div>

@@ -1,6 +1,7 @@
 <!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="fragments :: head('발송 템플릿 작성본')"></head><body><header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('발송 템플릿 작성본')"></nav>
   <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a><h1>발송 템플릿 작성본</h1>
   <p>코드·버전별 작성본을 관리합니다. 본문과 변수 표기는 문자 그대로 저장하며 업체 승인·실제 발송을 뜻하지 않습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
