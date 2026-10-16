@@ -79,6 +79,7 @@ public class VoucherEligibleUserApiTest {
         assertEquals(2,listed.get("items").size());
         assertEquals("list-a",listed.get("items").get(0).get("memberId").asText());
         assertEquals("APPROVED",listed.get("items").get(0).get("eligibilityStatus").asText());
+        assertTrue(listed.get("items").get(0).has("categoryName"));
         JsonNode filtered=json.readTree(mvc.perform(get(root).param("q","list-b").with(authentication(admin)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertEquals(1,filtered.get("total").asInt());

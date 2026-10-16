@@ -100,6 +100,8 @@ public class ReviewExpiryApiTest {
         JsonNode item=body.get("items").get(0);
         assertEquals(submission,item.get("submissionId").asText());
         assertEquals("expiry-caregiver",item.get("memberId").asText());
+        assertTrue(item.get("memberLabel").asText().endsWith("돌보미")||item.get("memberLabel").asText().startsWith("돌보미"));
+        assertNotEquals("expiry-caregiver",item.get("memberLabel").asText());
         assertEquals("APPROVE",item.get("result").asText());
         assertEquals("2026-01-01",item.get("validFrom").asText());
         assertEquals("2026-06-30",item.get("validTo").asText());
