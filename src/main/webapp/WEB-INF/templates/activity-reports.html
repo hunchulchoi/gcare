@@ -14,12 +14,12 @@
       <div class="table-filter"><label for="report-size">페이지당 표시</label><select id="report-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <button type="submit" data-list-retry class="krds-btn medium secondary">목록 다시 조회</button>
     </form>
-    <p>신청 시각 내림차순입니다. 검색·사용자 선택 정렬은 아직 제공하지 않습니다. 보기·수정·작성은 창에서 진행하며, 등록 후 7일 안에는 수정할 수 있습니다. 미활동 사유는 기록용입니다.</p>
+    <p>신청 시각 최신순으로 표시합니다. 보기·수정·작성은 창에서 진행하며, 등록 후 7일 안에는 수정할 수 있습니다. 미활동 사유는 기록용입니다.</p>
     <p data-list-status role="status" aria-live="polite">받은 신청 목록을 불러오는 중입니다.</p>
     <p data-report-feedback role="status" aria-live="polite" tabindex="-1"></p>
     <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="본인 받은 신청 목록. 표가 넓으면 좌우로 이동할 수 있습니다.">
       <table data-report-table class="tbl data" aria-busy="true"><caption>활동실적 조회·등록을 위한 본인 받은 신청</caption>
-        <thead><tr><th scope="col">신청 식별자</th><th scope="col" aria-sort="descending">신청 시각</th><th scope="col">돌봄 시작</th><th scope="col">돌봄 종료</th><th scope="col">상태</th><th scope="col">실적</th></tr></thead><tbody></tbody>
+        <thead><tr><th scope="col" aria-sort="descending">신청 시각</th><th scope="col">이용자</th><th scope="col">돌봄 시작</th><th scope="col">돌봄 종료</th><th scope="col">상태</th><th scope="col">실적</th></tr></thead><tbody></tbody>
       </table>
     </div>
     <nav class="krds-pagination" aria-label="받은 신청 목록 페이지"><button type="button" data-report-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-report-page>아직 조회하지 않았습니다.</span><button type="button" data-report-next class="page-navi next" disabled>다음 페이지</button></nav>
@@ -34,7 +34,7 @@
           <form id="report-form" data-report-form class="child-form">
             <fieldset data-report-fields class="child-fields" disabled><legend>활동·미활동 결과</legend>
               <div class="table-filter"><label for="report-activity">활동 여부</label><select id="report-activity" name="activityFlag" class="krds-form-select medium" required><option value="ACTIVE">활동</option><option value="INACTIVE">미활동</option></select></div>
-              <div data-report-reason-group class="table-filter" hidden><label for="report-reason">미활동 사유 (후보)</label><select id="report-reason" name="inactiveReasonCode" class="krds-form-select medium" disabled><option value="">선택해 주세요</option><option value="USER_NO_SHOW">이용자 부재·연락두절</option><option value="USER_REFUSAL">현장 이용 거부</option><option value="USER_PRE_CANCEL">사전 취소 미반영</option><option value="CAREGIVER_EMERGENCY">돌보미 긴급 사정</option><option value="CAREGIVER_ABSENT">돌보미 미출석</option><option value="WEATHER_DISASTER">기상·재난</option><option value="HEALTH_EPIDEMIC">감염병</option></select></div>
+              <div data-report-reason-group class="table-filter" hidden><label for="report-reason">미활동 사유</label><select id="report-reason" name="inactiveReasonCode" class="krds-form-select medium" disabled><option value="">선택해 주세요</option><option value="USER_NO_SHOW">이용자 부재·연락두절</option><option value="USER_REFUSAL">현장 이용 거부</option><option value="USER_PRE_CANCEL">사전 취소 미반영</option><option value="CAREGIVER_EMERGENCY">돌보미 긴급 사정</option><option value="CAREGIVER_ABSENT">돌보미 미출석</option><option value="WEATHER_DISASTER">기상·재난</option><option value="HEALTH_EPIDEMIC">감염병</option></select></div>
             </fieldset>
           </form>
         </div></div>
@@ -49,7 +49,6 @@
     </section>
     <noscript><p class="consent-notice">활동실적 조회·등록에는 JavaScript가 필요합니다.</p></noscript>
   </section>
-  <a th:href="@{/caregiver/activity-reports}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
 </main>
 <script defer src="https://cdn.jsdelivr.net/npm/@tanstack/table-core@8.21.3/build/umd/index.production.js" integrity="sha384-kirKJf/CjHUoz4JUBezJfBvj6UXqOg2hiKVn+9in2eiT9+QZgjh9JPd2Dk9rx0DY" crossorigin="anonymous"></script>
 <footer th:replace="fragments :: footer"></footer>

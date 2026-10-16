@@ -75,7 +75,7 @@ function harness(screen, { editable = true, dialogResult = { isConfirmed: true }
   f.d.defaultView = { TableCore: realTableCore(), location: { assign() {} } };
   const registered = new Set([ID1]);
   const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value });
-  const row = (id, i) => ({ matchRequestId: id, demandId: DEMAND, demandSnapshotId: SNAP, caregiverId: 'cg1', status: 'CONFIRMED',
+  const row = (id, i) => ({ matchRequestId: id, demandId: DEMAND, demandSnapshotId: SNAP, caregiverId: 'cg1', displayLabel: '김○○ 돌보미', status: 'CONFIRMED',
     createdAt: NOW - 3e6 - i, careStartAt: NOW - 2e6, careEndAt: NOW - 1e6, [screen.registeredKey]: registered.has(id) });
   const fetcher = async (url, options = {}) => {
     const method = options.method || 'GET', key = method + ' ' + url.split('?')[0];
