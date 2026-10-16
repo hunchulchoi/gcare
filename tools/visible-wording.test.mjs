@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync,readFileSync } from 'node:fs';
 
 const EXCLUDED=new Set();
-const FORBIDDEN=['개발 가정','임시 기준','정책 미합의','미합의','준비 중','stage-','스테이지'];
+const FORBIDDEN=['개발 가정','임시 기준','정책 미합의','미합의','준비 중','stage-','스테이지','(후보'];
 const sources=[['../src/main/frontend/','.js'],['../src/main/webapp/WEB-INF/templates/','.html'],['../src/main/java/kr/gcare/','.java']];
 const visible=(file,text)=>file.endsWith('.html')?text.replace(/<!--[\s\S]*?-->/g,''):text.replace(/\/\*[\s\S]*?\*\//g,'').replace(/(^|\s)\/\/.*$/gm,'$1');
 const listFiles=(directory,extension)=>readdirSync(directory,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?listFiles(new URL(entry.name+'/',directory),extension).map(name=>entry.name+'/'+name):entry.name.endsWith(extension)?[entry.name]:[]);
