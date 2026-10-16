@@ -211,6 +211,11 @@ public class ChildApiTest {
             .andExpect(status().isOk()).andExpect(content().string(containsString("data-child-manager")))
             .andExpect(content().string(containsString("아이정보")))
             .andExpect(content().string(containsString("test-relation")))
+            .andExpect(content().string(containsString("role=\"dialog\"")))
+            .andExpect(content().string(containsString("aria-modal=\"true\"")))
+            .andExpect(content().string(containsString("aria-labelledby=\"child-modal-title\"")))
+            .andExpect(content().string(containsString("class=\"record-card\"")))
+            .andExpect(content().string(containsString("test-relation 아이정보 ")))
             .andExpect(content().string(not(containsString("synthetic-allergy"))));
         mvc.perform(get("/api/children/form-policy").with(authentication(user)))
             .andExpect(status().isOk()).andExpect(content().string(containsString("\"completeAvailable\":true")));

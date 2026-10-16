@@ -51,6 +51,7 @@ export function registerChildren(doc, dialog) {
       return control.value === '' ? null : control.value;
     },
     fields, sensitiveFields: fields.slice(3), label: '아이정보', prefix: 'child', idKey: 'childId', messages,
-    listLabel: child => `${child.relation || '아이'} · ${child.birthYearMonth || '생년월 미입력'} · ${child.writeStatus === 'COMPLETE' ? '작성완료' : '임시저장'}`,
+    card: child => ({ title: child.relation || '아이', meta: child.birthYearMonth || '생년월 미입력' }),
+    cardName: title => `${title} 아이정보 `,
   });
 }

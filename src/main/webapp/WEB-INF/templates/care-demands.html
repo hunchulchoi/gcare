@@ -8,26 +8,49 @@
 <h1>돌봄 수요 관리</h1><p>돌봄 일정과 대상 아이를 선택하고 필요한 조건을 입력해 주세요.</p>
 <div class="consent-actions"><a th:href="@{/account/consents}" class="krds-btn small secondary">동의 관리</a><a th:href="@{/user/children}" class="krds-btn small secondary">아이정보 관리</a></div>
 <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}">조회 준비 중</p><a th:href="@{/user/care-demands}" class="krds-btn medium secondary">다시 불러오기</a></div>
-<section th:if="${unavailableMessage == null}" class="child-manager" data-demand-manager th:attr="data-api-url=@{/api/care-demands},data-login-url=@{/login},data-complete-available=${formPolicy.completeAvailable},data-sensitive-allowed=${formPolicy.sensitiveAllowed},data-archive-available=${formPolicy.archiveAvailable},data-required-fields=${#strings.listJoin(formPolicy.requiredFields, ',')}">
+<section th:if="${unavailableMessage == null}" class="child-manager" data-demand-manager th:attr="data-api-url=@{/api/care-demands},data-snapshots-base=@{/user/care-demands},data-login-url=@{/login},data-complete-available=${formPolicy.completeAvailable},data-sensitive-allowed=${formPolicy.sensitiveAllowed},data-archive-available=${formPolicy.archiveAvailable},data-required-fields=${#strings.listJoin(formPolicy.requiredFields, ',')}">
 <h2 class="consent-section-title">등록된 돌봄 수요</h2>
-<ul class="child-list" data-demand-list><li th:each="demand, status : ${demands}"><button type="button" class="krds-btn medium secondary" disabled th:attr="data-demand-id=${demand.demandId}" th:text="'돌봄 수요 ' + ${status.count}">수요</button> <a th:href="@{/user/care-demands/{id}/snapshots(id=${demand.demandId})}" class="krds-btn small tertiary" th:attr="data-snapshots-link=${demand.demandId}">사본 이력</a></li><li th:if="${#lists.isEmpty(demands)}">등록된 수요가 없습니다.</li></ul>
-<div class="consent-actions"><button type="button" class="krds-btn medium secondary" data-demand-new disabled>새 돌봄 수요</button><button type="button" class="krds-btn medium tertiary" data-demand-reload disabled>현재 정보 다시 불러오기</button></div>
-<noscript><p>등록 요약은 확인할 수 있습니다. 저장·수정하려면 JavaScript를 허용해 주세요.</p></noscript>
 <p data-demand-feedback role="status" aria-live="polite"></p>
-<form class="child-form" data-demand-form novalidate><h2 class="consent-section-title" data-demand-form-title tabindex="-1">새 돌봄 수요</h2>
-<p>임시저장은 미입력 항목을 남길 수 있습니다. 작성완료 시 필수항목과 완료된 아이정보를 확인합니다.</p>
-<fieldset class="child-fields" data-demand-general disabled><legend>일정·돌봄 조건</legend><p data-demand-time-zone></p>
-<div class="table-filter"><label for="demand-regionCode">지역 <span data-required-for="regionCode"></span></label><select id="demand-regionCode" name="regionCode" class="krds-form-select"><option value="">선택해 주세요</option></select></div>
-<div class="table-filter"><label for="demand-preferredPool">희망 인력풀 <span data-required-for="preferredPool"></span></label><input id="demand-preferredPool" name="preferredPool" type="text" class="krds-input" maxlength="64" autocomplete="off"></div>
-<div class="table-filter"><label for="demand-contactableTime">연락 가능 시간 <span data-required-for="contactableTime"></span></label><input id="demand-contactableTime" name="contactableTime" type="text" class="krds-input" maxlength="128" autocomplete="off"></div>
-<div class="table-filter"><label for="demand-careType">희망 돌봄 유형 <span data-required-for="careType"></span></label><select id="demand-careType" name="careType" class="krds-form-select"><option value="">선택해 주세요</option></select></div>
-<div class="table-filter"><label for="demand-careStartAt">돌봄 시작 시각 <span data-required-for="careStartAt"></span></label><input id="demand-careStartAt" name="careStartAt" type="datetime-local" step="0.001" class="krds-input" autocomplete="off"></div>
-<div class="table-filter"><label for="demand-careEndAt">돌봄 종료 시각 <span data-required-for="careEndAt"></span></label><input id="demand-careEndAt" name="careEndAt" type="datetime-local" step="0.001" class="krds-input" autocomplete="off"></div>
-<div class="table-filter"><label for="demand-multiChildCare">동시돌봄 여부 <span data-required-for="multiChildCare"></span></label><select id="demand-multiChildCare" name="multiChildCare" class="krds-form-select"><option value="">선택해 주세요</option><option value="false">아니요</option><option value="true">예</option></select></div>
-<div class="table-filter"><label for="demand-cctvPresent">CCTV 설치 여부 <span data-required-for="cctvPresent"></span></label><select id="demand-cctvPresent" name="cctvPresent" class="krds-form-select"><option value="">선택해 주세요</option><option value="false">아니요</option><option value="true">예</option></select></div>
-<div class="table-filter"><label for="demand-children">돌봄 대상 아이 <span data-required-for="childIds"></span></label><p id="demand-child-help">복수 아이를 선택할 수 있습니다. 작성완료에는 완료된 아이정보가 필요합니다.</p><select id="demand-children" name="childIds" class="krds-form-select demand-children" multiple size="4" aria-describedby="demand-child-help"><option th:each="child, status : ${formPolicy.children}" th:value="${child.childId}" th:attr="data-status=${child.writeStatus}" th:text="'아이정보 ' + ${status.count} + ' · ' + ${child.relation ?: '관계 미입력'} + ' · ' + ${child.birthYearMonth ?: '생년월 미입력'} + ' · ' + (${child.writeStatus == 'COMPLETE'} ? '작성완료' : '임시저장')">아이</option></select></div>
+<ul class="record-list" data-demand-list>
+<li th:each="demand, status : ${demands}" class="record-card">
+  <div class="record-card-body"><strong class="record-card-title" th:text="'돌봄 수요 ' + ${status.count}">돌봄 수요 1</strong>
+    <span class="krds-badge" th:classappend="${demand.writeStatus == 'COMPLETE'} ? 'bg-light-success' : 'bg-light-gray'" th:text="${demand.writeStatus == 'COMPLETE'} ? '작성완료' : '임시저장'">임시저장</span></div>
+  <div class="record-card-actions"><button type="button" class="krds-btn small secondary" disabled th:attr="data-demand-id=${demand.demandId}"><span class="sr-only" th:text="'돌봄 수요 ' + ${status.count} + ' '">돌봄 수요 </span><span class="record-action-text">수정</span></button>
+    <a th:href="@{/user/care-demands/{id}/snapshots(id=${demand.demandId})}" class="krds-btn small tertiary" th:attr="data-snapshots-link=${demand.demandId}">사본 이력</a></div>
+</li>
+<li th:if="${#lists.isEmpty(demands)}" class="record-card-empty">등록된 수요가 없습니다.</li></ul>
+<div class="consent-actions"><button type="button" class="krds-btn medium primary" data-demand-new disabled>새 돌봄 수요</button><button type="button" class="krds-btn medium tertiary" data-demand-reload disabled>현재 정보 다시 불러오기</button></div>
+<noscript><p>등록 요약은 확인할 수 있습니다. 저장·수정하려면 JavaScript를 허용해 주세요.</p></noscript>
+<a th:href="@{/user/care-demands}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
+<section data-demand-modal class="krds-modal record-modal" role="dialog" aria-modal="true" aria-labelledby="demand-modal-title">
+<div class="modal-dialog modal-md"><div class="modal-content">
+<div class="modal-header"><h2 id="demand-modal-title" class="modal-title" data-demand-form-title tabindex="-1">새 돌봄 수요</h2></div>
+<div class="modal-conts"><div class="conts-area">
+<p class="record-modal-help">임시저장은 미입력 항목을 남길 수 있습니다. 작성완료 시 필수항목과 완료된 아이정보를 확인합니다.</p>
+<p data-demand-modal-feedback role="status" aria-live="polite" class="record-modal-feedback"></p>
+<form id="demand-form" class="child-form" data-demand-form novalidate>
+<fieldset class="child-fields" data-demand-general disabled><legend>일정·돌봄 조건</legend><p data-demand-time-zone class="record-field-wide"></p>
+<div class="table-filter"><label for="demand-regionCode">지역 <span data-required-for="regionCode"></span></label><select id="demand-regionCode" name="regionCode" class="krds-form-select medium"><option value="">선택해 주세요</option></select></div>
+<div class="table-filter"><label for="demand-preferredPool">희망 인력풀 <span data-required-for="preferredPool"></span></label><input id="demand-preferredPool" name="preferredPool" type="text" class="krds-input medium" maxlength="64" autocomplete="off"></div>
+<div class="table-filter"><label for="demand-contactableTime">연락 가능 시간 <span data-required-for="contactableTime"></span></label><input id="demand-contactableTime" name="contactableTime" type="text" class="krds-input medium" maxlength="128" autocomplete="off"></div>
+<div class="table-filter"><label for="demand-careType">희망 돌봄 유형 <span data-required-for="careType"></span></label><select id="demand-careType" name="careType" class="krds-form-select medium"><option value="">선택해 주세요</option></select></div>
+<div class="table-filter"><label for="demand-careStartAt">돌봄 시작 시각 <span data-required-for="careStartAt"></span></label><input id="demand-careStartAt" name="careStartAt" type="datetime-local" step="0.001" class="krds-input medium" autocomplete="off"></div>
+<div class="table-filter"><label for="demand-careEndAt">돌봄 종료 시각 <span data-required-for="careEndAt"></span></label><input id="demand-careEndAt" name="careEndAt" type="datetime-local" step="0.001" class="krds-input medium" autocomplete="off"></div>
+<div class="table-filter"><label for="demand-multiChildCare">동시돌봄 여부 <span data-required-for="multiChildCare"></span></label><select id="demand-multiChildCare" name="multiChildCare" class="krds-form-select medium"><option value="">선택해 주세요</option><option value="false">아니요</option><option value="true">예</option></select></div>
+<div class="table-filter"><label for="demand-cctvPresent">CCTV 설치 여부 <span data-required-for="cctvPresent"></span></label><select id="demand-cctvPresent" name="cctvPresent" class="krds-form-select medium"><option value="">선택해 주세요</option><option value="false">아니요</option><option value="true">예</option></select></div>
+<div class="table-filter record-field-wide"><label for="demand-children">돌봄 대상 아이 <span data-required-for="childIds"></span></label><p id="demand-child-help">복수 아이를 선택할 수 있습니다. 작성완료에는 완료된 아이정보가 필요합니다.</p><select id="demand-children" name="childIds" class="krds-form-select demand-children" multiple size="4" aria-describedby="demand-child-help"><option th:each="child, status : ${formPolicy.children}" th:value="${child.childId}" th:attr="data-status=${child.writeStatus}" th:text="'아이정보 ' + ${status.count} + ' · ' + ${child.relation ?: '관계 미입력'} + ' · ' + ${child.birthYearMonth ?: '생년월 미입력'} + ' · ' + (${child.writeStatus == 'COMPLETE'} ? '작성완료' : '임시저장')">아이</option></select></div>
 </fieldset><p data-demand-sensitive-notice>주소를 입력하려면 해당 수집·이용 동의가 필요합니다.</p>
-<fieldset class="child-fields" data-demand-sensitive disabled><legend>돌봄 장소</legend><div class="table-filter"><label for="demand-address">상세주소 <span data-required-for="addressDetail"></span></label><textarea id="demand-address" name="addressDetail" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div></fieldset>
-<p data-demand-policy-notice></p><div class="consent-actions"><button type="submit" name="saveMode" value="DRAFT" class="krds-btn medium secondary" data-demand-draft disabled>임시저장</button><button type="submit" name="saveMode" value="COMPLETE" class="krds-btn medium primary" data-demand-complete disabled>작성완료</button><button type="button" class="krds-btn medium tertiary" data-demand-archive disabled hidden>목록에서 삭제</button></div>
-</form><a th:href="@{/user/care-demands}" class="krds-btn medium tertiary">화면 다시 불러오기</a></section>
+<fieldset class="child-fields" data-demand-sensitive disabled><legend>돌봄 장소</legend><div class="table-filter record-field-wide"><label for="demand-address">상세주소 <span data-required-for="addressDetail"></span></label><textarea id="demand-address" name="addressDetail" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div></fieldset>
+<p data-demand-policy-notice></p>
+</form></div></div>
+<div class="modal-btn btn-wrap">
+<button type="button" class="krds-btn medium tertiary" data-demand-archive disabled hidden>목록에서 삭제</button>
+<button type="button" class="krds-btn medium tertiary" data-demand-modal-reload hidden>현재 정보 다시 불러오기</button>
+<button type="submit" form="demand-form" name="saveMode" value="DRAFT" class="krds-btn medium secondary" data-demand-draft disabled>임시저장</button>
+<button type="submit" form="demand-form" name="saveMode" value="COMPLETE" class="krds-btn medium primary" data-demand-complete disabled>작성완료</button></div>
+<button type="button" data-demand-close class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+</div></div>
+<div class="modal-back"></div>
+</section>
+</section>
 </main><footer th:replace="fragments :: footer"></footer></body></html>
