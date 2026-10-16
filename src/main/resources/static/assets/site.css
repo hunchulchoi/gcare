@@ -319,8 +319,8 @@ textarea.krds-input { height: auto; min-height: 10rem; padding-block: var(--krds
   .krds-main-menu { display: none; }
 }
 
-/* KRDS draws a blue focus ring on every focused element, including after a mouse click or a script focus() call. Show it only when the browser decides focus should be visible (keyboard navigation); text fields keep their KRDS active border. */
-:focus:not(:focus-visible) { outline: none !important; box-shadow: none !important; }
+/* KRDS draws a focus ring on any focused element. Document areas (main, status messages, sections, panels) take tabindex="-1" only as skip-link or announcement targets, so they never show it. Scrollable table regions show it for keyboard focus only. Links, buttons and form controls keep the KRDS ring. */
+:not(a, button, input, select, textarea, summary)[tabindex="-1"]:focus, .krds-table-wrap[tabindex]:focus:not(:focus-visible) { outline: none; box-shadow: none; }
 
 /* Role service home dashboard. */
 .dashboard-intro { display: flex; flex-direction: column; gap: var(--krds-gap-3); }

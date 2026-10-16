@@ -87,8 +87,9 @@ test('templates keep presentation in site.css instead of inline style attributes
   assert.deepEqual(offenders, []);
 });
 
-test('mouse or script focus never draws the KRDS blue focus ring; keyboard focus keeps it', () => {
+test('document areas focused only as skip or announcement targets never draw the focus ring; controls keep the KRDS ring', () => {
   const css = readFileSync(new URL('../src/main/resources/static/assets/site.css', import.meta.url), 'utf8');
-  assert.match(css, /(^|\n):focus:not\(:focus-visible\)\s*\{[^}]*outline:\s*none !important;[^}]*box-shadow:\s*none !important/);
-  assert.match(css, /:focus-visible\s*\{[^}]*outline:/);
+  assert.match(css, /:not\(a, button, input, select, textarea, summary\)\[tabindex="-1"\]:focus[^{]*\{[^}]*outline:\s*none[^}]*box-shadow:\s*none/);
+  assert.match(css, /\.krds-table-wrap\[tabindex\]:focus:not\(:focus-visible\)/);
+  assert.doesNotMatch(css, /(^|\n):focus:not\(:focus-visible\)\s*\{/);
 });
