@@ -399,6 +399,11 @@ body.record-modal-open { overflow: hidden; }
   .record-modal .krds-input.medium, .record-modal .krds-form-select.medium, .record-modal .modal-btn .krds-btn { min-height: var(--krds-size-height-6); }
   .record-modal .modal-btn .krds-btn { flex: 1 1 auto; }
 }
+/* Report and review lists: row buttons open the record modal; the saved row is briefly highlighted */
+.krds-table-wrap .tbl.data td .krds-btn + .krds-btn { margin-inline-start: var(--krds-gap-3); }
+.krds-table-wrap .tbl.data tbody tr.record-row-saved > :is(th, td) { background-color: var(--krds-light-color-action-secondary-hover); }
+.record-modal .detail-text:empty { display: none; }
+.record-modal .modal-conts { overflow-y: auto; overflow-x: hidden; }
 
 /* ICARE-4: mobile menu and empty state */
 .site-header .header-menu-toggle { display: none; }

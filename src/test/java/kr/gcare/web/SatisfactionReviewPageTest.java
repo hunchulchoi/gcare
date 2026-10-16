@@ -57,6 +57,17 @@ public class SatisfactionReviewPageTest {
             .andExpect(content().string(not(containsString("addressDetail")))).andExpect(content().string(not(containsString("childPayload"))))
             .andExpect(mainContent(not(containsString("href=\"/user/voucher"))));
     }
+    @Test public void reviewFormLivesInAKrdsModalInsteadOfBelowTheTable()throws Exception {
+        mvc.perform(get("/user/satisfaction-reviews").with(authentication(user)))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("<section data-review-modal class=\"krds-modal record-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"review-modal-title\"")))
+            .andExpect(content().string(containsString("data-review-modal-title")))
+            .andExpect(content().string(containsString("data-review-cancel"))).andExpect(content().string(containsString("data-review-edit")))
+            .andExpect(content().string(containsString("form=\"review-form\""))).andExpect(content().string(containsString("ico-popup-close")))
+            .andExpect(content().string(containsString("data-review-feedback")))
+            .andExpect(content().string(not(containsString("data-review-reload")))).andExpect(content().string(not(containsString("선택한 신청의 후기"))))
+            .andExpect(content().string(not(containsString(" style=\""))));
+    }
     @Test public void pageRejectsAnonymousOtherRolesAndForgedUser()throws Exception {
         String path="/user/satisfaction-reviews";
         mvc.perform(get(path)).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));

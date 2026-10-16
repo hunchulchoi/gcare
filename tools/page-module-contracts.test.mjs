@@ -38,11 +38,13 @@ test('writing modules keep their request and confirmation contract', () => {
   for (const name of ['admin-member-directory', 'admin-match-requests']) assert.match(source(name), /nameSearchAvailable/, name);
 });
 
-test('report and review list actions switch to view/edit labels once registered', () => {
-  const report = source('activity-reports');
-  const review = source('satisfaction-reviews');
-  assert.match(report, /reportRegistered===true\?'실적 보기\/수정':'실적 열기'/);
-  assert.match(review, /reviewRegistered===true\?'후기 보기\/수정':'후기 열기'/);
-  assert.match(report, /row\.reportRegistered=true;render\(\)/);
-  assert.match(review, /row\.reviewRegistered=true;render\(\)/);
+test('report and review list actions are 보기/수정 once registered and 작성 otherwise, and open in a modal', () => {
+  for (const [name, flag, noun] of [['activity-reports', 'reportRegistered', '실적을'], ['satisfaction-reviews', 'reviewRegistered', '후기를']]) {
+    const code = source(name);
+    assert.match(code, new RegExp(`value\\.${flag}===true\\?\\['view','edit'\\]:\\['new'\\]`), name);
+    assert.match(code, /labels=\{view:'보기',edit:'수정',new:'작성'\}/, name);
+    assert.match(code, new RegExp(`row\\.${flag}=true`), name);
+    assert.match(code, /createModalDialog/, name);
+    assert.match(code, new RegExp(`${noun} (수정|등록)했습니다`), name);
+  }
 });

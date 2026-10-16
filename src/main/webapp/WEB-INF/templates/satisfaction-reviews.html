@@ -14,29 +14,41 @@
       <div class="table-filter"><label for="review-size">페이지당 표시</label><select id="review-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <button type="submit" data-list-retry class="krds-btn medium secondary">목록 다시 조회</button>
     </form>
-    <p>신청 시각 내림차순입니다. 검색·사용자 선택 정렬은 아직 제공하지 않습니다. 다른 신청 선택·목록 재조회 시 저장하지 않은 입력은 초기화됩니다.</p>
+    <p>신청 시각 내림차순입니다. 검색·사용자 선택 정렬은 아직 제공하지 않습니다. 보기·수정·작성은 창에서 진행하며, 등록 후 7일 안에는 수정할 수 있습니다.</p>
     <p data-list-status role="status" aria-live="polite">신청 목록을 불러오는 중입니다.</p>
+    <p data-review-feedback role="status" aria-live="polite" tabindex="-1"></p>
     <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="본인 신청 목록. 표가 넓으면 좌우로 이동할 수 있습니다.">
       <table data-review-table class="tbl data" aria-busy="true"><caption>후기 조회·등록을 위한 본인 돌봄 신청</caption>
         <thead><tr><th scope="col" aria-sort="descending">신청 시각</th><th scope="col">돌보미 식별자</th><th scope="col">돌봄 시작</th><th scope="col">돌봄 종료</th><th scope="col">상태</th><th scope="col">후기</th></tr></thead><tbody></tbody>
       </table>
     </div>
     <nav class="krds-pagination" aria-label="본인 신청 목록 페이지"><button type="button" data-review-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-review-page>아직 조회하지 않았습니다.</span><button type="button" data-review-next class="page-navi next" disabled>다음 페이지</button></nav>
-    <h2>선택한 신청의 후기</h2>
-    <p data-review-selection>목록에서 신청을 선택해 주세요.</p>
-    <p class="consent-notice">평점은 1~5점이며 후기와 미이용 사유는 선택 입력입니다. 등록 후 7일 안에는 본인이 수정할 수 있으며 수정 전 내용은 이력으로 보존됩니다. 바우처 청구에 포함된 이용내역은 수정할 수 없습니다. 후기 제출 완료는 매칭 완료나 지원금 적격 판정이 아닙니다.</p>
-    <button type="button" data-review-reload class="krds-btn medium secondary" disabled>선택한 후기 다시 조회</button>
-    <p data-review-feedback role="status" aria-live="polite" tabindex="-1"></p>
-    <p data-review-detail class="detail-text" tabindex="-1"></p>
-    <form data-review-form class="child-form">
-      <fieldset data-review-fields class="child-fields" disabled><legend>이용결과·만족도·후기</legend>
-        <div class="table-filter"><label for="review-usage">이용 여부</label><select id="review-usage" name="usageFlag" class="krds-form-select medium" required><option value="USED">이용</option><option value="UNUSED">미이용</option></select></div>
-        <div data-review-score-group class="table-filter"><label for="review-score">만족도 (후보 1~5점)</label><input id="review-score" name="score" type="number" min="1" max="5" step="1" class="krds-input medium" required></div>
-        <div data-review-reason-group class="table-filter" hidden><label for="review-reason">미이용 사유 (후보)</label><select id="review-reason" name="unusedReasonCode" class="krds-form-select medium" disabled><option value="">선택해 주세요</option><option value="CAREGIVER_NO_SHOW">돌보미 미방문</option><option value="CAREGIVER_TARDY_REFUSAL">돌보미 지각으로 이용 거절</option><option value="USER_EMERGENCY">이용자 긴급 사정</option><option value="CHILD_ILLNESS">자녀 질병</option><option value="MUTUAL_CANCEL">상호 합의 취소</option></select></div>
-        <div class="table-filter"><label for="review-text">후기 (선택, 최대 2000자)</label><textarea id="review-text" name="reviewText" maxlength="2000" rows="5" class="krds-input medium" aria-describedby="review-text-help"></textarea><p id="review-text-help">상세주소·연락처·아이의 민감정보를 적지 마세요. 본인 조회만 제공하며 공개 게시하지 않습니다.</p></div>
-      </fieldset>
-      <button type="submit" data-review-save class="krds-btn medium primary" disabled>후기 등록</button>
-    </form>
+    <section data-review-modal class="krds-modal record-modal" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+      <div class="modal-dialog modal-md"><div class="modal-content">
+        <div class="modal-header"><h2 id="review-modal-title" class="modal-title" data-review-modal-title tabindex="-1">만족도·후기</h2></div>
+        <div class="modal-conts"><div class="conts-area">
+          <p data-review-selection class="record-modal-help"></p>
+          <p class="record-modal-help">평점은 1~5점이며 후기와 미이용 사유는 선택 입력입니다. 등록 후 7일 안에는 본인이 수정할 수 있으며 수정 전 내용은 이력으로 보존됩니다. 바우처 청구에 포함된 이용내역은 수정할 수 없습니다. 후기 제출 완료는 매칭 완료나 지원금 적격 판정이 아닙니다.</p>
+          <p data-review-modal-feedback role="status" aria-live="polite" class="record-modal-feedback"></p>
+          <p data-review-detail class="detail-text record-modal-help"></p>
+          <form id="review-form" data-review-form class="child-form">
+            <fieldset data-review-fields class="child-fields" disabled><legend>이용결과·만족도·후기</legend>
+              <div class="table-filter"><label for="review-usage">이용 여부</label><select id="review-usage" name="usageFlag" class="krds-form-select medium" required><option value="USED">이용</option><option value="UNUSED">미이용</option></select></div>
+              <div data-review-score-group class="table-filter"><label for="review-score">만족도 (후보 1~5점)</label><input id="review-score" name="score" type="number" min="1" max="5" step="1" class="krds-input medium" required></div>
+              <div data-review-reason-group class="table-filter" hidden><label for="review-reason">미이용 사유 (후보)</label><select id="review-reason" name="unusedReasonCode" class="krds-form-select medium" disabled><option value="">선택해 주세요</option><option value="CAREGIVER_NO_SHOW">돌보미 미방문</option><option value="CAREGIVER_TARDY_REFUSAL">돌보미 지각으로 이용 거절</option><option value="USER_EMERGENCY">이용자 긴급 사정</option><option value="CHILD_ILLNESS">자녀 질병</option><option value="MUTUAL_CANCEL">상호 합의 취소</option></select></div>
+              <div class="table-filter record-field-wide"><label for="review-text">후기 (선택, 최대 2000자)</label><textarea id="review-text" name="reviewText" maxlength="2000" rows="5" class="krds-input medium" aria-describedby="review-text-help"></textarea><p id="review-text-help">상세주소·연락처·아이의 민감정보를 적지 마세요. 본인 조회만 제공하며 공개 게시하지 않습니다.</p></div>
+            </fieldset>
+          </form>
+        </div></div>
+        <div class="modal-btn btn-wrap">
+          <button type="button" data-review-cancel class="krds-btn medium secondary">닫기</button>
+          <button type="button" data-review-edit class="krds-btn medium secondary" hidden>수정</button>
+          <button type="submit" form="review-form" data-review-save class="krds-btn medium primary" hidden disabled>후기 등록</button>
+        </div>
+        <button type="button" data-review-close class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+      </div></div>
+      <div class="modal-back"></div>
+    </section>
     <noscript><p class="consent-notice">만족도·후기 조회·등록에는 JavaScript가 필요합니다.</p></noscript>
   </section>
   <a th:href="@{/user/satisfaction-reviews}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
