@@ -44,7 +44,7 @@ function dom() {
 const response = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 const settle = () => new Promise(resolve => setTimeout(resolve, 10));
 const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222', C = '33333333-3333-4333-8333-333333333333';
-const usage = (id, caregiver) => ({ matchRequestId: id, caregiverId: caregiver, careStartAt: 1700000000000, careEndAt: 1700003600000, categoryCode: 'support-a', amount: 30000, amountRuleId: 'r', amountVersion: 1 });
+const usage = (id, caregiver) => ({ matchRequestId: id, caregiverId: caregiver, displayLabel: `${caregiver} 라벨`, careStartAt: 1700000000000, careEndAt: 1700003600000, categoryCode: 'support-a', categoryName: '합성 분류', amount: 30000, amountRuleId: 'r', amountVersion: 1 });
 const claimable = (items, extra = {}) => ({ items, total: items.length, page: 0, size: 20, maxItemsPerClaim: 50, categoryCode: 'support-a', unitAmount: 30000, account: { ready: true, reason: null }, ...extra });
 const claimsPage = { items: [], total: 0, page: 0, size: 10 };
 const claimBody = { claimId: A, status: 'SUBMITTED', submittedAt: 1, totalAmount: 60000, itemCount: 2, categoryCode: 'support-a', items: [] };
@@ -86,12 +86,11 @@ test('lists claimable usages from the server with query parameters and shows acc
   server(env.state, () => response(claimBody, 201));
   try {
     env.node('[data-claim-filters]').elements.size.value = '50';
-    env.node('[data-claim-filters]').elements.q.value = ' cg ';
     const release = env.start();
     await settle();
     assert.match(env.state.requests[0], /page=0/);
     assert.match(env.state.requests[0], /size=50/);
-    assert.match(env.state.requests[0], /q=cg/);
+    assert.doesNotMatch(env.state.requests[0], /q=/);
     assert.match(env.state.requests[0], /sort=careEndAt%2Cdesc/);
     const { body } = tick(env);
     assert.equal(body.children.length, 3);

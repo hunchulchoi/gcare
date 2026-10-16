@@ -150,10 +150,22 @@ public class FavoriteCaregiverApiTest {
         for(String id:new String[]{"fv-1","fv-2","fv-3"}){caregiver(id,"1000");add(user,id,200);Thread.sleep(5);}
         assertEquals(Arrays.asList("fv-3","fv-2","fv-1"),ids(list(user,"",200)));
         assertEquals(Arrays.asList("fv-1","fv-2","fv-3"),ids(list(user,"sort=createdAt,asc",200)));
-        assertEquals(Collections.singletonList("fv-2"),ids(list(user,"q=FV-2",200)));
+        assertTrue(ids(list(user,"q=FV-2",200)).isEmpty());
         JsonNode page=list(user,"sort=caregiverId,asc&page=1&size=2",200);
         assertEquals(Collections.singletonList("fv-3"),ids(page));assertEquals(3,page.get("total").asInt());assertEquals(1,page.get("page").asInt());
         list(user,"sort=bogus,asc",400);list(user,"status=NOPE",400);list(user,"size=0",400);
+    }
+    @Test public void itemsCarryMaskedDisplayLabelAndSearchMatchesTheLabelNeverTheName() throws Exception {
+        caregiver("fv-lbl-a","1000");caregiver("fv-lbl-b","1000");add(user,"fv-lbl-a",200);add(user,"fv-lbl-b",200);
+        jdbc.update("insert into gcare_local_account (login_id,member_id,display_name,password_hash,enabled,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            "fv-lbl-login","fv-lbl-a","김철수","x",true,new Timestamp(1000),new Timestamp(1000));
+        try {
+            JsonNode all=list(user,"sort=caregiverId,asc",200);
+            assertEquals("김○○ 돌보미",all.get("items").get(0).get("displayLabel").asText());
+            assertTrue(all.get("items").get(1).get("displayLabel").asText().matches("돌보미 \\d+"));
+            assertFalse(all.toString().contains("김철수"));
+            assertEquals(Collections.singletonList("fv-lbl-a"),ids(list(user,"q=김○○",200)));
+        } finally {jdbc.update("delete from gcare_local_account where login_id=?","fv-lbl-login");}
     }
     @Test public void listIsCappedAtOneHundredFavorites() throws Exception {
         caregiver("fv-new","1");

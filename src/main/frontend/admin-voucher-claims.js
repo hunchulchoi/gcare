@@ -383,9 +383,13 @@ export function registerAdminVoucherClaims(doc, swal) {
       if (active && current === detailSequence && error.name !== 'AbortError') report('상세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
+  /** Category name with the code in parentheses; admins need the code. */
+  function categoryText(name, code) {
+    return name ? `${name} (${code})` : code;
+  }
   function renderDetail(detail) {
     fill(panel.querySelector('[data-detail-header]'), [['청구 번호', detail.claimId], ['청구자', detail.memberId], ['상태', statusLabel(detail.status)], ['제출 시각', formatTime(detail.submittedAt)],
-      ['지원 분류', detail.categoryCode], ['지원 유효기간', `${detail.eligibleValidFrom || '-'} ~ ${detail.eligibleValidTo || '-'}`], ['대상자 확인일', detail.eligibleCheckedOn],
+      ['지원 분류', categoryText(detail.categoryName, detail.categoryCode)], ['지원 유효기간', `${detail.eligibleValidFrom || '-'} ~ ${detail.eligibleValidTo || '-'}`], ['대상자 확인일', detail.eligibleCheckedOn],
       ['명세 건수', detail.itemCount], ['청구 금액', formatMoney(detail.totalAmount)],
       ...(detail.decidedAt ? [['승인·반려 시각', formatTime(detail.decidedAt)]] : []), ...(detail.rejectReason ? [['반려 사유', detail.rejectReason]] : []),
       ...(detail.payout ? [['유효 지급', `${detail.payout.paidOn} · ${formatMoney(detail.payout.amount)} (청구 금액과의 차이 ${formatMoney(detail.payout.difference)})`]] : [])]);
@@ -400,7 +404,7 @@ export function registerAdminVoucherClaims(doc, swal) {
     itemTable.querySelector('thead').replaceChildren(head);
     itemTable.querySelector('tbody').replaceChildren(...detail.items.map(item => {
       const tr = doc.createElement('tr');
-      tr.append(setCell(doc.createElement('td'), 'id', item.matchRequestId), setCell(doc.createElement('td'), 'id', item.caregiverId), cell(formatTime(item.careStartAt)), cell(formatTime(item.careEndAt)), cell(item.categoryCode), cell(item.amountVersion), cell(formatMoney(item.lineAmount)));
+      tr.append(setCell(doc.createElement('td'), 'id', item.matchRequestId), setCell(doc.createElement('td'), 'id', item.caregiverId), cell(formatTime(item.careStartAt)), cell(formatTime(item.careEndAt)), cell(categoryText(item.categoryName, item.categoryCode)), cell(item.amountVersion), cell(formatMoney(item.lineAmount)));
       return tr;
     }));
     const account = detail.account;

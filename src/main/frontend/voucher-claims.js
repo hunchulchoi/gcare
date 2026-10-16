@@ -61,7 +61,7 @@ export function registerVoucherClaims(doc, swal) {
         customClass: { confirmButton: 'krds-btn medium primary', cancelButton: 'krds-btn medium secondary' } })
     : swal;
   const table = core.createTable({
-    columns: ['careStartAt', 'careEndAt', 'caregiverId', 'categoryCode', 'amount'].map(accessorKey => ({ accessorKey })),
+    columns: ['careStartAt', 'careEndAt', 'displayLabel', 'categoryName', 'amount'].map(accessorKey => ({ accessorKey })),
     data: [], state: {}, getCoreRowModel: core.getCoreRowModel(), manualPagination: true, manualFiltering: true, manualSorting: true,
     getRowId: row => row.matchRequestId,
   });
@@ -128,14 +128,14 @@ export function registerVoucherClaims(doc, swal) {
       const select = doc.createElement('td'), box = doc.createElement('input');
       box.type = 'checkbox'; box.dataset.id = value.matchRequestId; box.setAttribute('data-claim-select', '');
       box.checked = selected.has(value.matchRequestId);
-      select.append(krdsCheck(doc, box, '선택', `${value.caregiverId} ${date(value.careStartAt)} 이용내역 선택`)); tr.append(select);
-      setCell(cell(tr, ''), 'time', value.careStartAt); setCell(cell(tr, ''), 'time', value.careEndAt); setCell(cell(tr, ''), 'id', value.caregiverId); cell(tr, value.categoryCode);
+      select.append(krdsCheck(doc, box, '선택', `${value.displayLabel} ${date(value.careStartAt)} 이용내역 선택`)); tr.append(select);
+      setCell(cell(tr, ''), 'time', value.careStartAt); setCell(cell(tr, ''), 'time', value.careEndAt); cell(tr, value.displayLabel); cell(tr, value.categoryName || '-');
       setCell(cell(tr, ''), 'num', value.amount === null ? '규칙 없음' : won(value.amount));
       body.append(tr);
     }
   }
-  const validRow = row => row && uuid(row.matchRequestId) && typeof row.caregiverId === 'string' && Number.isSafeInteger(row.careStartAt) && Number.isSafeInteger(row.careEndAt)
-    && typeof row.categoryCode === 'string' && (row.amount === null || Number.isSafeInteger(row.amount));
+  const validRow = row => row && uuid(row.matchRequestId) && typeof row.displayLabel === 'string' && Number.isSafeInteger(row.careStartAt) && Number.isSafeInteger(row.careEndAt)
+    && (row.amount === null || Number.isSafeInteger(row.amount));
 
   async function loadClaimable() {
     if (!active || locked) return;
@@ -145,8 +145,6 @@ export function registerVoucherClaims(doc, swal) {
     const size = pageSize();
     try {
       const params = new URLSearchParams({ page: String(page), size: String(size), sort: filters.elements.sort.value || 'careEndAt,desc' });
-      const q = (filters.elements.q.value || '').trim();
-      if (q) params.set('q', q);
       const result = await getJson(`${root.dataset.claimableUrl}?${params}`, listRequest.signal);
       if (!result || !active || current !== listSequence || locked) return;
       if (!result.ok) {
@@ -246,11 +244,11 @@ export function registerVoucherClaims(doc, swal) {
       const claim = result.data, list = doc.createElement('ul');
       for (const item of claim.items) {
         const li = doc.createElement('li');
-        li.textContent = `${date(item.careStartAt)} ~ ${date(item.careEndAt)} · 돌보미 ${item.caregiverId} · ${won(item.lineAmount)} (금액 규칙 v${item.amountVersion})`;
+        li.textContent = `${date(item.careStartAt)} ~ ${date(item.careEndAt)} · ${item.displayLabel} · ${won(item.lineAmount)} (금액 규칙 v${item.amountVersion})`;
         list.append(li);
       }
       const heading = doc.createElement('p');
-      heading.textContent = `${STATUS_LABELS[claim.status] || claim.status} · 청구 합계 ${won(claim.totalAmount)} · ${claim.itemCount}건 · 지원 분류 ${claim.categoryCode}`
+      heading.textContent = `${STATUS_LABELS[claim.status] || claim.status} · 청구 합계 ${won(claim.totalAmount)} · ${claim.itemCount}건 · 지원 분류 ${claim.categoryName || '-'}`
         + (Number.isSafeInteger(claim.cancelledAt) ? ` · 취소 ${date(claim.cancelledAt)}` : '');
       const results = processingLines(claim).map(text => {
         const line = doc.createElement('p');
@@ -393,7 +391,6 @@ export function registerVoucherClaims(doc, swal) {
   }
 
   on(filters, 'submit', event => { event.preventDefault(); page = 0; loadClaimable(); });
-  on(filters.elements.q, 'input', () => { clearTimeout(timer); timer = setTimeout(() => { page = 0; loadClaimable(); }, 300); });
   on(filters.elements.sort, 'change', () => { page = 0; loadClaimable(); });
   on(filters.elements.size, 'change', () => { page = 0; loadClaimable(); });
   on(prev, 'click', () => { if (!prev.disabled) { page--; loadClaimable(); } });

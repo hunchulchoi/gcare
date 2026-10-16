@@ -352,6 +352,22 @@ public class VoucherClaimApiTest {
             List<Integer> statuses=new ArrayList<>();for(Future<Integer> future:calls)statuses.add(future.get(30,TimeUnit.SECONDS));return statuses;
         }finally{start.countDown();executor.shutdownNow();}
     }
+    @Test public void claimableAndClaimDetailCarryMaskedCaregiverLabelAndCategoryNameNeverTheName() throws Exception {
+        String usageId=usage("claim-user");account(user,true);
+        String caregiver=jdbc.queryForObject("select caregiver_id from gcare_match_request where match_request_id=?",String.class,usageId);
+        jdbc.update("insert into gcare_voucher_category(category_code,name,revision,updated_at) values(?,?,?,current_timestamp)","support-a","합성 일반 지원",0L);
+        jdbc.update("insert into gcare_local_account (login_id,member_id,display_name,password_hash,enabled,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            "vcl-login",caregiver,"김철수","x",true,new Timestamp(1000),new Timestamp(1000));
+        try {
+            JsonNode view=claimable(user,"",200);JsonNode item=view.get("items").get(0);
+            assertEquals("김○○ 돌보미",item.get("displayLabel").asText());assertEquals("합성 일반 지원",item.get("categoryName").asText());
+            assertEquals("합성 일반 지원",view.get("categoryName").asText());assertFalse(view.toString().contains("김철수"));
+            String claimId=tree(claim(user,key(),body(usageId),201)).get("claimId").asText();
+            JsonNode detail=tree(mvc.perform(get(API+"/"+claimId).with(authentication(user))).andExpect(status().isOk()).andReturn());
+            assertEquals("합성 일반 지원",detail.get("categoryName").asText());assertEquals("김○○ 돌보미",detail.get("items").get(0).get("displayLabel").asText());
+            assertEquals("합성 일반 지원",detail.get("items").get(0).get("categoryName").asText());assertFalse(detail.toString().contains("김철수"));
+        } finally {jdbc.update("delete from gcare_local_account where login_id=?","vcl-login");jdbc.update("delete from gcare_voucher_category where category_code=?","support-a");}
+    }
     @Test public void ownClaimListAndDetailAreOwnerScoped() throws Exception {
         String a=usage("claim-user"),b=usage("claim-user");account(user,true);
         String first=tree(claim(user,key(),body(a),201)).get("claimId").asText(),secondId=tree(claim(user,key(),body(b),201)).get("claimId").asText();

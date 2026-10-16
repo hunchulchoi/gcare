@@ -74,7 +74,7 @@ export async function setFavorite(doc, url, id, on, signal, fetcher = fetch) {
 }
 
 const columns = [
-  { id: 'caregiverId', header: '돌보미 식별자', accessorFn: row => row.caregiverId },
+  { id: 'caregiverId', header: '돌보미', accessorFn: row => row.displayLabel || '돌보미' },
   { id: 'status', header: '현재 상태', enableSorting: false, accessorFn: row => statusText(row.status) },
   { id: 'summary', header: '공개 요약', enableSorting: false, accessorFn: row => summaryText(row) },
   { id: 'satisfaction', header: '평균 만족도', enableSorting: false, accessorFn: row => satisfactionColumnText(row) },
@@ -174,7 +174,7 @@ export function registerFavoriteCaregivers(doc, dialog) {
             button.dataset.action = action;
             button.dataset.id = row.original.caregiverId;
             button.textContent = label;
-            button.setAttribute('aria-label', `${row.original.caregiverId} ${label}`);
+            button.setAttribute('aria-label', `${row.original.displayLabel || '돌보미'} ${label}`);
             button.disabled = busy;
             if (action === 'detail') {
               const on = detailLoading === row.original.caregiverId;
@@ -261,6 +261,9 @@ export function registerFavoriteCaregivers(doc, dialog) {
     table.setState(old => ({ ...old, pagination: { pageIndex: 0, pageSize: Number(form.elements.size.value) } }));
   }
 
+  function rowLabel(id) {
+    return table.getRowModel().rows.find(row => row.original.caregiverId === id)?.original.displayLabel || '돌보미';
+  }
   function detailButton(id) {
     return [...body.querySelectorAll('button')].find(button => button.dataset.action === 'detail' && button.dataset.id === id);
   }
@@ -293,7 +296,7 @@ export function registerFavoriteCaregivers(doc, dialog) {
       const profile = await response.json();
       if (!active || current.signal.aborted) return;
       detailList.replaceChildren();
-      detailStatus.textContent = `${id} 공개 프로필`;
+      detailStatus.textContent = `${rowLabel(id)} 공개 프로필`;
       const entries = Object.entries(profile.fields || {});
       for (const [key, value] of entries.length ? entries : [['', null]]) {
         const term = doc.createElement('dt');
@@ -337,9 +340,10 @@ export function registerFavoriteCaregivers(doc, dialog) {
     busy = true;
     render();
     let sent = false;
+    const label = rowLabel(id);
     try {
       const decision = await dialog.fire({
-        title: '관심 돌보미에서 해제할까요?', text: id, showCancelButton: true, confirmButtonText: '해제', cancelButtonText: '돌아가기',
+        title: '관심 돌보미에서 해제할까요?', text: label, showCancelButton: true, confirmButtonText: '해제', cancelButtonText: '돌아가기',
       });
       if (!active || decision.isConfirmed !== true) return;
       sent = true;
@@ -347,7 +351,7 @@ export function registerFavoriteCaregivers(doc, dialog) {
       await setFavorite(doc, root.dataset.apiUrl, id, false, writeController.signal);
       if (!active) return;
       await load();
-      if (active) say(`${id}을(를) 관심 돌보미에서 해제했습니다.`);
+      if (active) say(`${label}을(를) 관심 돌보미에서 해제했습니다.`);
     } catch (error) {
       if (!active || error.name === 'AbortError') return;
       if (error.status === 401) {

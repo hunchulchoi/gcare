@@ -33,6 +33,8 @@ public class VoucherClaimService {
     public static final int MAX_ITEMS=50;
     static final ZoneId ZONE=ZoneId.of("Asia/Seoul");
     private static final String UUID_PATTERN="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+    @org.springframework.beans.factory.annotation.Autowired private MemberLabels labels;
+    @org.springframework.beans.factory.annotation.Autowired private kr.gcare.persistence.voucher.VoucherCategoryRepository categories;
     private final VoucherClaimRepository repository;private final VoucherEligibleUserService eligible;private final VoucherEligibleUserRepository eligibleUsers;
     private final VoucherAccountService accounts;private final VoucherAccountProofs proofs;private final ConsentService consents;private final AccessPolicy access;
     private final WorkNoteService notes;
@@ -63,9 +65,14 @@ public class VoucherClaimService {
         long now=System.currentTimeMillis();
         VoucherEligibleUser user=eligibleUsers.find(member,false);VoucherAmountRule rule=user==null?null:amounts.ruleFor(user.getCategoryCode(),new Date());
         List<Map<String,Object>> items=new ArrayList<>();
-        for(Object[] row:repository.claimable(member,now,q,ascending,page,size)) {
+        List<Object[]> rows=repository.claimable(member,now,q,ascending,page,size);
+        List<String> caregiverIds=new ArrayList<>();for(Object[] row:rows)caregiverIds.add((String)row[1]);
+        Map<String,String> names=labels.names(caregiverIds);int ordinal=page*size;
+        String categoryName=categoryName(user==null?null:user.getCategoryCode());
+        for(Object[] row:rows) {
             Map<String,Object> item=new LinkedHashMap<>();
-            item.put("matchRequestId",row[0]);item.put("caregiverId",row[1]);item.put("careStartAt",row[2]);item.put("careEndAt",row[3]);
+            item.put("matchRequestId",row[0]);item.put("caregiverId",row[1]);item.put("displayLabel",MemberLabels.label(names.get((String)row[1]),"돌보미",++ordinal));
+            item.put("categoryName",categoryName);item.put("careStartAt",row[2]);item.put("careEndAt",row[3]);
             item.put("categoryCode",user.getCategoryCode());item.put("amount",rule==null?null:rule.getAmount());
             item.put("amountRuleId",rule==null?null:rule.getAmountRuleId());item.put("amountVersion",rule==null?null:rule.getAmountVersion());
             items.add(item);
@@ -73,6 +80,7 @@ public class VoucherClaimService {
         Map<String,Object> result=new LinkedHashMap<>();
         result.put("items",items);result.put("total",repository.countClaimable(member,now,q));result.put("page",page);result.put("size",size);
         result.put("maxItemsPerClaim",MAX_ITEMS);result.put("categoryCode",user==null?null:user.getCategoryCode());
+        result.put("categoryName",categoryName);
         result.put("unitAmount",rule==null?null:rule.getAmount());
         String versionId=accounts.currentVersionId(member);
         String reason=versionId==null?"NO_ACCOUNT":proofReady(versionId)?null:"PROOF_NOT_CLEAN";
@@ -227,10 +235,15 @@ public class VoucherClaimService {
         } catch(NoSuchAlgorithmException failure) { throw new IllegalStateException(failure); }
     }
 
+    /** Display name of a voucher category, or null when the category row no longer exists. */
+    private String categoryName(String code) {
+        kr.gcare.persistence.voucher.VoucherCategory category=code==null?null:categories.find(code,false);
+        return category==null?null:category.getName();
+    }
     private Map<String,Object> header(VoucherClaim claim) {
         Map<String,Object> value=new LinkedHashMap<>();
         value.put("claimId",claim.getClaimId());value.put("status",claim.getStatus());value.put("submittedAt",claim.getSubmittedAt().getTime());
-        value.put("categoryCode",claim.getCategoryCode());
+        value.put("categoryCode",claim.getCategoryCode());value.put("categoryName",categoryName(claim.getCategoryCode()));
         value.put("eligibleValidFrom",claim.getEligibleValidFrom()==null?null:claim.getEligibleValidFrom().toString());
         value.put("eligibleValidTo",claim.getEligibleValidTo()==null?null:claim.getEligibleValidTo().toString());
         value.put("eligibleCheckedOn",claim.getEligibleCheckedOn().toString());
@@ -241,10 +254,13 @@ public class VoucherClaimService {
     private Map<String,Object> full(VoucherClaim claim) {
         Map<String,Object> value=header(claim);
         List<Map<String,Object>> items=new ArrayList<>();
-        for(VoucherClaimItem item:repository.items(claim.getClaimId())) {
+        List<VoucherClaimItem> stored=repository.items(claim.getClaimId());
+        List<String> caregiverIds=new ArrayList<>();for(VoucherClaimItem item:stored)caregiverIds.add(item.getCaregiverId());
+        Map<String,String> names=labels.names(caregiverIds);int ordinal=0;
+        for(VoucherClaimItem item:stored) {
             Map<String,Object> line=new LinkedHashMap<>();
-            line.put("matchRequestId",item.getMatchRequestId());line.put("caregiverId",item.getCaregiverId());
-            line.put("careStartAt",item.getCareStartAt());line.put("careEndAt",item.getCareEndAt());line.put("categoryCode",item.getCategoryCode());
+            line.put("matchRequestId",item.getMatchRequestId());line.put("caregiverId",item.getCaregiverId());line.put("displayLabel",MemberLabels.label(names.get(item.getCaregiverId()),"돌보미",++ordinal));
+            line.put("careStartAt",item.getCareStartAt());line.put("careEndAt",item.getCareEndAt());line.put("categoryCode",item.getCategoryCode());line.put("categoryName",categoryName(item.getCategoryCode()));
             line.put("amountRuleId",item.getAmountRuleId());line.put("amountVersion",item.getAmountVersion());line.put("lineAmount",item.getLineAmount());
             items.add(line);
         }

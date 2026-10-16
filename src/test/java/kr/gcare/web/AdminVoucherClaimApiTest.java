@@ -108,6 +108,15 @@ public class AdminVoucherClaimApiTest {
         for(String q:new String[]{"?status=BOGUS","?page=-1","?size=0","?size=101","?sort=memberId,asc","?sort=submittedAt","?submittedFrom=9&submittedTo=1","?submittedFrom=abc","?memberId="+new String(new char[300]).replace('\0','a')})
             assertEquals(q,"INVALID_ADMIN_VOUCHER_CLAIM_SEARCH",fetch(API+q,400).get("code").asText());
     }
+    @Test public void detailCarriesCategoryNameBesideTheCode() throws Exception {
+        String id=claim("vc-owner","support-a",DAY,30000);
+        jdbc.update("insert into gcare_voucher_category(category_code,name,revision,updated_at) values(?,?,?,current_timestamp)","support-a","합성 일반 지원",0L);
+        try {
+            JsonNode d=fetch(API+"/"+id,200);
+            assertEquals("support-a",d.get("categoryCode").asText());assertEquals("합성 일반 지원",d.get("categoryName").asText());
+            assertEquals("합성 일반 지원",d.get("items").get(0).get("categoryName").asText());
+        } finally {jdbc.update("delete from gcare_voucher_category where category_code=?","support-a");}
+    }
     @Test public void detailShowsSnapshotsMaskedAccountProofLinkAndNoteLink() throws Exception {
         String id=claim("vc-owner","support-a",DAY,30000,20000);
         JsonNode d=fetch(API+"/"+id,200);
