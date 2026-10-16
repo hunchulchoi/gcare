@@ -47,14 +47,12 @@
       <span class="page-links" data-table-page>아직 조회하지 않았습니다.</span>
       <button type="button" class="page-navi next" data-table-next disabled>다음 페이지</button>
     </nav>
-    <section data-claim-detail tabindex="-1" aria-labelledby="vc-detail-title" hidden>
-      <h2 id="vc-detail-title" class="consent-section-title">청구 상세</h2>
-      <p data-detail-status role="status" aria-live="polite"></p>
+    <section data-claim-detail class="krds-modal record-modal record-modal-wide" role="dialog" aria-modal="true" aria-labelledby="vc-detail-title">
+      <div class="modal-dialog modal-lg"><div class="modal-content">
+        <div class="modal-header"><h2 id="vc-detail-title" class="modal-title" data-detail-title tabindex="-1">청구 상세</h2></div>
+        <div class="modal-conts"><div class="conts-area">
+      <p data-detail-status role="status" aria-live="polite" tabindex="-1" class="record-modal-feedback"></p>
       <dl data-detail-header></dl>
-      <div data-detail-actions hidden>
-        <button type="button" class="krds-btn medium primary" data-action-approve>승인</button>
-        <button type="button" class="krds-btn medium secondary" data-action-reject>반려</button>
-      </div>
       <h3>이용내역 명세</h3>
       <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="청구 명세 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
         <table class="tbl data" data-detail-items><caption>청구에 포함된 이용내역</caption><thead></thead><tbody></tbody></table>
@@ -79,7 +77,17 @@
       </form>
       <h3>업무 메모</h3>
       <ol data-detail-notes></ol>
-      <button type="button" class="krds-btn medium secondary" data-detail-close>상세 닫기</button>
+        </div></div>
+        <div class="modal-btn btn-wrap">
+          <button type="button" class="krds-btn medium secondary" data-detail-close>닫기</button>
+          <div data-detail-actions hidden>
+            <button type="button" class="krds-btn medium primary" data-action-approve>승인</button>
+            <button type="button" class="krds-btn medium secondary" data-action-reject>반려</button>
+          </div>
+        </div>
+        <button type="button" data-detail-x class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+      </div></div>
+      <div class="modal-back"></div>
     </section>
   </section>
 </main>

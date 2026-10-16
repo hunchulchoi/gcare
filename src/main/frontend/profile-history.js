@@ -165,6 +165,8 @@ export function registerProfileHistory(doc, dialog) {
     next.disabled = loading || failed || !table.getCanNextPage();
     pageLabel.textContent = loading ? '조회 중' : failed ? '조회 결과 확인 필요'
       : `${state.pagination.pageIndex + 1} / ${Math.max(1, table.getPageCount())} 페이지`;
+    // Lets an editor dialog highlight the saved row once the refreshed list is on screen.
+    if (!loading) root.dispatchEvent?.(new Event('table:rendered'));
   }
 
   function invalidate() {

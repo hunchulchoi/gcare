@@ -1,3 +1,4 @@
+import { createRowModal } from './row-modal.js';
 import { downloadResponse } from './file-transfer.js';
 import { showDemoNotification } from './demo-notification.js';
 import { fillCell, setCell } from './table-cell.js';
@@ -162,6 +163,13 @@ export function registerAdminVoucherClaims(doc, swal) {
   const payoutForm = panel.querySelector('[data-payout-form]');
   const differenceField = payoutForm.querySelector('[data-payout-difference]');
   const detailStatus = panel.querySelector('[data-detail-status]');
+  const detailTitle = panel.querySelector('[data-detail-title]');
+  let openId = null;
+  // The dialog moves under body so the page behind it can be made inert; Esc and both close buttons share closeDetail.
+  const modalUi = createRowModal(doc, panel, { title: detailTitle, onEscape: () => closeDetail() });
+  const rowButton = id => [...body.querySelectorAll('button')].find(button => button.dataset.openDetail === id);
+  /** Messages for work done inside the open modal go to the modal's own status; otherwise to the list status. */
+  const noteTarget = () => (modalUi.isOpen() ? detailStatus : status);
   let filters = { q: '', status: '', memberId: '', categoryCode: '', submittedFrom: '', submittedTo: '' };
   let loading = false;
   let failed = false;
@@ -321,8 +329,13 @@ export function registerAdminVoucherClaims(doc, swal) {
     detailSequence += 1;
     detailController?.abort();
     currentDetail = null;
-    panel.hidden = true;
-    opener?.focus();
+    const id = openId;
+    openId = null;
+    for (const selector of ['[data-detail-header]', '[data-detail-account]', '[data-detail-proofs]', '[data-detail-notes]', '[data-detail-payouts]', '[data-detail-items] tbody']) panel.querySelector(selector).replaceChildren();
+    actions.hidden = true;
+    payoutForm.hidden = true;
+    detailStatus.textContent = '';
+    modalUi.hide(active ? (id && rowButton(id)) || status : null);
     opener = null;
   }
   async function fetchJson(url, signal) {
@@ -333,35 +346,41 @@ export function registerAdminVoucherClaims(doc, swal) {
     }
     return response;
   }
+  // The modal opens only after the detail has loaded; with the modal already open (after an action) the content is refreshed in place.
   async function openDetail(claimId, trigger) {
     detailSequence += 1;
     const current = detailSequence;
+    const refresh = modalUi.isOpen();
     detailController?.abort();
     detailController = new AbortController();
     opener = trigger;
-    panel.hidden = false;
-    currentDetail = null;
-    actions.hidden = true;
-    payoutForm.hidden = true;
-    detailStatus.textContent = '상세를 불러오는 중입니다.';
-    for (const selector of ['[data-detail-header]', '[data-detail-account]', '[data-detail-proofs]', '[data-detail-notes]', '[data-detail-payouts]', '[data-detail-items] tbody']) panel.querySelector(selector).replaceChildren();
-    panel.focus();
+    if (refresh) detailStatus.textContent = '상세를 불러오는 중입니다.';
+    else modalUi.busy(trigger);
+    const report = text => {
+      modalUi.idle();
+      (modalUi.isOpen() ? detailStatus : status).textContent = text;
+    };
     try {
       const response = await fetchJson(`${root.dataset.apiUrl}/${encodeURIComponent(claimId)}`, detailController.signal);
       if (!active || current !== detailSequence) return;
       if (!response.ok) {
-        detailStatus.textContent = response.status === 404 ? '청구를 찾을 수 없습니다.' : errorMessage(response.status);
+        report(response.status === 404 ? '청구를 찾을 수 없습니다.' : errorMessage(response.status));
         return;
       }
       const detail = await response.json();
       if (!active || current !== detailSequence) return;
+      for (const selector of ['[data-detail-header]', '[data-detail-account]', '[data-detail-proofs]', '[data-detail-notes]', '[data-detail-payouts]', '[data-detail-items] tbody']) panel.querySelector(selector).replaceChildren();
+      actions.hidden = true;
+      payoutForm.hidden = true;
       renderDetail(detail);
       currentDetail = detail;
+      openId = claimId;
       renderProcessing(detail);
       detailStatus.textContent = '상세를 불러왔습니다. 계좌번호와 예금주는 마스킹된 값만 표시합니다.';
+      modalUi.show();
       await loadNotes(detail.workNotes, current);
     } catch (error) {
-      if (active && current === detailSequence && error.name !== 'AbortError') detailStatus.textContent = '상세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      if (active && current === detailSequence && error.name !== 'AbortError') report('상세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
     }
   }
   function renderDetail(detail) {
@@ -511,13 +530,13 @@ export function registerAdminVoucherClaims(doc, swal) {
     try {
       await task();
     } catch (error) {
-      if (active && error.name !== 'AbortError') status.textContent = error.message;
+      if (active && error.name !== 'AbortError') noteTarget().textContent = error.message;
     } finally {
       acting = false;
       if (active) {
         render();
         lockControls();
-        status.focus();
+        noteTarget().focus();
       }
     }
   }
@@ -531,19 +550,19 @@ export function registerAdminVoucherClaims(doc, swal) {
   /** Re-fetches the list and, when the claim is still open in the detail panel, the detail. */
   async function refreshAfter(claimId) {
     await load();
-    if (active && claimId && !panel.hidden && currentDetail?.claimId === claimId) await openDetail(claimId, opener);
+    if (active && claimId && modalUi.isOpen() && currentDetail?.claimId === claimId) await openDetail(claimId, opener);
   }
   async function finish(outcome, claimId, success) {
     if (!active) return false;
     const { response, data } = outcome;
     if (!response.ok) {
-      status.textContent = processErrorMessage(response.status, data?.code);
+      noteTarget().textContent = processErrorMessage(response.status, data?.code);
       if (response.status === 409 || response.status === 404) await refreshAfter(claimId);
       return false;
     }
     await refreshAfter(claimId);
     if (!active) return true;
-    status.textContent = data?.changed === false ? '이미 처리된 청구입니다. 새 기록은 만들지 않았습니다.' : success;
+    noteTarget().textContent = data?.changed === false ? '이미 처리된 청구입니다. 새 기록은 만들지 않았습니다.' : success;
     await showPreviews(data);
     return true;
   }
@@ -648,7 +667,7 @@ export function registerAdminVoucherClaims(doc, swal) {
       transferReference: payoutForm.elements.transferReference.value, differenceReason: payoutForm.elements.differenceReason.value,
     }, detail.totalAmount);
     if (result.error) {
-      status.textContent = result.error;
+      noteTarget().textContent = result.error;
       return;
     }
     const correction = detail.status === 'PAID';
@@ -658,7 +677,7 @@ export function registerAdminVoucherClaims(doc, swal) {
         text: `${result.body.paidOn} · ${formatMoney(result.body.amount)}${correction ? '을 새 정정 기록으로 추가합니다. 기존 기록은 그대로 남습니다.' : '을 지급으로 기록합니다. 청구가 지급 완료가 되고 청구자에게 알림이 기록됩니다.'}`,
       });
       if (!active || choice?.isConfirmed !== true) {
-        panel.focus();
+        detailTitle.focus();
         return;
       }
       const signature = JSON.stringify([detail.claimId, result.body]);
@@ -729,7 +748,7 @@ export function registerAdminVoucherClaims(doc, swal) {
     if (event.target.closest('[data-table-next]')) table.nextPage();
     if (event.target.closest('[data-table-retry]')) applyFilters();
     if (event.target.closest('[data-export]')) exportCsv();
-    if (event.target.closest('[data-detail-close]')) closeDetail();
+    if (event.target.closest('[data-detail-close], [data-detail-x]')) closeDetail();
     const approve = event.target.closest('[data-action-approve]');
     if (approve && currentDetail) runAction(() => approveClaim(currentDetail.claimId, approve));
     const reject = event.target.closest('[data-action-reject]');
@@ -772,6 +791,9 @@ export function registerAdminVoucherClaims(doc, swal) {
   root.addEventListener('click', click);
   root.addEventListener('change', selection);
   root.addEventListener('input', payoutInput);
+  // The dialog lives under body, so its clicks and inputs no longer bubble to root.
+  panel.addEventListener('click', click);
+  panel.addEventListener('input', payoutInput);
   payoutForm.addEventListener('submit', submitPayout);
   root.querySelector('[data-table-search]').disabled = false;
   retry.disabled = false;
@@ -792,6 +814,9 @@ export function registerAdminVoucherClaims(doc, swal) {
     root.removeEventListener('click', click);
     root.removeEventListener('change', selection);
     root.removeEventListener('input', payoutInput);
+    panel.removeEventListener('click', click);
+    panel.removeEventListener('input', payoutInput);
+    modalUi.destroy();
     payoutForm.removeEventListener('submit', submitPayout);
     actionController?.abort();
     selected.clear();

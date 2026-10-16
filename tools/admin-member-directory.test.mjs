@@ -16,7 +16,7 @@ test('list rows show name and account state and tolerate members without a profi
 test('detail is a read-only GET with an encoded member id, abortable, rendered as text and restores focus', () => {
   assert.match(source, /encodeURIComponent\(memberId\)/);
   assert.match(source, /detailRequest\?\.abort\(\)/);
-  assert.match(source, /opener\.focus\(\)/);
+  assert.match(source, /modalUi\.hide\(/); // focus return is asserted behaviourally in admin-member-directory-modal.test.mjs
   assert.doesNotMatch(source, /innerHTML|method:\s*'(POST|PUT|PATCH|DELETE)'|\balert\(|\bconfirm\(|hx-confirm/);
   assert.match(template, /data-directory-detail /);
 });

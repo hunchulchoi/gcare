@@ -108,3 +108,8 @@ test('the mobile menu toggle stays hidden on desktop even though KRDS button rul
   assert.match(css, /\.site-header \.header-menu-toggle \{ display: none; \}/);
   assert.match(css, /@media \(max-width: 1023px\) \{\s*\.site-header \.header-menu-toggle \{ display: inline-flex;/);
 });
+
+test('site.css keeps balanced braces after parallel appends', () => {
+  const css = readFileSync(new URL('../src/main/resources/static/assets/site.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length);
+});

@@ -1,6 +1,7 @@
 /** Admin notification dispatch history: TanStack core table with server search/filter/sort, stats cards, attempt timeline and demo preview. */
 import { DEMO_NOTICE, showDemoNotification, fetchDemoPreview } from './demo-notification.js';
 import { fillCell } from './table-cell.js';
+import { createRowModal } from './row-modal.js';
 import { codeLabel } from './code-labels.js';
 import { statusLabel as workflowLabel, businessKeyText } from './status-labels.js';
 
@@ -108,7 +109,21 @@ export function registerAdminNotificationDispatches(doc, dialog) {
   const statsList = root.querySelector('[data-stats-list]');
   const statsStatus = root.querySelector('[data-stats-status]');
   const detailPanel = root.querySelector('[data-detail]');
-  const detailBody = root.querySelector('[data-detail-body]');
+  const detailBody = detailPanel.querySelector('[data-detail-body]');
+  const detailClose = detailPanel.querySelector('[data-detail-close]');
+  const detailX = detailPanel.querySelector('[data-detail-x]');
+  let detailOpenId = null;
+  // The dialog moves under body so the page behind it can be made inert; Esc and both close buttons share closeDetail.
+  const modalUi = createRowModal(doc, detailPanel, { title: detailPanel.querySelector('[data-detail-title]'), onEscape: () => closeDetail() });
+  const rowButton = id => [...body.querySelectorAll('button')].find(button => button.getAttribute('data-detail-id') === id);
+  function closeDetail() {
+    detailSequence += 1;
+    detailController?.abort();
+    const id = detailOpenId;
+    detailOpenId = null;
+    detailBody.replaceChildren();
+    modalUi.hide(active ? (id && rowButton(id)) || status : null);
+  }
   const processButton = root.querySelector('[data-process-due]');
   let filters = {};
   let loading = false;
@@ -283,14 +298,13 @@ export function registerAdminNotificationDispatches(doc, dialog) {
     item.textContent = text;
     return item;
   }
-  async function showDetail(id) {
+  // The modal opens only after the detail has loaded; a failure is reported in the list status and the modal stays closed.
+  async function showDetail(id, trigger) {
     detailSequence += 1;
     const current = detailSequence;
     detailController?.abort();
     detailController = new AbortController();
-    detailPanel.hidden = false;
-    detailBody.replaceChildren(line('상세를 불러오는 중입니다.'));
-    detailPanel.focus();
+    modalUi.busy(trigger);
     try {
       const d = await getJson(`${apiUrl}/${encodeURIComponent(id)}`, detailController.signal);
       if (!active || detailSequence !== current) return;
@@ -313,9 +327,12 @@ export function registerAdminNotificationDispatches(doc, dialog) {
       }
       if (!timeline.children.length) timeline.append(line('아직 시도 기록이 없습니다.'));
       detailBody.replaceChildren(list, timeline);
+      detailOpenId = id;
+      modalUi.show();
     } catch (error) {
       if (!active || detailSequence !== current || error.name === 'AbortError') return;
-      detailBody.replaceChildren(line(errorMessage(error.status)));
+      modalUi.idle();
+      status.textContent = errorMessage(error.status);
     }
   }
   async function showPreview(id, trigger) {
@@ -406,7 +423,7 @@ export function registerAdminNotificationDispatches(doc, dialog) {
     if (event.target.closest('[data-table-next]')) table.nextPage();
     if (event.target.closest('[data-table-retry]')) applyFilters();
     const detail = event.target.closest('[data-detail-id]');
-    if (detail) showDetail(detail.dataset.detailId);
+    if (detail) showDetail(detail.getAttribute('data-detail-id'), detail);
     const preview = event.target.closest('[data-preview-id]');
     if (preview) showPreview(preview.dataset.previewId, preview);
     if (event.target.closest('[data-process-due]')) processDue();
@@ -432,6 +449,8 @@ export function registerAdminNotificationDispatches(doc, dialog) {
   form.addEventListener('input', input);
   form.addEventListener('change', change);
   root.addEventListener('click', click);
+  detailClose.addEventListener('click', closeDetail);
+  detailX.addEventListener('click', closeDetail);
   root.querySelector('[data-table-search]').disabled = false;
   retry.disabled = false;
   processButton.disabled = false;
@@ -452,6 +471,9 @@ export function registerAdminNotificationDispatches(doc, dialog) {
     form.removeEventListener('input', input);
     form.removeEventListener('change', change);
     root.removeEventListener('click', click);
+    detailClose.removeEventListener('click', closeDetail);
+    detailX.removeEventListener('click', closeDetail);
+    modalUi.destroy();
     table.setOptions(options => ({ ...options, data: [] }));
   };
 }

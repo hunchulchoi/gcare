@@ -482,3 +482,14 @@ body.record-modal-open { overflow: hidden; }
   .record-modal .modal-btn-actions { flex: 1 1 100%; }
   .record-modal .modal-btn-actions .krds-btn { flex: 1 1 auto; }
 }
+
+/* admin detail modals */
+.record-modal.record-modal-wide .modal-dialog { width: min(64rem, calc(100% - 2rem)); max-width: none; }
+.record-modal .conts-area dl { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: var(--krds-gap-2) var(--krds-gap-5); margin: 0; }
+.record-modal .conts-area dd { margin: 0; overflow-wrap: anywhere; }
+.record-modal .conts-area .krds-table-wrap { max-width: 100%; }
+.record-modal .modal-btn [hidden] { display: none; }
+@media (max-width: 767px) {
+  .record-modal.record-modal-wide .modal-dialog { width: 100%; max-width: 100%; }
+  .record-modal .conts-area dl { grid-template-columns: minmax(0, 1fr); }
+}

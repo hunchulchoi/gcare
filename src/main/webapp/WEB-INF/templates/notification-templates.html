@@ -7,19 +7,32 @@
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
   <section th:if="${unavailableMessage == null}" data-profile-history data-notification-templates data-notification-template-editor class="admin-consents"
       th:attr="data-api-url=@{/api/admin/notification-templates},data-history-base-url=@{/admin/notification-templates},data-login-url=@{/login}">
-    <form data-template-form class="child-form" novalidate>
-      <h2 data-template-title class="consent-section-title">새 작성본</h2>
-      <fieldset data-template-fields class="child-fields" disabled><legend>작성본 내용</legend>
-        <div class="table-filter"><label for="template-code">템플릿 코드(필수)</label><input id="template-code" name="code" required maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" class="krds-input medium" autocomplete="off"></div>
-        <div class="table-filter"><label for="template-version">템플릿 버전(필수)</label><input id="template-version" name="version" type="number" min="1" max="2147483647" step="1" required class="krds-input medium"></div>
-        <div class="table-filter"><label for="template-name">이름(필수)</label><input id="template-name" name="name" maxlength="128" required class="krds-input medium" autocomplete="off"></div>
-        <div class="table-filter"><label for="template-channel">채널(필수)</label><select id="template-channel" name="channel" required class="krds-form-select medium"><option value="">선택</option><option value="ALIMTALK">알림톡</option><option value="SMS">SMS</option></select></div>
-        <div class="table-filter"><label for="template-kind">업무 종류</label><select id="template-kind" name="eventKind" class="krds-form-select medium"><option value="REVIEW_ITEM_DECIDED">항목 심사 변경</option></select></div>
-        <div class="table-filter"><label for="template-body">본문(필수)</label><textarea id="template-body" name="body" maxlength="4000" rows="8" required class="krds-input medium"></textarea><p>작성본 기술 한도는 4000자입니다. 업체별 길이·변수·링크 검수와 발송 연계는 운영 정책이 확정되면 이용할 수 있습니다.</p></div>
-      </fieldset>
-      <div class="table-filter-actions"><button type="submit" data-template-save class="krds-btn medium primary" disabled>작성본 저장</button><button type="button" data-template-archive class="krds-btn medium secondary" disabled>보관 삭제</button><button type="button" data-template-new class="krds-btn medium secondary" disabled>새 작성본</button></div>
-      <p data-template-feedback role="status" aria-live="polite" tabindex="-1"></p>
-    </form>
+    <div class="table-filter-actions"><button type="button" data-template-new class="krds-btn medium primary" disabled>새 작성본</button></div>
+    <section data-template-modal class="krds-modal record-modal" role="dialog" aria-modal="true" aria-labelledby="template-modal-title">
+      <div class="modal-dialog modal-md"><div class="modal-content">
+        <div class="modal-header"><h2 id="template-modal-title" data-template-title class="modal-title" tabindex="-1">새 작성본</h2></div>
+        <div class="modal-conts"><div class="conts-area">
+          <p data-template-feedback role="status" aria-live="polite" tabindex="-1" class="record-modal-feedback"></p>
+          <form id="template-form" data-template-form class="child-form" novalidate>
+            <fieldset data-template-fields class="child-fields" disabled><legend>작성본 내용</legend>
+              <div class="table-filter"><label for="template-code">템플릿 코드(필수)</label><input id="template-code" name="code" required maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" class="krds-input medium" autocomplete="off"></div>
+              <div class="table-filter"><label for="template-version">템플릿 버전(필수)</label><input id="template-version" name="version" type="number" min="1" max="2147483647" step="1" required class="krds-input medium"></div>
+              <div class="table-filter"><label for="template-name">이름(필수)</label><input id="template-name" name="name" maxlength="128" required class="krds-input medium" autocomplete="off"></div>
+              <div class="table-filter"><label for="template-channel">채널(필수)</label><select id="template-channel" name="channel" required class="krds-form-select medium"><option value="">선택</option><option value="ALIMTALK">알림톡</option><option value="SMS">SMS</option></select></div>
+              <div class="table-filter"><label for="template-kind">업무 종류</label><select id="template-kind" name="eventKind" class="krds-form-select medium"><option value="REVIEW_ITEM_DECIDED">항목 심사 변경</option></select></div>
+              <div class="table-filter"><label for="template-body">본문(필수)</label><textarea id="template-body" name="body" maxlength="4000" rows="8" required class="krds-input medium"></textarea><p>작성본 기술 한도는 4000자입니다. 업체별 길이·변수·링크 검수와 발송 연계는 운영 정책이 확정되면 이용할 수 있습니다.</p></div>
+            </fieldset>
+          </form>
+        </div></div>
+        <div class="modal-btn btn-wrap">
+          <button type="button" data-template-close class="krds-btn medium secondary">닫기</button>
+          <button type="button" data-template-archive class="krds-btn medium secondary" disabled>보관 삭제</button>
+          <button type="submit" form="template-form" data-template-save class="krds-btn medium primary" disabled>작성본 저장</button>
+        </div>
+        <button type="button" data-template-x class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+      </div></div>
+      <div class="modal-back"></div>
+    </section>
     <h2>작성본 조회</h2><form th:replace="notification-template-fragments :: filters(false)"></form><div th:replace="notification-template-fragments :: table(false)"></div>
   </section>
   <a th:href="@{/admin/notification-templates}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
