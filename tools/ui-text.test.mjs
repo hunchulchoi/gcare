@@ -86,3 +86,8 @@ test('templates keep presentation in site.css instead of inline style attributes
   const offenders = readdirSync(dir).filter(name => name.endsWith('.html') && /\sstyle="/.test(readFileSync(new URL(name, dir), 'utf8')));
   assert.deepEqual(offenders, []);
 });
+
+test('programmatic focus targets such as main do not get the KRDS focus outline around the whole area', () => {
+  const css = readFileSync(new URL('../src/main/resources/static/assets/site.css', import.meta.url), 'utf8');
+  assert.match(css, /main\[tabindex="-1"\]:focus[^{]*\{[^}]*outline:\s*none[^}]*box-shadow:\s*none/);
+});
