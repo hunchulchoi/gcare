@@ -1,4 +1,5 @@
 import { setCell } from './table-cell.js';
+import { createRowModal } from './row-modal.js';
 const labels={PROFILE:'사전정보',CREDENTIAL:'증빙',OTHER:'기타',STORED:'등록',DRAFT:'초안',APPLIED:'적용 중',ARCHIVED:'보관',CREATED:'생성',UPDATED:'수정',PUBLISHED:'기준 적용'};
 export function categoryLabel(value){return typeof labels[value]==='string'?labels[value]:'상태 확인 필요';}
 export function canPublishCategory(source,policy,dirty=false){
@@ -63,9 +64,13 @@ export function registerReviewCategories(doc, dialog) {
   let controller;
   let debounce;
   let busy=false,needsReload=false;
-  const editor=root.querySelector('[data-category-form]');
-  const feedback=root.querySelector('[data-category-feedback]');
-  let source=null,dirty=false,ownsDialog=false;
+  // The editor form lives in a modal (moved under body so the page behind it can be made inert); history pages have none.
+  const modalElement=root.querySelector('[data-category-modal]'),ui=modalElement||root;
+  const editor=ui.querySelector('[data-category-form]');
+  const feedback=ui.querySelector('[data-category-feedback]');
+  const part=name=>ui.querySelector(`[data-category-${name}]`);
+  const modalUi=modalElement?createRowModal(doc,modalElement,{title:part('title'),onEscape:()=>{requestClose();}}):null;
+  let source=null,dirty=false,ownsDialog=false,savedMessage='',loadingKey=null,returnCode=null,pendingHighlight=null,savedTimer,closing=false;
   let publicationPolicy={publicationAvailable:false,policyVersion:null},publication=null;
   const actionAbort=new AbortController();
 
@@ -101,7 +106,10 @@ export function registerReviewCategories(doc, dialog) {
             const button=doc.createElement('button');button.type='button';button.className='krds-btn small tertiary';
             const label=action==='archive'?'보관 삭제':row.original.status===editableStatus?'확인·수정':'확인';
             button.textContent=label;button.dataset.categoryAction=action;button.dataset.categoryCode=row.original.code;
-            button.disabled=busy||needsReload||(action==='archive'&&row.original.status!==editableStatus);
+            // Only the clicked 확인·수정 button shows the loading state; the other row buttons stay usable.
+            const loadingNow=loadingKey!==null&&loadingKey.code===row.original.code&&loadingKey.action===action;
+            if(loadingNow){button.textContent='불러오는 중';button.setAttribute('aria-busy','true');}
+            button.disabled=needsReload||(busy&&loadingKey===null)||(action==='archive'&&row.original.status!==editableStatus);
             button.setAttribute('aria-label',`${row.original.code} ${label}`);td.append(button);
           }
           const link=doc.createElement('a');link.className='krds-btn small tertiary';link.textContent='변경 이력';
@@ -123,6 +131,10 @@ export function registerReviewCategories(doc, dialog) {
       body.append(tr);
     }
     element.setAttribute('aria-busy', String(loading));
+    if(pendingHighlight&&!loading){
+      const button=[...body.querySelectorAll('button')].find(item=>item.dataset.categoryCode===pendingHighlight&&item.dataset.categoryAction==='edit');
+      if(button){const tr=button.closest('tr');tr.classList.add('record-row-saved');clearTimeout(savedTimer);savedTimer=setTimeout(()=>tr.classList.remove('record-row-saved'),3000);pendingHighlight=null;button.focus();}
+    }
     previous.disabled = loading || failed || !table.getCanPreviousPage();
     next.disabled = loading || failed || !table.getCanNextPage();
     pageLabel.textContent = loading ? '조회 중' : failed ? '조회 결과 확인 필요'
@@ -170,7 +182,8 @@ export function registerReviewCategories(doc, dialog) {
         return;
       }
       table.setOptions(options => ({ ...options, data: result.items, rowCount: result.total }));
-      status.textContent = `조회 결과 ${result.total.toLocaleString('ko-KR')}건입니다.`;
+      status.textContent = `${savedMessage?savedMessage+' ':''}조회 결과 ${result.total.toLocaleString('ko-KR')}건입니다.`;
+      savedMessage='';
     } catch (error) {
       if (!active || sequence !== currentSequence || error.name === 'AbortError') return;
       failed = true;
@@ -217,21 +230,22 @@ export function registerReviewCategories(doc, dialog) {
     if(action)runAction(action.dataset.categoryAction,table.getRow(`category:${action.dataset.categoryCode}`).original,action);
     const newButton=event.target.closest('[data-category-new]');if(newButton)runAction('new',null,newButton);
     const publishButton=event.target.closest('[data-category-publish]');if(publishButton)runAction('publish',null,publishButton);
+    if(event.target.closest('[data-category-close],[data-category-x]'))requestClose();
 
   }
   function editorControls() {
     if(!editor)return;
     const locked=busy||needsReload||source&&source.status!==editableStatus;
-    root.querySelector('[data-category-fields]').disabled=Boolean(locked);
-    root.querySelector('[data-category-save]').disabled=Boolean(locked);
+    part('fields').disabled=Boolean(locked);
+    part('save').disabled=Boolean(locked);
     root.querySelector('[data-category-new]').disabled=busy||needsReload;
-    if(!voucher)root.querySelector('[data-category-publish]').disabled=busy||needsReload||!canPublishCategory(source,publicationPolicy,dirty);
-    if(!voucher)root.querySelector('[data-category-policy]').textContent=!source?'저장한 초안을 선택해 주세요.':source.status!==editableStatus?'적용·보관된 정의는 변경할 수 없습니다.':dirty?'변경 내용을 먼저 저장해 주세요.':publicationPolicy.publicationAvailable?`적용 정책: ${publicationPolicy.policyVersion}`:'기준 적용은 운영 정책이 확정되면 이용할 수 있습니다.';
-    const link=root.querySelector('[data-category-publication]');if(link){link.hidden=!publication;
+    if(!voucher)part('publish').disabled=busy||needsReload||!canPublishCategory(source,publicationPolicy,dirty);
+    if(!voucher)part('policy').textContent=!source?'저장한 초안을 선택해 주세요.':source.status!==editableStatus?'적용·보관된 정의는 변경할 수 없습니다.':dirty?'변경 내용을 먼저 저장해 주세요.':publicationPolicy.publicationAvailable?`적용 정책: ${publicationPolicy.policyVersion}`:'기준 적용은 운영 정책이 확정되면 이용할 수 있습니다.';
+    const link=part('publication');if(link){link.hidden=!publication;
     if(publication)link.href=`${root.dataset.historyBaseUrl}/${encodeURIComponent(source.code)}/publications/${encodeURIComponent(publication.publicationId)}`;
     else link.removeAttribute('href');}
     editor.elements.code.readOnly=Boolean(source);
-    root.querySelector('[data-category-title]').textContent=source?`${source.code} · ${categoryLabel(source.status)}`:voucher?'새 지원 분류':'새 카테고리 초안';
+    part('title').textContent=source?`${source.code} · ${categoryLabel(source.status)}`:voucher?'새 지원 분류':'새 카테고리 초안';
   }
   function edited(){dirty=true;editorControls();}
   async function ask(options){ownsDialog=true;try{return await dialog.fire({...options,returnFocus:false});}finally{ownsDialog=false;}}
@@ -279,19 +293,31 @@ export function registerReviewCategories(doc, dialog) {
     if(!voucher)input.targetKind=editor.elements.targetKind.value;
     const problem=validateCategoryFields(input,voucher);
     if(problem){feedback.textContent=problem;feedback.focus();return;}
-    if(editor.reportValidity())runAction('save',input,root.querySelector('[data-category-save]'));
+    if(editor.reportValidity())runAction('save',input,part('save'));
+  }
+  const emptyPolicy=()=>({publicationAvailable:false,policyVersion:null});
+  const editButtonFor=code=>[...body.querySelectorAll('button')].find(item=>item.dataset.categoryCode===code&&item.dataset.categoryAction==='edit');
+  function closeEditor(){editor.reset();source=null;publication=null;publicationPolicy=emptyPolicy();dirty=false;returnCode=null;modalUi?.hide(null);editorControls();}
+  // Esc and both close buttons: ask first when there is unsaved input, then return focus to the row button (or 새 작성) that opened the dialog.
+  async function requestClose(){
+    if(closing||busy||!editor||!modalUi?.isOpen())return;closing=true;
+    try{
+      if(dirty&&!(await ask({title:'입력 내용을 닫으시겠습니까?',text:'저장하지 않은 입력 내용이 지워집니다.',showCancelButton:true,confirmButtonText:'입력 닫기'}))?.isConfirmed)return;
+      if(!active)return;const code=returnCode;closeEditor();(code&&editButtonFor(code)||root.querySelector('[data-category-new]')).focus();
+    } finally {closing=false;}
   }
   async function runAction(kind,row,trigger) {
     if(!editor||busy||needsReload||!active)return;
-    busy=true;editorControls();render();
+    if(busy&&kind==='edit')return;
+    busy=true;if(kind==='edit')loadingKey={code:row.code,action:'edit'};editorControls();render();
     let focusTarget=trigger,applied=false;
     try {
       if(kind==='new'||kind==='edit') {
         if(dirty&&(!(await ask({title:'작성 중인 내용을 바꾸시겠습니까?',text:'저장하지 않은 입력은 지워집니다.',showCancelButton:true}))?.isConfirmed||!active||needsReload))return;
-        if(kind==='new'){editor.reset();source=null;publication=null;publicationPolicy={publicationAvailable:false,policyVersion:null};dirty=false;feedback.textContent=voucher?'새 지원 분류를 작성해 주세요.':'새 카테고리 초안을 작성해 주세요.';focusTarget=editor.elements.code;return;}
+        if(kind==='new'){editor.reset();source=null;publication=null;publicationPolicy={publicationAvailable:false,policyVersion:null};dirty=false;feedback.textContent=voucher?'새 지원 분류를 작성해 주세요.':'새 카테고리 초안을 작성해 주세요.';returnCode=null;editorControls();modalUi.show();focusTarget=editor.elements.code;return;}
         const value=await request(`${root.dataset.apiUrl}/${encodeURIComponent(row.code)}`);fill(value,row.code);await loadPublicationState(row.code);
         feedback.textContent=value.status===editableStatus?(voucher?'등록된 분류를 불러왔습니다.':'현재 초안을 불러왔습니다.'):`${categoryLabel(value.status)} 카테고리는 조회만 할 수 있습니다.`;
-        focusTarget=value.status===editableStatus?editor.elements.name:feedback;return;
+        returnCode=row.code;editorControls();modalUi.show();focusTarget=value.status===editableStatus?editor.elements.name:feedback;return;
       }
       if(kind==='publish') {
         if(voucher)return;
@@ -308,28 +334,29 @@ export function registerReviewCategories(doc, dialog) {
       if(!(await ask({title:kind==='save'?(voucher?'지원 분류를 저장하시겠습니까?':'카테고리 초안을 저장하시겠습니까?'):(voucher?'지원 분류를 보관 삭제하시겠습니까?':'초안을 보관 삭제하시겠습니까?'),text:kind==='save'?`${code} · ${row.name}`:`${code} · ${row.name}\n정의와 과거 변경 이력은 유지됩니다.`,showCancelButton:true}))?.isConfirmed||!active||needsReload)return;
       if(kind==='save') {
         const value=await request(`${root.dataset.apiUrl}/${encodeURIComponent(code)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:row.name,targetKind:row.targetKind,expectedRevision:source?source.revision:-1})});
-        applied=true;fill(value,code);await loadPublicationState(code);feedback.textContent=voucher?'지원 분류를 저장했습니다.':'카테고리 초안을 저장했습니다. 실제 심사에 적용된 기준은 아닙니다.';
+        applied=true;fill(value,code);await loadPublicationState(code);savedMessage=voucher?'지원 분류를 저장했습니다.':'카테고리 초안을 저장했습니다. 실제 심사에 적용된 기준은 아닙니다.';feedback.textContent=savedMessage;
+        pendingHighlight=code;closeEditor();
       } else {
         await request(`${root.dataset.apiUrl}/${encodeURIComponent(code)}`,{method:'DELETE',headers:{'If-Match':`"${row.revision}"`}});
         applied=true;if(source?.code===code){editor.reset();source=null;publication=null;publicationPolicy={publicationAvailable:false,policyVersion:null};dirty=false;}
-        feedback.textContent='보관 삭제했습니다. 과거 변경 이력은 유지됩니다.';
+        savedMessage='보관 삭제했습니다. 과거 변경 이력은 유지됩니다.';feedback.textContent=savedMessage;
       }
-      focusTarget=feedback;
+      focusTarget=modalUi?.isOpen()?feedback:status;
       applyFilters();
     } catch(error) {
       if(!active||error.name==='AbortError')return;
       if(!error.status||error.status>=500||[401,403,409,412].includes(error.status))needsReload=true;
       if([401,403].includes(error.status)) {
-        editor.reset();source=null;publication=null;publicationPolicy={publicationAvailable:false,policyVersion:null};dirty=false;invalidate();loading=false;failed=true;status.textContent='조회 권한을 확인하고 화면을 다시 불러와 주세요.';
+        editor.reset();source=null;publication=null;publicationPolicy=emptyPolicy();dirty=false;modalUi?.hide(null);invalidate();loading=false;failed=true;status.textContent='조회 권한을 확인하고 화면을 다시 불러와 주세요.';
       }
       feedback.textContent=applied?'처리는 완료했으나 현재 정보를 불러오지 못했습니다. 화면을 다시 불러와 확인해 주세요.':error.message||'처리 결과를 확인하지 못했습니다. 화면을 다시 불러와 주세요.';
-      focusTarget=feedback;
+      if(modalUi?.isOpen())focusTarget=feedback;else{status.textContent=feedback.textContent;focusTarget=trigger;}
       try{await ask({icon:'error',title:'카테고리 확인',text:feedback.textContent});}catch(_){ }
     } finally {
-      busy=false;
+      busy=false;loadingKey=null;
       if(active){
         editorControls();render();
-        if(!focusTarget?.isConnected||focusTarget.disabled)focusTarget=[...root.querySelectorAll('[data-category-action]')].find(button=>!button.disabled&&button.dataset.categoryCode===row?.code&&button.dataset.categoryAction===kind)||feedback;
+        if(!focusTarget?.isConnected||focusTarget.disabled)focusTarget=[...root.querySelectorAll('[data-category-action]')].find(button=>!button.disabled&&button.dataset.categoryCode===row?.code&&button.dataset.categoryAction===kind)||(modalUi?.isOpen()?feedback:status);
         focusTarget.focus();
       }
     }
@@ -356,7 +383,7 @@ export function registerReviewCategories(doc, dialog) {
   root.addEventListener('click', click);
   root.querySelector('[data-table-search]').disabled = false;
   retry.disabled = false;
-  editor?.addEventListener('submit',save);editor?.addEventListener('input',edited);editor?.addEventListener('change',edited);editorControls();
+  modalElement?.addEventListener('click',click);editor?.addEventListener('submit',save);editor?.addEventListener('input',edited);editor?.addEventListener('change',edited);editorControls();
   applyFilters();
   function cleanup() {
     active = false;
@@ -369,6 +396,8 @@ export function registerReviewCategories(doc, dialog) {
     form.removeEventListener('input', input);
     form.removeEventListener('change', change);
     root.removeEventListener('click', click);
+    modalElement?.removeEventListener('click', click);
+    clearTimeout(savedTimer);modalUi?.destroy();
     window.removeEventListener('pagehide', cleanup);
     doc.removeEventListener('htmx:beforeCleanupElement', beforeCleanup);
     body.replaceChildren();

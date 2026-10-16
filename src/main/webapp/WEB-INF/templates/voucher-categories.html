@@ -8,15 +8,27 @@
   <p>지원 분류의 코드와 이름을 관리합니다. 금액·지원 대상자 승인·청구 적용 기준은 운영 정책이 확정되면 적용됩니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
   <section th:if="${unavailableMessage == null}" data-review-categories data-voucher-categories class="admin-consents" th:attr="data-api-url=@{/api/admin/voucher-categories},data-history-base-url=@{/admin/voucher-categories},data-login-url=@{/login}">
-    <form data-category-form class="child-form" novalidate>
-      <h2 data-category-title class="consent-section-title">새 지원 분류</h2>
-      <fieldset data-category-fields class="child-fields" disabled><legend>분류 내용</legend>
-        <div class="table-filter"><label for="category-code">분류 코드(필수)</label><input id="category-code" name="code" required pattern="[A-Za-z0-9_\-]{1,64}" maxlength="64" class="krds-input medium" autocomplete="off"><p>영문·숫자·밑줄(_)·하이픈(-)을 사용합니다. 생성 후 코드는 바꿀 수 없습니다.</p></div>
-        <div class="table-filter"><label for="category-name">이름(필수)</label><input id="category-name" name="name" required maxlength="128" class="krds-input medium" autocomplete="off"></div>
-      </fieldset>
-      <div class="table-filter-actions"><button type="submit" data-category-save class="krds-btn medium primary" disabled>분류 저장</button><button type="button" data-category-new class="krds-btn medium secondary" disabled>새 분류 작성</button></div>
-      <p data-category-feedback role="status" aria-live="polite" tabindex="-1"></p>
-    </form>
+    <div class="table-filter-actions"><button type="button" data-category-new class="krds-btn medium primary" disabled>새 분류 작성</button></div>
+    <section data-category-modal class="krds-modal record-modal" role="dialog" aria-modal="true" aria-labelledby="category-modal-title">
+      <div class="modal-dialog modal-md"><div class="modal-content">
+        <div class="modal-header"><h2 id="category-modal-title" data-category-title class="modal-title" tabindex="-1">새 지원 분류</h2></div>
+        <div class="modal-conts"><div class="conts-area">
+          <p data-category-feedback role="status" aria-live="polite" tabindex="-1" class="record-modal-feedback"></p>
+          <form id="category-form" data-category-form class="child-form" novalidate>
+            <fieldset data-category-fields class="child-fields" disabled><legend>분류 내용</legend>
+              <div class="table-filter"><label for="category-code">분류 코드(필수)</label><input id="category-code" name="code" required pattern="[A-Za-z0-9_\-]{1,64}" maxlength="64" class="krds-input medium" autocomplete="off"><p>영문·숫자·밑줄(_)·하이픈(-)을 사용합니다. 생성 후 코드는 바꿀 수 없습니다.</p></div>
+              <div class="table-filter"><label for="category-name">이름(필수)</label><input id="category-name" name="name" required maxlength="128" class="krds-input medium" autocomplete="off"></div>
+            </fieldset>
+          </form>
+        </div></div>
+        <div class="modal-btn btn-wrap">
+          <button type="button" data-category-close class="krds-btn medium secondary">닫기</button>
+          <button type="submit" form="category-form" data-category-save class="krds-btn medium primary" disabled>분류 저장</button>
+        </div>
+        <button type="button" data-category-x class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+      </div></div>
+      <div class="modal-back"></div>
+    </section>
     <h2 class="consent-section-title">조회 조건</h2><form th:replace="voucher-category-fragments :: filters(false)"></form><div th:replace="voucher-category-fragments :: table(false)"></div>
   </section>
   <a th:href="@{/admin/voucher-categories}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
