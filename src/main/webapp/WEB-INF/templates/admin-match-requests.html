@@ -28,20 +28,28 @@
       </table>
     </div>
     <nav class="krds-pagination" aria-label="매칭 내역 페이지"><button type="button" data-match-prev class="page-navi prev" disabled>이전 페이지</button><span class="page-links" data-match-page>아직 조회하지 않았습니다.</span><button type="button" data-match-next class="page-navi next" disabled>다음 페이지</button></nav>
-    <section data-match-detail tabindex="-1" aria-labelledby="match-detail-title" hidden>
-      <h2 id="match-detail-title" class="consent-section-title">매칭 상세와 처리 기록</h2>
-      <p data-detail-status role="status" aria-live="polite" tabindex="-1"></p>
-      <dl data-detail-summary></dl>
-      <div data-detail-actions hidden><button type="button" data-match-cancel class="krds-btn medium primary">관리자 취소</button></div>
-      <h3>처리 이력</h3>
-      <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="처리 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
-        <table class="tbl data" data-detail-events><caption>매칭 처리 이력</caption><thead><tr><th scope="col">시각</th><th scope="col">이전 상태</th><th scope="col">변경 상태</th><th scope="col">처리자</th><th scope="col">역할</th><th scope="col">증거 종류</th></tr></thead><tbody></tbody></table>
-      </div>
-      <h3>관리자 정정 기록</h3>
-      <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="관리자 정정 기록 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
-        <table class="tbl data" data-detail-audits><caption>관리자 정정 기록</caption><thead><tr><th scope="col">시각</th><th scope="col">관리자</th><th scope="col">정정 종류</th><th scope="col">이전 상태</th><th scope="col">변경 상태</th><th scope="col">사유</th></tr></thead><tbody></tbody></table>
-      </div>
-      <button type="button" data-detail-close class="krds-btn medium secondary">상세 닫기</button>
+    <section data-match-detail class="krds-modal record-modal record-modal-wide" role="dialog" aria-modal="true" aria-labelledby="match-detail-title">
+      <div class="modal-dialog modal-lg"><div class="modal-content">
+        <div class="modal-header"><h2 id="match-detail-title" class="modal-title" data-detail-title tabindex="-1">매칭 상세와 처리 기록</h2></div>
+        <div class="modal-conts"><div class="conts-area">
+          <p data-detail-status role="status" aria-live="polite" tabindex="-1" class="record-modal-feedback"></p>
+          <dl data-detail-summary></dl>
+          <h3>처리 이력</h3>
+          <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="처리 이력 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+            <table class="tbl data" data-detail-events><caption>매칭 처리 이력</caption><thead><tr><th scope="col">시각</th><th scope="col">이전 상태</th><th scope="col">변경 상태</th><th scope="col">처리자</th><th scope="col">역할</th><th scope="col">증거 종류</th></tr></thead><tbody></tbody></table>
+          </div>
+          <h3>관리자 정정 기록</h3>
+          <div class="krds-table-wrap scroll" tabindex="0" role="region" aria-label="관리자 정정 기록 표. 표가 넓으면 좌우로 이동할 수 있습니다.">
+            <table class="tbl data" data-detail-audits><caption>관리자 정정 기록</caption><thead><tr><th scope="col">시각</th><th scope="col">관리자</th><th scope="col">정정 종류</th><th scope="col">이전 상태</th><th scope="col">변경 상태</th><th scope="col">사유</th></tr></thead><tbody></tbody></table>
+          </div>
+        </div></div>
+        <div class="modal-btn btn-wrap">
+          <button type="button" data-detail-close class="krds-btn medium secondary">닫기</button>
+          <span data-detail-actions hidden><button type="button" data-match-cancel class="krds-btn medium primary">관리자 취소</button></span>
+        </div>
+        <button type="button" data-detail-x class="krds-btn medium icon btn-close"><span class="sr-only">닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+      </div></div>
+      <div class="modal-back"></div>
     </section>
     <noscript><p class="consent-notice">매칭 내역 조회에는 JavaScript가 필요합니다.</p></noscript>
   </section>

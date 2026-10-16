@@ -1,6 +1,7 @@
 import { compactTime, setCell } from './table-cell.js';
 import { showDemoNotification } from './demo-notification.js';
 import { statusLabel, statusOptions } from './status-labels.js';
+import { createRowModal } from './row-modal.js';
 
 /**
  * Admin match-request list: TanStack core table with server search/filter/sort, a detail panel (event timeline and admin audit entries) and the
@@ -42,7 +43,7 @@ export function registerAdminMatchRequests(doc, swal) {
   const fields=['matchRequestId','memberId','caregiverId','createdAt','careStartAt','careEndAt','status','updatedAt','cancelCause'];
   const table=core.createTable({columns:fields.map(accessorKey=>({accessorKey})),data:[],state:{},getCoreRowModel:core.getCoreRowModel(),manualPagination:true,manualSorting:true,manualFiltering:true,getRowId:row=>row.matchRequestId});
   const stateText=value=>statusLabel('matchStatus',value);
-  let detailRequest,detailSequence=0,opener=null,currentDetail=null,acting=false,actionController;
+  let detailRequest,detailSequence=0,opener=null,currentDetail=null,currentId=null,acting=false,actionController;
   let active=true,locked=false,loading=false,ready=false,page=0,total=0,sequence=0,listRequest;
   const listeners=[];
   const on=(node,event,handler)=>{node.addEventListener(event,handler);listeners.push(()=>node.removeEventListener(event,handler));};
@@ -56,7 +57,7 @@ export function registerAdminMatchRequests(doc, swal) {
   function render(sort){body.replaceChildren();const [key,direction]=sort.split(',');for(const header of element.querySelectorAll('th[data-sort]'))header.setAttribute('aria-sort',header.dataset.sort===key?(direction==='desc'?'descending':'ascending'):'none');
     for(const row of table.getRowModel().rows){const value=row.original,tr=doc.createElement('tr');for(const [kind,text] of [['id',value.matchRequestId],['id',value.memberId],['id',value.caregiverId],['time',value.createdAt],['time',value.careStartAt],['time',value.careEndAt],['text',stateText(value.status)],['time',value.updatedAt],['text',statusLabel('cancelCause',value.cancelCause)]]){const td=doc.createElement('td');setCell(td,kind,text);tr.append(td);}
       const cell=doc.createElement('td'),open=doc.createElement('button');open.type='button';open.className='krds-btn small secondary';open.textContent='상세';open.setAttribute('aria-label','매칭 상세 '+value.matchRequestId);
-      open.addEventListener('click',()=>openDetail(value.matchRequestId,open));cell.append(open);tr.append(cell);body.append(tr);}
+      open.dataset.id=value.matchRequestId;open.addEventListener('click',()=>openDetail(value.matchRequestId,open));cell.append(open);tr.append(cell);body.append(tr);}
   }
   function bound(name){const value=filters.elements[name].value;if(!value)return null;const result=new Date(value+'+09:00').getTime();if(!Number.isSafeInteger(result))throw new Error('기간을 올바르게 입력해 주세요.');return result;}
   async function load(){if(!active||locked)return;const current=++sequence;listRequest?.abort();listRequest=new AbortController();loading=true;clear();notice.textContent='매칭 내역을 불러오는 중입니다.';element.setAttribute('aria-busy','true');
@@ -75,7 +76,10 @@ export function registerAdminMatchRequests(doc, swal) {
 
   const panel=root.querySelector('[data-match-detail]'),detailStatus=panel.querySelector('[data-detail-status]'),summary=panel.querySelector('[data-detail-summary]');
   const eventBody=panel.querySelector('[data-detail-events] tbody'),auditBody=panel.querySelector('[data-detail-audits] tbody');
-  const actionBox=panel.querySelector('[data-detail-actions]'),cancelButton=panel.querySelector('[data-match-cancel]'),closeButton=panel.querySelector('[data-detail-close]');
+  const actionBox=panel.querySelector('[data-detail-actions]'),cancelButton=panel.querySelector('[data-match-cancel]'),closeButton=panel.querySelector('[data-detail-close]'),xButton=panel.querySelector('[data-detail-x]'),detailTitle=panel.querySelector('[data-detail-title]');
+  // The dialog is moved under body so the page behind it can be made inert; Esc and the close buttons share closeDetail.
+  const modalUi=createRowModal(doc,panel,{title:detailTitle,onEscape:()=>closeDetail(true)});
+  const rowButton=id=>[...body.querySelectorAll('button')].find(button=>button.dataset.id===id);
   function row(body,values){const tr=doc.createElement('tr');for(const text of values){const td=doc.createElement('td');td.textContent=text==null||text===''?'—':String(text);tr.append(td);}body.append(tr);}
   function renderDetail(detail){
     const request=detail.request;summary.replaceChildren();
@@ -86,19 +90,20 @@ export function registerAdminMatchRequests(doc, swal) {
     actionBox.hidden=!adminCancellable(request.status);cancelButton.disabled=acting;
   }
   function validDetail(d){return d&&d.request&&valid(d.request)&&Array.isArray(d.events)&&d.events.length<=1000&&Array.isArray(d.audits)&&d.audits.length<=1000;}
-  function closeDetail(restore){detailSequence++;detailRequest?.abort();currentDetail=null;panel.hidden=true;summary.replaceChildren();eventBody.replaceChildren();auditBody.replaceChildren();actionBox.hidden=true;
-    if(restore){const target=opener&&doc.contains(opener)?opener:notice;target.focus();}opener=null;}
+  function closeDetail(restore){const id=currentId;detailSequence++;detailRequest?.abort();currentDetail=null;currentId=null;summary.replaceChildren();eventBody.replaceChildren();auditBody.replaceChildren();actionBox.hidden=true;detailStatus.textContent='';
+    modalUi.hide(restore?(id&&rowButton(id))||notice:null);opener=null;}
+  // Opens the modal only after the detail has loaded; with the modal already open (after a cancel) the content is refreshed in place.
   async function openDetail(id,trigger){
-    const current=++detailSequence;detailRequest?.abort();detailRequest=new AbortController();opener=trigger||opener;panel.hidden=false;currentDetail=null;actionBox.hidden=true;summary.replaceChildren();eventBody.replaceChildren();auditBody.replaceChildren();
-    detailStatus.textContent='상세를 불러오는 중입니다.';panel.focus();
+    const current=++detailSequence,refresh=modalUi.isOpen();detailRequest?.abort();detailRequest=new AbortController();opener=trigger||opener;
+    if(refresh)detailStatus.textContent='상세를 불러오는 중입니다.';else modalUi.busy(trigger);
     try{const result=await fetch(root.dataset.apiUrl+'/'+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:detailRequest.signal});
       if(!active||current!==detailSequence)return;
       if(result.status===401||result.status===403){lock(result.status);return;}
-      if(!result.ok){detailStatus.textContent=result.status===404?'신청을 찾을 수 없습니다.':'상세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';return;}
+      if(!result.ok)throw new Error(result.status===404?'신청을 찾을 수 없습니다.':'상세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
       const data=await result.json();if(!active||current!==detailSequence)return;
       if(!validDetail(data))throw new Error('상세 응답을 확인할 수 없습니다.');
-      currentDetail=data;renderDetail(data);detailStatus.textContent='처리 이력 '+data.events.length+'건, 관리자 정정 '+data.audits.length+'건';
-    }catch(error){if(active&&current===detailSequence&&error.name!=='AbortError')detailStatus.textContent=error.message||'상세를 불러오지 못했습니다.';}
+      currentDetail=data;currentId=id;renderDetail(data);detailStatus.textContent='처리 이력 '+data.events.length+'건, 관리자 정정 '+data.audits.length+'건';modalUi.show();
+    }catch(error){if(active&&current===detailSequence&&error.name!=='AbortError'){modalUi.idle();const message=error.message||'상세를 불러오지 못했습니다.';if(modalUi.isOpen())detailStatus.textContent=message;else{notice.textContent=message;notice.focus();}}}
   }
   function csrfHeaders(){
     const token=doc.querySelector('meta[name="csrf-token"]')?.content,name=doc.querySelector('meta[name="csrf-header"]')?.content;
@@ -130,10 +135,10 @@ export function registerAdminMatchRequests(doc, swal) {
     finally{acting=false;if(active){cancelButton.disabled=false;detailStatus.focus();}}
   }
   on(cancelButton,'click',adminCancel);
-  on(closeButton,'click',()=>closeDetail(true));
+  on(closeButton,'click',()=>closeDetail(true));on(xButton,'click',()=>closeDetail(true));
   on(filters,'submit',event=>{event.preventDefault();page=0;load();});
   on(filters,'change',()=>{page=0;load();});
   on(prev,'click',()=>{if(!prev.disabled){page--;load().then(()=>{if(active)notice.focus();});}});
   on(next,'click',()=>{if(!next.disabled){page++;load().then(()=>{if(active)notice.focus();});}});
-  load();return ()=>{active=false;sequence++;listRequest?.abort();detailRequest?.abort();actionController?.abort();listeners.forEach(remove=>remove());locked=true;clear();notice.textContent='';pageLabel.textContent='';element.setAttribute('aria-busy','false');};
+  load();return ()=>{active=false;sequence++;listRequest?.abort();detailRequest?.abort();actionController?.abort();modalUi.destroy();listeners.forEach(remove=>remove());locked=true;clear();notice.textContent='';pageLabel.textContent='';element.setAttribute('aria-busy','false');};
 }

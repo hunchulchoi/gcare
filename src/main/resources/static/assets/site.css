@@ -468,3 +468,14 @@ body.record-modal-open { overflow: hidden; }
 .match-step.is-current { border-color: var(--krds-light-color-border-primary); background: var(--krds-light-color-surface-primary-subtler); color: var(--krds-light-color-text-primary); font-weight: 700; }
 .match-step.is-ended { background: var(--krds-light-color-surface-gray-subtler); text-decoration: line-through; }
 .krds-table-wrap .tbl.data td .krds-badge { white-space: nowrap; }
+
+/* admin detail modals */
+.record-modal.record-modal-wide .modal-dialog { width: min(64rem, calc(100% - 2rem)); max-width: none; }
+.record-modal .conts-area dl { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: var(--krds-gap-2) var(--krds-gap-5); margin: 0; }
+.record-modal .conts-area dd { margin: 0; overflow-wrap: anywhere; }
+.record-modal .conts-area .krds-table-wrap { max-width: 100%; }
+.record-modal .modal-btn [hidden] { display: none; }
+@media (max-width: 767px) {
+  .record-modal.record-modal-wide .modal-dialog { width: 100%; max-width: 100%; }
+  .record-modal .conts-area dl { grid-template-columns: minmax(0, 1fr); }
+}
