@@ -1,7 +1,14 @@
 package kr.gcare.web;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import kr.gcare.security.MemberPrincipal;
 import kr.gcare.security.MemberRole;
+import kr.gcare.service.DashboardCard;
+import kr.gcare.service.DashboardService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -11,7 +18,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 @Controller
 public class WorkspaceController {
     private final NavigationCatalog navigation;
-    @Autowired public WorkspaceController(NavigationCatalog navigation) { this.navigation = navigation; }
+    private final ObjectProvider<DashboardService> dashboards;
+    @Autowired public WorkspaceController(NavigationCatalog navigation, ObjectProvider<DashboardService> dashboards) {
+        this.navigation = navigation;
+        this.dashboards = dashboards;
+    }
 
     /** Post-login landing: each role goes to its service home. */
     @GetMapping("/start") public String start(Authentication authentication) {
@@ -28,12 +39,35 @@ public class WorkspaceController {
     }
     private String workspace(MemberRole role, String label, Authentication authentication, Model model) {
         model.addAttribute("workspaceLabel", label);
-        model.addAttribute("memberName", ((MemberPrincipal) authentication.getPrincipal()).getDisplayName());
+        MemberPrincipal principal = (MemberPrincipal) authentication.getPrincipal();
+        model.addAttribute("memberName", principal.getDisplayName());
+        model.addAttribute("statusCards", statusCards(role, principal.getMemberId()));
         model.addAttribute("steps", navigation.stepsFor(role));
         model.addAttribute("groups", navigation.groupsFor(role));
         model.addAttribute("menus", navigation.menusFor(role));
         model.addAttribute("childManagement", role == MemberRole.USER);
         model.addAttribute("menuLinks", navigation.linksFor(role));
         return "workspace";
+    }
+
+    /** Status cards with the page each one links to; empty when persistence is not available or the lookup fails. */
+    private List<Map<String, Object>> statusCards(MemberRole role, String memberId) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        DashboardService service = dashboards.getIfAvailable();
+        if (service == null) return result;
+        Map<String, String> links = navigation.linksFor(role);
+        try {
+            for (DashboardCard card : service.cardsFor(role, memberId)) {
+                String path = links.get(card.getMenu());
+                if (path == null) continue;
+                Map<String, Object> view = new LinkedHashMap<>();
+                view.put("label", card.getLabel()); view.put("value", card.getValue()); view.put("hint", card.getHint());
+                view.put("path", path); view.put("attention", card.isAttention()); view.put("empty", card.isEmpty());
+                result.add(view);
+            }
+        } catch (RuntimeException failure) {
+            return new ArrayList<>();
+        }
+        return result;
     }
 }
