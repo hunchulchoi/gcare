@@ -340,3 +340,16 @@ main[tabindex="-1"]:focus, [tabindex="-1"]:focus:not(:focus-visible) { outline: 
 .dashboard-cards a::after { content: ""; position: absolute; inset: 0; }
 .dashboard-cards li:hover a { text-decoration: underline; }
 .dashboard-cards p { color: var(--krds-light-color-text-subtle); font-size: var(--krds-pc-font-size-body-small); word-break: keep-all; }
+
+/* Role service home status ("현황") cards. The whole card is one link; cards that need action are highlighted, zero counts stay calm. */
+.status-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--krds-gap-4); }
+.status-cards li { min-width: 0; }
+.status-cards a { height: 100%; display: flex; flex-direction: column; gap: var(--krds-gap-2); padding: var(--krds-padding-6); border: 1px solid var(--krds-light-color-border-gray-light); border-radius: var(--krds-radius-large2); background: var(--krds-light-color-surface-white); color: var(--krds-light-color-text-basic); text-decoration: none; }
+.status-cards a:hover { border-color: var(--krds-light-color-border-primary); background: var(--krds-light-color-action-secondary-hover); }
+.status-cards a:focus-visible { outline: 2px solid var(--krds-light-color-border-primary); outline-offset: 2px; }
+.status-card-label { font-size: var(--krds-pc-font-size-body-small); font-weight: 700; color: var(--krds-light-color-text-subtle); overflow-wrap: anywhere; }
+.status-card-value { font-size: var(--krds-pc-font-size-heading-large); line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.status-card-hint { font-size: var(--krds-pc-font-size-body-small); color: var(--krds-light-color-text-subtle); word-break: keep-all; overflow-wrap: anywhere; }
+.status-cards .is-attention a { border-color: var(--krds-light-color-border-primary); background: var(--krds-light-color-surface-primary-subtler); }
+.status-cards .is-attention .status-card-value { color: var(--krds-light-color-text-primary); }
+.status-cards .is-empty .status-card-value { color: var(--krds-light-color-text-subtle); font-weight: 400; }

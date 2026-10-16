@@ -9,6 +9,19 @@
     <p><strong th:text="${memberName} + '님'">회원님</strong>, 반갑습니다. 필요한 업무를 골라 시작해 주세요.</p>
   </div>
 
+  <section class="dashboard-section" aria-labelledby="dashboard-status-title" th:unless="${#lists.isEmpty(statusCards)}">
+    <h2 id="dashboard-status-title">현황</h2>
+    <ul class="status-cards">
+      <li th:each="card : ${statusCards}" th:classappend="${card.attention} ? 'is-attention' : (${card.empty} ? 'is-empty')">
+        <a th:href="@{${card.path}}">
+          <span class="status-card-label" th:text="${card.label}">항목</span>
+          <strong class="status-card-value" th:text="${card.value}">0건</strong>
+          <span class="status-card-hint" th:text="${card.hint}">설명</span>
+        </a>
+      </li>
+    </ul>
+  </section>
+
   <section class="dashboard-section" aria-labelledby="dashboard-steps-title" th:unless="${#lists.isEmpty(steps)}">
     <h2 id="dashboard-steps-title" th:text="${workspaceLabel == '관리자'} ? '주요 업무' : '이용 순서'">이용 순서</h2>
     <ol class="dashboard-steps">

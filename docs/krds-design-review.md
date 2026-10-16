@@ -55,3 +55,32 @@ Supanova의 독립 HTML·영문 디스플레이 서체·500/600 폰트 추가·S
 - 사용자 지적("이용자 로그인 했을때 페이지가 이게 맞나")에 따라 로그인 성공(일반·데모) 후 `/start`로 보내고, 역할이 하나면 그 역할의 서비스 첫 화면(`/user`, `/caregiver`, `/admin`), 여러 역할이면 내 정보(`/account`)로 이동한다. 로그인 전에 보호 화면을 요청했다면 기존처럼 그 화면으로 돌아간다.
 - 서비스 첫 화면(`workspace.html`)을 대시보드로 바꿨다: 인사말, 역할별 이용 순서(관리자는 주요 업무) 단계 카드, 상단 메뉴와 같은 묶음의 메뉴 카드와 한 줄 설명. 메뉴 묶음·순서·설명은 `NavigationCatalog`(`groupsFor`, `stepsFor`)에 둔다.
 - 검증: `WebBoundaryTest#startSendsEachRoleToItsServiceHomeAndMultiRoleMembersToAccount`, `#userServiceHomeIsADashboardWithGreetingStepsAndDescribedMenuGroups`, `LoginFlowTest`·`DemoLoginTest` 리다이렉트 기대값 변경(RED → GREEN). Chromium 1440·390px에서 세 역할 데모 로그인 후 첫 화면·가로 넘침 0 확인.
+
+## 서비스 첫 화면 현황 카드 (2026-10-16)
+
+- 서비스 첫 화면의 인사말과 이용 순서 사이에 "현황" 카드를 둔다. 카드 전체가 해당 업무 화면(`NavigationCatalog.linksFor` 경로) 링크이며, 처리할 일이 있으면 강조(`is-attention`), 0건이면 차분한 스타일(`is-empty`)로 "처리할 일이 없습니다" 류의 안내를 보여 준다. 숫자는 `tabular-nums`, 키보드 초점 윤곽을 둔다.
+- 계산은 `DashboardService`(읽기 전용, COUNT JPQL)가 한다. 소유자는 로그인한 `MemberPrincipal.getMemberId()`만 쓰고 요청 값은 받지 않는다. persistence 프로필이 없으면 섹션을 숨기고, 지표 하나가 실패하면 그 카드만 빠진다(회원 정보 없이 경고 로그).
+- 시각은 `gcareClock`(Asia/Seoul)의 현재 시각이며, "돌봄 종료"는 `MatchRequest.careEndAt <= 지금`이다.
+
+| 역할 | 카드 | 계산 기준 (엔티티 · 조건) | 연결 |
+|---|---|---|---|
+| 이용자 | 등록한 자녀 | `Child` 본인, 보관(`archivedAt`) 없음, `writeStatus=COMPLETE` | 아이정보 관리 |
+| 이용자 | 진행 중인 돌봄 수요 | `CareDemand` 본인, 보관 없음, `COMPLETE`, 종료 시각 없음 또는 지금 이후 | 돌봄 수요 관리 |
+| 이용자 | 돌보미 답변 대기 | `MatchRequest` 본인, `status=REQUESTED` | 신청 내역 |
+| 이용자 | 확정된 돌봄 일정 | `MatchRequest` 본인, `CONFIRMED`, 종료 전 | 신청 내역 |
+| 이용자 | 만족도·후기 작성 필요 | `MatchRequest` 본인, `CONFIRMED`, 종료됨, `SatisfactionReview` 없음 | 만족도·후기 |
+| 이용자 | 처리 중인 바우처 청구 | `VoucherClaim` 본인, `status` in (`SUBMITTED`, `APPROVED`) | 바우처 청구 |
+| 돌보미 | 프로필 심사 상태 | 최신 `CaregiverProfileRevision` 기준: 작업본·제출본 없음 "작성 전", 작업본만 "작성 중", 제출본에 결정 없음 "심사 중", 항목별 최신 `ReviewDecision` 중 `REJECT` 있음 "반려", 아니면 `SUPPLEMENT` 있음 "보완 요청", 모두 `APPROVE` "승인" | 프로필·심사 |
+| 돌보미 | 제출한 증빙 | `CredentialDoc` 본인, 보관 없음 | 증빙 관리 |
+| 돌보미 | 오늘 이후 가능 일정 | `CalendarSlot` 본인, `kind=AVAILABLE`, 보관 없음, 종료 시각이 오늘 0시 이후 | 일정 캘린더 |
+| 돌보미 | 내 답변 대기 요청 | `MatchRequest.caregiverId` 본인, `REQUESTED` | 받은 신청 |
+| 돌보미 | 활동 실적 등록 필요 | `MatchRequest.caregiverId` 본인, `CONFIRMED`, 종료됨, `ActivityReport` 없음 | 활동 실적 |
+| 관리자 | 심사 대기 제출본 | 돌보미별 최신(`submissionNo` 최대) `CaregiverProfileRevision` 중 `ReviewDecision`이 하나도 없는 것 | 돌보미 심사 |
+| 관리자 | 만료 예정 승인 | 심사 만료자 화면 기본 기간(오늘~90일 뒤)과 같은 `ReviewExpirySearch`의 행 수(현재 `APPROVE` 항목 단위) | 심사 만료자 |
+| 관리자 | 진행 중인 매칭 요청 | `MatchRequest` `status` in (`REQUESTED`, `APPROVED`) | 매칭 내역 |
+| 관리자 | 실적·후기 불일치 | 종료된 `CONFIRMED` 중 실적 `INACTIVE`+후기 `USED` 또는 실적 `ACTIVE`+후기 `UNUSED` (활동 실적·후기 화면의 불일치 필터와 같은 기준) | 활동 실적·만족도·후기 |
+| 관리자 | 바우처 청구 처리 대기 | `VoucherClaim` `SUBMITTED`(심사 대기) + `APPROVED`(지급 대기), 힌트에 구분 표시 | 바우처 청구 현황 |
+| 관리자 | 알림 발송 실패 | `NotificationDispatch` `status` in (`FAILED`, `GIVEN_UP`) | 알림 발송 이력 |
+
+- 넣지 않은 지표: 돌보미 "증빙 심사 중"(증빙 단위 심사 상태가 없고 심사는 프로필 제출본·항목 결정으로만 기록됨, 프로필 심사 상태 카드가 대신함), 관리자 "관리자 확인 대기 중인 실적·후기"(관리자 확인 상태 코드가 없어 불일치 건수만 보여 줌). 일부 항목만 결정된 제출본은 결정된 항목만으로 상태를 표시하고(관리자 "심사 대기"에는 포함되지 않음), 모든 필수 항목이 결정되었는지는 미합의 정책이라 판정하지 않는다. 활동·후기 완료 판정에 `NO_SHOW` 등 미합의 상태 정책이 정해지면 "작성 필요" 계산을 다시 확인한다.
+- 검증: `DashboardServiceTest`(역할별 건수와 회원 간 격리), `DashboardPageTest`(`/user`·`/caregiver`·`/admin` 카드·링크), `WebBoundaryTest`(persistence 없는 환경에서 섹션 숨김).
