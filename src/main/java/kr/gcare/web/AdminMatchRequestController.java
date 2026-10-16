@@ -24,10 +24,11 @@ public class AdminMatchRequestController {
     @ModelAttribute public void cache(HttpServletResponse response){response.setHeader("Cache-Control","no-store");}
     @GetMapping public Map<String,Object> list(Authentication auth,@RequestParam(value="status",defaultValue="")String status,
         @RequestParam(value="fromAt",required=false)Long from,@RequestParam(value="toAt",required=false)Long to,
+        @RequestParam(value="q",defaultValue="")String q,
         @RequestParam(value="sort",defaultValue="createdAt,desc")String sort,@RequestParam(value="page",defaultValue="0")int page,
         @RequestParam(value="size",defaultValue="20")int size,HttpServletRequest request){
         boolean nameFilterPresent=request.getParameterMap().containsKey("name")||request.getParameterMap().containsKey("displayName");
-        return service.list(auth,status,from,to,sort,nameFilterPresent,page,size);
+        return service.list(auth,status,from,to,q,sort,nameFilterPresent,page,size);
     }
     @GetMapping("/{matchRequestId}") public Map<String,Object> detail(Authentication auth,@PathVariable("matchRequestId")String id){return service.detail(auth,id);}
     @PostMapping(value="/{matchRequestId}/cancel",consumes="application/json") public Map<String,Object> cancel(Authentication auth,@PathVariable("matchRequestId")String id,

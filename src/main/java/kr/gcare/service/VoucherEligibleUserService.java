@@ -16,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Transactional(readOnly=true)
 public class VoucherEligibleUserService {
     static final long MAX_UPLOAD_BYTES=262144L;
+    @org.springframework.beans.factory.annotation.Autowired private MemberLabels labels;
     private final VoucherEligibleUserRepository repository;
     private final VoucherCategoryRepository categories;
     private final AccessPolicy access;
@@ -169,6 +170,9 @@ public class VoucherEligibleUserService {
         String dbStatus="ALL".equals(state)?"":state;
         List<Map<String,Object>> items=new ArrayList<>();
         for(VoucherEligibleUser user:repository.list(q,category,dbStatus,on,field,"desc".equals(direction),page,size)) items.add(view(user));
+        Set<String> ids=new HashSet<>();for(Map<String,Object> item:items)ids.add((String)item.get("memberId"));
+        Map<String,String> names=labels.names(ids);
+        for(Map<String,Object> item:items)item.put("memberName",names.get(item.get("memberId")));
         Map<String,Object> value=new LinkedHashMap<>();
         value.put("items",items);
         value.put("total",repository.count(q,category,dbStatus,on));

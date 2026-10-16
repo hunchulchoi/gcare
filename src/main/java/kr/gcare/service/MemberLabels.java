@@ -33,4 +33,12 @@ public class MemberLabels {
         for (MemberDirectory.Entry entry : directory.findAll(memberIds).values()) result.put(entry.getMemberId(), entry.getDisplayName());
         return result;
     }
+
+    /** IDs of USER and CAREGIVER members whose display name contains {@code query} (administrator search). */
+    public java.util.Set<String> idsByName(String query) {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (kr.gcare.security.MemberRole role : new kr.gcare.security.MemberRole[] {kr.gcare.security.MemberRole.USER, kr.gcare.security.MemberRole.CAREGIVER})
+            for (MemberDirectory.Entry entry : directory.search(role, query)) ids.add(entry.getMemberId());
+        return ids;
+    }
 }

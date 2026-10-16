@@ -104,6 +104,22 @@ public class AdminVoucherClaimApiTest {
         JsonNode paged=fetch(API+"?size=1&page=2",200);assertEquals(1,paged.get("items").size());assertEquals(3,paged.get("total").asInt());assertEquals(120000,paged.get("summary").get("amountSum").asLong());
         assertFalse(all.toString().contains(NUMBER));
     }
+    private void account(String memberId,String name,String role){
+        jdbc.update("insert into gcare_local_account (login_id,member_id,display_name,password_hash,enabled,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            "login-"+memberId,memberId,name,"x",true,new Timestamp(1000),new Timestamp(1000));
+        jdbc.update("insert into gcare_local_account_role (login_id,member_role) values(?,?)","login-"+memberId,role);
+    }
+    private void dropAccounts(String... ids){for(String id:ids){jdbc.update("delete from gcare_local_account_role where login_id=?","login-"+id);jdbc.update("delete from gcare_local_account where login_id=?","login-"+id);}}
+    @Test public void listAndDetailCarryMemberAndCaregiverDisplayNames() throws Exception {
+        String id=claim("vc-owner","support-a",DAY,30000,20000);
+        account("vc-owner","홍길동","USER");account("synthetic-caregiver-0","김돌봄","CAREGIVER");
+        try {
+            assertEquals("홍길동",fetch(API,200).get("items").get(0).get("memberName").asText());
+            JsonNode d=fetch(API+"/"+id,200);
+            assertEquals("홍길동",d.get("memberName").asText());
+            assertEquals("김돌봄",d.get("items").get(0).get("caregiverName").asText());assertTrue(d.get("items").get(1).get("caregiverName").isNull());
+        } finally {dropAccounts("vc-owner","synthetic-caregiver-0");}
+    }
     @Test public void listRejectsInvalidFilters() throws Exception {
         for(String q:new String[]{"?status=BOGUS","?page=-1","?size=0","?size=101","?sort=memberId,asc","?sort=submittedAt","?submittedFrom=9&submittedTo=1","?submittedFrom=abc","?memberId="+new String(new char[300]).replace('\0','a')})
             assertEquals(q,"INVALID_ADMIN_VOUCHER_CLAIM_SEARCH",fetch(API+q,400).get("code").asText());

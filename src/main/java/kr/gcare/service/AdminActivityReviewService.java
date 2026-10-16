@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service @Transactional(readOnly=true)
 public class AdminActivityReviewService {
     private static final String INVALID="INVALID_ADMIN_ACTIVITY_REVIEW_SEARCH";
+    @org.springframework.beans.factory.annotation.Autowired private MemberLabels labels;
     private final AdminActivityReviewRepository repository;private final AccessPolicy access;
     public AdminActivityReviewService(AdminActivityReviewRepository repository,AccessPolicy access){this.repository=repository;this.access=access;}
 
@@ -26,11 +27,13 @@ public class AdminActivityReviewService {
         List<Object[]> rows=repository.matches(now,activityReport,review,mismatchOnly,from,to,prefix,order[0],"desc".equals(order[1]),page,size);
         List<String> ids=new ArrayList<>();for(Object[] row:rows)ids.add((String)row[0]);
         Map<String,Object[]> reports=byId(repository.reports(ids)),reviews=byId(repository.reviews(ids));
+        Set<String> partyIds=new HashSet<>();for(Object[] row:rows){partyIds.add((String)row[1]);partyIds.add((String)row[2]);}
+        Map<String,String> names=labels.names(partyIds);
         List<Map<String,Object>> items=new ArrayList<>();
         for(Object[] row:rows) {
             Object[] report=reports.get(row[0]),satisfaction=reviews.get(row[0]);
             Map<String,Object> item=new LinkedHashMap<>();
-            item.put("matchRequestId",row[0]);item.put("memberId",row[1]);item.put("caregiverId",row[2]);item.put("careStartAt",row[3]);item.put("careEndAt",row[4]);
+            item.put("matchRequestId",row[0]);item.put("memberId",row[1]);item.put("caregiverId",row[2]);item.put("memberName",names.get(row[1]));item.put("caregiverName",names.get(row[2]));item.put("careStartAt",row[3]);item.put("careEndAt",row[4]);
             Map<String,Object> activity=new LinkedHashMap<>();activity.put("registered",report!=null);
             activity.put("activityFlag",report==null?null:report[1]);activity.put("inactiveReasonCode",report==null?null:report[2]);activity.put("reportedAt",report==null?null:time(report[3]));
             Map<String,Object> survey=new LinkedHashMap<>();survey.put("registered",satisfaction!=null);

@@ -9,28 +9,35 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class AdminMatchRequestRepository {
     @PersistenceContext private EntityManager entityManager;
-    public List<Object[]> list(String status,Long from,Long to,String sort,boolean descending,int page,int size) {
+    public List<Object[]> list(String status,Long from,Long to,String prefix,Collection<String> nameIds,String sort,boolean descending,int page,int size) {
         CriteriaBuilder builder=entityManager.getCriteriaBuilder();CriteriaQuery<Object[]> query=builder.createQuery(Object[].class);
         Root<MatchRequest> root=query.from(MatchRequest.class);
         // Scalar projection excludes snapshot payloads, addresses, child details and audit evidence.
         query.multiselect(root.get("matchRequestId"),root.get("snapshot").get("demandSnapshotId"),root.get("memberId"),
             root.get("caregiverId"),root.get("status"),root.get("careStartAt"),root.get("careEndAt"),root.get("createdAt"),
             root.get("demand").get("demandId"),root.get("updatedAt"),root.get("cancelCause"),root.get("confirmDeadlineAt"));
-        query.where(conditions(builder,root,status,from,to));
+        query.where(conditions(builder,root,status,from,to,prefix,nameIds));
         query.orderBy(descending?builder.desc(root.get(sort)):builder.asc(root.get(sort)),builder.desc(root.get("matchRequestId")));
         return entityManager.createQuery(query).setFirstResult(page*size).setMaxResults(size).getResultList();
     }
-    public long count(String status,Long from,Long to) {
+    public long count(String status,Long from,Long to,String prefix,Collection<String> nameIds) {
         CriteriaBuilder builder=entityManager.getCriteriaBuilder();CriteriaQuery<Long> query=builder.createQuery(Long.class);
         Root<MatchRequest> root=query.from(MatchRequest.class);
-        query.select(builder.count(root)).where(conditions(builder,root,status,from,to));
+        query.select(builder.count(root)).where(conditions(builder,root,status,from,to,prefix,nameIds));
         return entityManager.createQuery(query).getSingleResult();
     }
-    private Predicate[] conditions(CriteriaBuilder builder,Root<MatchRequest> root,String status,Long from,Long to) {
+    private Predicate[] conditions(CriteriaBuilder builder,Root<MatchRequest> root,String status,Long from,Long to,String prefix,Collection<String> nameIds) {
         List<Predicate> filters=new ArrayList<>();
         if(!status.isEmpty())filters.add(builder.equal(root.get("status"),status));
         if(from!=null)filters.add(builder.greaterThan(root.<Long>get("careEndAt"),from));
         if(to!=null)filters.add(builder.lessThan(root.<Long>get("careStartAt"),to));
+        if(prefix!=null) {
+            // Party ID prefix (LIKE pattern already escaped with '!') or an exact ID found by display name.
+            List<Predicate> any=new ArrayList<>();
+            any.add(builder.like(root.<String>get("memberId"),prefix,'!'));any.add(builder.like(root.<String>get("caregiverId"),prefix,'!'));
+            if(!nameIds.isEmpty()) {any.add(root.<String>get("memberId").in(nameIds));any.add(root.<String>get("caregiverId").in(nameIds));}
+            filters.add(builder.or(any.toArray(new Predicate[0])));
+        }
         return filters.toArray(new Predicate[0]);
     }
     public static final String AUDIT_TYPE="MATCH_REQUEST";

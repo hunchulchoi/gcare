@@ -34,6 +34,7 @@ public class AdminVoucherClaimService {
         "claimTotalAmount","matchRequestId","caregiverId","careStartAt","careEndAt","itemCategoryCode","amountVersion","lineAmount","accountVersionNo","bankCode","maskedAccountNumber","maskedHolderName","paidOn","paidAmount"));
 
     @org.springframework.beans.factory.annotation.Autowired private kr.gcare.persistence.voucher.VoucherCategoryRepository categories;
+    @org.springframework.beans.factory.annotation.Autowired private MemberLabels labels;
     private final AdminVoucherClaimRepository repository;private final VoucherAccountProofs proofs;private final AccessPolicy access;
     private final SensitiveFieldCipher cipher;private final Environment environment;private final VoucherPayoutViews payoutViews;
     public AdminVoucherClaimService(AdminVoucherClaimRepository repository,VoucherAccountProofs proofs,AccessPolicy access,SensitiveFieldCipher cipher,Environment environment,VoucherPayoutViews payoutViews) {
@@ -46,9 +47,12 @@ public class AdminVoucherClaimService {
         String[] order=sort==null?new String[0]:sort.split(",",-1);
         if(page<0||page>1000000||size<1||size>100||order.length!=2||!SORTS.containsKey(order[0])||!Arrays.asList("asc","desc").contains(order[1]))throw invalid();
         List<Map<String,Object>> items=new ArrayList<>();
-        for(VoucherClaim claim:repository.claims(filter,SORTS.get(order[0]),"asc".equals(order[1]),page,size)) {
+        List<VoucherClaim> pageClaims=repository.claims(filter,SORTS.get(order[0]),"asc".equals(order[1]),page,size);
+        Set<String> memberIds=new HashSet<>();for(VoucherClaim claim:pageClaims)memberIds.add(claim.getMemberId());
+        Map<String,String> memberNames=labels.names(memberIds);
+        for(VoucherClaim claim:pageClaims) {
             Map<String,Object> item=new LinkedHashMap<>();
-            item.put("claimId",claim.getClaimId());item.put("memberId",claim.getMemberId());item.put("status",claim.getStatus());item.put("submittedAt",claim.getSubmittedAt().getTime());
+            item.put("claimId",claim.getClaimId());item.put("memberId",claim.getMemberId());item.put("memberName",memberNames.get(claim.getMemberId()));item.put("status",claim.getStatus());item.put("submittedAt",claim.getSubmittedAt().getTime());
             item.put("categoryCode",claim.getCategoryCode());item.put("itemCount",claim.getItemCount());item.put("totalAmount",claim.getTotalAmount());
             items.add(item);
         }
@@ -82,10 +86,14 @@ public class AdminVoucherClaimService {
         result.put("categoryCode",claim.getCategoryCode());result.put("categoryName",categoryName(claim.getCategoryCode()));result.put("eligibleValidFrom",claim.getEligibleValidFrom()==null?null:claim.getEligibleValidFrom().toString());
         result.put("eligibleValidTo",claim.getEligibleValidTo()==null?null:claim.getEligibleValidTo().toString());result.put("eligibleCheckedOn",claim.getEligibleCheckedOn().toString());
         result.put("itemCount",claim.getItemCount());result.put("totalAmount",claim.getTotalAmount());
+        result.put("memberName",labels.names(Collections.singleton(claim.getMemberId())).get(claim.getMemberId()));
         List<Map<String,Object>> items=new ArrayList<>();
-        for(VoucherClaimItem item:repository.items(claimId)) {
+        List<VoucherClaimItem> claimItems=repository.items(claimId);
+        Set<String> caregiverIds=new HashSet<>();for(VoucherClaimItem item:claimItems)caregiverIds.add(item.getCaregiverId());
+        Map<String,String> caregiverNames=labels.names(caregiverIds);
+        for(VoucherClaimItem item:claimItems) {
             Map<String,Object> row=new LinkedHashMap<>();
-            row.put("matchRequestId",item.getMatchRequestId());row.put("caregiverId",item.getCaregiverId());row.put("careStartAt",item.getCareStartAt());row.put("careEndAt",item.getCareEndAt());
+            row.put("matchRequestId",item.getMatchRequestId());row.put("caregiverId",item.getCaregiverId());row.put("caregiverName",caregiverNames.get(item.getCaregiverId()));row.put("careStartAt",item.getCareStartAt());row.put("careEndAt",item.getCareEndAt());
             row.put("categoryCode",item.getCategoryCode());row.put("categoryName",categoryName(item.getCategoryCode()));row.put("amountRuleId",item.getAmountRuleId());row.put("amountVersion",item.getAmountVersion());row.put("lineAmount",item.getLineAmount());
             items.add(row);
         }

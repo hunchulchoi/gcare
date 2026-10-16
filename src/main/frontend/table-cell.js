@@ -32,6 +32,14 @@ export function compactTime(value) {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
+/** Administrator label of a person: "name (id)", just the id when no name is known, '-' when both are empty. */
+export function personText(name, id) {
+  const n = typeof name === 'string' ? name.trim() : '';
+  const i = id == null ? '' : String(id);
+  if (n && i) return `${n} (${i})`;
+  return n || i || '-';
+}
+
 /** Human readable file size such as "84 KB" or "1.2 MB"; '-' for missing values. */
 export function fileSize(bytes) {
   if (bytes == null || bytes === '' || !Number.isFinite(Number(bytes))) return '-';
