@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const read=name=>readFileSync(new URL('../src/main/frontend/'+name,import.meta.url),'utf8');
 
-for (const [file,done] of [['activity-reports.js','실적을 수정하고 저장된 내용을 조회했습니다'],['satisfaction-reviews.js','후기를 수정하고 저장된 내용을 조회했습니다']]) {
+for (const [file,done] of [['activity-reports.js','실적을 수정했습니다'],['satisfaction-reviews.js','후기를 수정했습니다']]) {
   test(`${file} edits within the window through a SweetAlert2 confirmation and live re-fetch`,()=>{
     const source=read(file);
     assert.match(source,/method:edit\?'PUT':'POST'/);

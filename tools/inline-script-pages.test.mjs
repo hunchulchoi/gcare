@@ -52,7 +52,7 @@ function fakeDom(hook) {
     const node = {
       dataset: {}, children: [], textContent: '', value: '', disabled: false, hidden: false, isConnected: true, className: '', files: [], attrs: {},
       classList: { add() {}, remove() {}, toggle() {} },
-      append(...items) { node.children.push(...items); }, replaceChildren(...items) { node.children = items; },
+      append(...items) { node.children.push(...items); }, remove() {}, replaceChildren(...items) { node.children = items; },
       setAttribute(name, value) { node.attrs[name] = value; }, removeAttribute() {}, getAttribute: name => node.attrs[name] ?? null,
       addEventListener(name, handler) { live.add(`${id(node)}:${name}:${id(handler)}`); },
       removeEventListener(name, handler) { live.delete(`${id(node)}:${name}:${id(handler)}`); },
@@ -76,7 +76,7 @@ function fakeDom(hook) {
   };
   const view = { TableCore: stubCore, location: { assign() {}, reload() {} } };
   const doc = {
-    defaultView: view, createElement: () => make(), addEventListener() {}, removeEventListener() {},
+    defaultView: view, body: { children: [], classList: { add() {}, remove() {} }, append() {} }, createElement: () => make(), addEventListener() {}, removeEventListener() {},
     querySelector: selector => (selector === `[${hook}]` ? root : selector.includes('csrf-token') ? { content: 't' } : selector.includes('csrf-header') ? { content: 'X-CSRF-TOKEN' } : null),
   };
   return { doc, live };

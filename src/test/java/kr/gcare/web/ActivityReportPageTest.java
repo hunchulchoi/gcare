@@ -57,6 +57,17 @@ public class ActivityReportPageTest {
             .andExpect(content().string(not(containsString("addressDetail")))).andExpect(content().string(not(containsString("childPayload"))))
             .andExpect(content().string(not(containsString("name=\"activitySummary\""))));
     }
+    @Test public void reportFormLivesInAKrdsModalInsteadOfBelowTheTable()throws Exception {
+        mvc.perform(get("/caregiver/activity-reports").with(authentication(caregiver)))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("<section data-report-modal class=\"krds-modal record-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"report-modal-title\"")))
+            .andExpect(content().string(containsString("data-report-modal-title")))
+            .andExpect(content().string(containsString("data-report-cancel"))).andExpect(content().string(containsString("data-report-edit")))
+            .andExpect(content().string(containsString("form=\"report-form\""))).andExpect(content().string(containsString("ico-popup-close")))
+            .andExpect(content().string(containsString("data-report-feedback")))
+            .andExpect(content().string(not(containsString("data-report-reload")))).andExpect(content().string(not(containsString("선택한 신청의 활동실적"))))
+            .andExpect(content().string(not(containsString(" style=\""))));
+    }
     @Test public void pageRejectsAnonymousOtherRolesAndForgedCaregiver()throws Exception {
         String path="/caregiver/activity-reports";
         mvc.perform(get(path)).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
