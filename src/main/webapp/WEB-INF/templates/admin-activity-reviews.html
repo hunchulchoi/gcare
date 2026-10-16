@@ -4,6 +4,7 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('실적·후기 조회')"></nav>
   <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
   <h1>활동 실적·만족도·후기 조회</h1>
   <p>돌봄이 끝난 확정 매칭의 돌보미 활동 실적과 이용자 만족도·후기 등록 여부를 조회합니다. 후기 본문은 표시하지 않으며 이 화면에서 실적·후기 정보는 수정하지 않으며, 독려 안내 기록만 할 수 있습니다.</p>

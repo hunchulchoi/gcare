@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('발송 업무 이벤트')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('발송 업무 이벤트')"></nav>
   <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a><h1>발송 업무 이벤트</h1>
   <p>업무 변경과 함께 저장된 이벤트를 조회합니다. 이벤트 존재가 실제 발송 성공을 의미하지 않습니다.</p>
   <p>현재 원천은 항목별 심사 결정입니다. 대상 회원 ID는 제출 회원 참조이며 실제 수신 연락처·승인 템플릿·업체 발송·재시도는 준비 중입니다.</p>

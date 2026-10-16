@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('활동 실적')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('활동 실적')"></nav>
   <h1>활동 실적</h1>
   <p>본인에게 배정된 확정 돌봄이 종료된 후 활동·미활동 결과를 등록하고 확인합니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>

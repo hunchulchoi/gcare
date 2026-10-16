@@ -4,6 +4,7 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('바우처 청구')"></nav>
   <a th:href="@{/user}" class="krds-btn small tertiary">이용자 메뉴로 돌아가기</a>
   <h1>바우처 청구</h1>
   <p>돌봄이 끝나고 이용 후기를 작성한 이용내역을 여러 건 선택해 한 번에 청구합니다. 같은 이용내역은 한 번만 청구할 수 있습니다.</p>

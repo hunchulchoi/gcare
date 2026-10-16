@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head(${directoryTitle})"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb(${directoryTitle})"></nav>
   <h1 th:text="${directoryTitle}">관리자 현황</h1>
   <p th:if="${caregiverDirectory}">가입한 돌보미와 프로필 작성자를 조회합니다. 승인·활동 인력 명부가 아닙니다.</p>
   <p th:unless="${caregiverDirectory}">가입한 이용자와 돌봄 수요 작성자를 조회합니다. 보관된 수요만 있는 작성자도 포함하며, 아이정보만 등록하고 가입 정보가 없는 회원은 포함되지 않습니다.</p>

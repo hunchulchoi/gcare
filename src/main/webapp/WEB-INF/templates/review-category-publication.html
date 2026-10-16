@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('심사 기준 적용 사본')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('심사 기준 적용 사본')"></nav>
   <a th:href="@{/admin/review-categories}" class="krds-btn small tertiary">카테고리 목록으로 돌아가기</a><h1>심사 기준 적용 사본</h1>
   <p>기준을 적용한 당시의 정의와 정책·관리자·시각을 확인합니다. 이 사본은 수정하거나 삭제할 수 없습니다. 기준 적용이 실제 회원 승인 결과를 뜻하지 않습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>

@@ -1,5 +1,6 @@
 <!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="fragments :: head('관리자 일정 정정 이력')"></head><body><header th:replace="fragments :: header"></header>
-<main id="main" class="inner page-content" tabindex="-1"><a th:href="@{/admin/calendar}" class="krds-btn small tertiary">전체 일정으로 돌아가기</a><h1>관리자 일정 정정 이력</h1>
+<main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('관리자 일정 정정 이력')"></nav><a th:href="@{/admin/calendar}" class="krds-btn small tertiary">전체 일정으로 돌아가기</a><h1>관리자 일정 정정 이력</h1>
 <p>관리자가 불가 구간을 정정·보관한 당시의 시간·상태·사유·처리자를 확인합니다. 과거 기록은 수정하거나 삭제할 수 없습니다.</p>
 <div th:if="${unavailableMessage != null}" class="consent-notice" role="status" th:text="${unavailableMessage}"></div>
 <section th:if="${unavailableMessage == null}" data-calendar-audit class="admin-consents" th:attr="data-api-url=@{/api/admin/calendar-slots/{id}/audit(id=${slot.slotId})},data-slot-id=${slot.slotId},data-login-url=@{/login}">

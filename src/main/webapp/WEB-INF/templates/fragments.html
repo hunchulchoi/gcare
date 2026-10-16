@@ -26,8 +26,18 @@
     </div>
   </div>
   <div class="inner header-content">
-    <a th:href="@{/}" class="site-name">아이돌봄 매칭 서비스</a>
-    <nav aria-label="기본 메뉴"><a th:href="@{/sitemap}" class="krds-btn medium tertiary">서비스 전체 메뉴</a><a th:href="@{/account}" class="krds-btn medium tertiary">내 정보</a></nav>
+    <a th:href="@{/}" class="site-logo"><svg class="site-logo-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle class="mark-adult" cx="12" cy="9" r="4"/><path class="mark-adult" d="M4 27c0-6 3.6-10 8-10s8 4 8 10z"/><circle class="mark-child" cx="23.5" cy="16" r="3"/><path class="mark-child" d="M18.5 27c0-4 2.2-7 5-7s5 3 5 7z"/></svg><span class="site-logo-text">아이돌봄 매칭 서비스</span></a>
+    <nav class="header-utility" aria-label="회원 메뉴">
+      <ul class="utility-list">
+        <li th:if="${headerMember != null}"><span class="header-member"><strong th:text="${headerMember.get('name')}">회원</strong>님</span></li>
+        <li th:if="${headerMember == null}"><a th:href="@{/login}" class="krds-btn small text"><i class="svg-icon ico-login" aria-hidden="true"></i>로그인</a></li>
+        <li th:if="${headerMember != null}"><a th:href="@{/account}" class="krds-btn small text"><i class="svg-icon ico-my" aria-hidden="true"></i>내 정보</a></li>
+        <li><a th:href="@{/sitemap}" class="krds-btn small text"><i class="svg-icon ico-all" aria-hidden="true"></i>서비스 전체 메뉴</a></li>
+        <li th:if="${headerMember != null}">
+          <form class="header-logout" method="post" th:action="@{/logout}" th:attr="hx-delete=@{/api/session}" hx-swap="none"><button type="submit" class="krds-btn small text"><i class="svg-icon ico-logout" aria-hidden="true"></i>로그아웃</button></form>
+        </li>
+      </ul>
+    </nav>
   </div>
   <nav class="krds-main-menu" aria-label="주 메뉴" data-main-menu>
     <div class="inner">
@@ -51,18 +61,40 @@
     </div>
   </nav>
 </header>
-<footer th:fragment="footer" class="site-footer">
-  <div class="inner footer-content">
-    <div class="footer-info">
-      <p class="footer-slogan">함께 돌보고, 함께 만드는 일상</p>
-      <p class="footer-demo">시연용 데모 누리집입니다. 운영기관 정보는 확정 후 표시합니다.</p>
+<footer th:fragment="footer" id="krds-footer" class="site-footer">
+  <div class="inner">
+    <div class="f-logo site-logo"><svg class="site-logo-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle class="mark-adult" cx="12" cy="9" r="4"/><path class="mark-adult" d="M4 27c0-6 3.6-10 8-10s8 4 8 10z"/><circle class="mark-child" cx="23.5" cy="16" r="3"/><path class="mark-child" d="M18.5 27c0-4 2.2-7 5-7s5 3 5 7z"/></svg><span class="site-logo-text">아이돌봄 매칭 서비스</span></div>
+    <div class="f-cnt">
+      <div class="f-info">
+        <p class="footer-slogan">함께 돌보고, 함께 만드는 일상</p>
+        <p class="footer-demo">시연용 데모 누리집입니다. 운영기관 정보는 확정 후 표시합니다.</p>
+      </div>
+      <div class="f-link">
+        <div class="link-go"><a th:href="@{/sitemap}" class="krds-btn medium text">서비스 전체 메뉴 <i class="svg-icon ico-angle right" aria-hidden="true"></i></a></div>
+      </div>
     </div>
-    <nav class="footer-links" aria-label="하단 메뉴">
-      <a href="https://www.geps.or.kr/customerCenter_personalInfoProtect_personalInfoHandling" target="_blank" rel="noopener noreferrer" class="footer-link">개인정보 처리방침</a>
-      <a th:href="@{/sitemap}" class="footer-link">서비스 전체 메뉴</a>
-    </nav>
+    <div class="f-btm">
+      <div class="f-btm-text">
+        <nav class="f-menu" aria-label="하단 메뉴">
+          <a href="https://www.geps.or.kr/customerCenter_personalInfoProtect_personalInfoHandling" target="_blank" rel="noopener noreferrer" class="point">개인정보 처리방침</a>
+          <a th:href="@{/sitemap}">서비스 전체 메뉴</a>
+        </nav>
+        <p class="f-copy">© 2026 아이돌봄 매칭 서비스 (시연용)</p>
+      </div>
+    </div>
   </div>
 </footer>
+<nav th:fragment="breadcrumb(title)" class="krds-breadcrumb-wrap" aria-label="현재 위치">
+  <ol class="breadcrumb">
+    <li class="home"><a class="txt" th:href="@{/}">홈</a></li>
+    <li th:each="crumb : ${breadcrumbTrail}">
+      <span th:if="${crumb.get('current') != null}" class="txt" aria-current="page" th:text="${crumb.get('label')}">현재 페이지</span>
+      <a th:if="${crumb.get('current') == null and crumb.get('path') != ''}" class="txt" th:href="@{${crumb.get('path')}}" th:text="${crumb.get('label')}">상위 메뉴</a>
+      <span th:if="${crumb.get('current') == null and crumb.get('path') == ''}" class="txt" th:text="${crumb.get('label')}">메뉴 묶음</span>
+    </li>
+    <li th:if="${breadcrumbTrail == null or #lists.isEmpty(breadcrumbTrail) or breadcrumbTrail[breadcrumbTrail.size() - 1].get('current') == null}"><span class="txt" aria-current="page" th:text="${title}">현재 페이지</span></li>
+  </ol>
+</nav>
 <ul th:fragment="serviceMenus(menus,menuLinks,childManagement)" class="workspace-menu">
   <li th:each="menu : ${menus}">
     <div th:if="${childManagement and menu == '돌봄·아이정보'}" class="menu-group">

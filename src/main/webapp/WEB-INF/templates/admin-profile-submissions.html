@@ -4,6 +4,7 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('제출 사전정보 조회')"></nav>
   <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
   <h1>제출 사전정보 조회</h1>
   <p>제출된 사전정보의 불변 사본과 연결 증빙 메타데이터를 조회하고 항목별 심사로 이동합니다. 검색은 회원 ID·제출 ID·제출 기준 버전을 대상으로 합니다. 이름·생년월 검색과 증빙 다운로드는 준비 중입니다.</p>

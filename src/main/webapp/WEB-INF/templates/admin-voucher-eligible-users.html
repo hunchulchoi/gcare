@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('지원 대상자 명단')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('지원 대상자 명단')"></nav>
   <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
   <h1>지원 대상자 명단</h1>
   <p>바우처 지원 대상 회원을 조회·개별 등록·CSV 업로드·수정·삭제(보관)합니다. 삭제하면 이력은 남고 지원 자격은 사라집니다. 계좌·청구는 이 화면에서 다루지 않습니다.</p>

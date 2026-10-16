@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('만족도·후기')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('만족도·후기')"></nav>
   <h1>만족도·후기</h1>
   <p>본인의 돌봄 이용결과와 만족도·후기를 등록하고 확인합니다. 양측 확정 후 돌봄 종료 시각이 지난 신청만 작성할 수 있습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>

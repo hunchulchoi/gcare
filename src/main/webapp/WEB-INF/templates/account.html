@@ -4,6 +4,7 @@
 <body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('내 정보')"></nav>
   <h1>내 정보</h1>
   <p><span th:text="${memberName}">회원</span>님, 반갑습니다.</p>
   <dl class="account-summary">

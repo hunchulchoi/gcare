@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('받은 신청')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('받은 신청')"></nav>
   <h1>받은 신청</h1>
   <p>본인에게 온 돌봄 신청을 확인합니다. 요청 중인 신청은 승인하거나 거절할 수 있고, 요청 중이거나 승인한 신청은 돌보미 확정을 할 수 있습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>

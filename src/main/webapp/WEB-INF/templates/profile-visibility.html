@@ -3,6 +3,7 @@
 <head th:replace="fragments :: head('프로필 공개 범위 작성본')"></head><body>
 <header th:replace="fragments :: header"></header>
 <main id="main" class="inner page-content" tabindex="-1">
+  <nav th:replace="fragments :: breadcrumb('프로필 공개 범위 작성본')"></nav>
   <a th:href="@{/admin/review-categories}" class="krds-btn small tertiary">심사 기준으로 돌아가기</a><h1>프로필 공개 범위 작성본</h1>
   <p>공개 허용 항목을 관리합니다. 저장하면 현재 승인된 돌보미의 공개 프로필이 새 공개 범위로 다시 생성되며, 이전 공개본은 이력으로 남습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
