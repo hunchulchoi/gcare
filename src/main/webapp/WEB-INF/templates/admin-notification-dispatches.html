@@ -7,9 +7,9 @@
   <nav th:replace="fragments :: breadcrumb('알림 발송 이력')"></nav>
   <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a>
   <h1>알림 발송 이력 <span class="demo-badge">데모 버전</span></h1>
-  <p class="demo-banner" role="note">데모 버전입니다 — 실제로 발송되지 않습니다. 발송 시도는 &lsquo;데모&rsquo;로 기록되며 실제 발송 성공과 따로 집계합니다. 연락처와 메시지 본문은 저장하지 않으며 이 화면에서 어떤 정보도 수정하지 않습니다. 운영 전에 실제 발송 업체 연동으로 교체해야 합니다.</p>
+  <p class="demo-banner" role="note">데모 버전입니다 — 실제로 발송되지 않습니다. 연락처와 메시지 본문은 저장하지 않습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
-    <p th:text="${unavailableMessage}">조회 서비스를 준비 중입니다.</p>
+    <p th:text="${unavailableMessage}">지금은 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.</p>
     <a th:href="@{/admin/notification-dispatches}" class="krds-btn medium secondary">다시 불러오기</a>
   </div>
   <section th:if="${unavailableMessage == null}" data-admin-notification-dispatches class="admin-consents"

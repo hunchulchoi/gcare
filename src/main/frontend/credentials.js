@@ -7,7 +7,7 @@ export function validateCredentialUpload(file,type,policy){if(!file||file.size==
 
 export function credentialUploadPolicyText(policy){
  if(!policy.workingAvailable)return '먼저 사전정보 작성본을 임시저장해 주세요.';
- if(!policy.uploadAvailable)return '파일 등록 기준을 준비 중입니다.';
+ if(!policy.uploadAvailable)return '파일 등록은 운영 정책이 확정되면 이용할 수 있습니다.';
  return `허용 형식: ${policy.formats.join(', ')} · 최대 ${policy.maxBytes.toLocaleString('ko-KR')}bytes${Number.isSafeInteger(policy.maxImagePixels)?` · 이미지 최대 ${policy.maxImagePixels.toLocaleString('ko-KR')}픽셀`:''}. 업로드 후 전체 검사 완료 전에는 사용할 수 없습니다.`;
 }
 

@@ -38,6 +38,9 @@ public class AdminStatisticsPageTest {
             .andExpect(content().string(containsString("data-statistics-csv")))
             .andExpect(content().string(containsString("data-statistics-table=\"region\""))).andExpect(content().string(containsString("data-statistics-table=\"careType\"")))
             .andExpect(content().string(containsString("data-statistics-table=\"timeBucket\"")))
+            .andExpect(content().string(containsString("data-statistics-kpis")))
+            .andExpect(content().string(containsString("data-statistics-chart=\"region\""))).andExpect(content().string(containsString("data-statistics-chart=\"careType\"")))
+            .andExpect(content().string(containsString("data-statistics-chart=\"timeBucket\"")))
             .andExpect(content().string(containsString("신청일")))
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))));

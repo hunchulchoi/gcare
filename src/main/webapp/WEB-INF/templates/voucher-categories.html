@@ -5,7 +5,7 @@
 <main id="main" class="inner page-content" tabindex="-1">
   <nav th:replace="fragments :: breadcrumb('바우처 지원 분류')"></nav>
   <a th:href="@{/admin}" class="krds-btn small tertiary">관리자 메뉴로 돌아가기</a><h1>바우처 지원 분류</h1>
-  <p>지원 분류의 코드와 이름을 관리합니다. 금액·지원 대상자 승인·청구 적용 기준은 별도로 준비 중입니다.</p>
+  <p>지원 분류의 코드와 이름을 관리합니다. 금액·지원 대상자 승인·청구 적용 기준은 운영 정책이 확정되면 적용됩니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}"></p></div>
   <section th:if="${unavailableMessage == null}" data-review-categories data-voucher-categories class="admin-consents" th:attr="data-api-url=@{/api/admin/voucher-categories},data-history-base-url=@{/admin/voucher-categories},data-login-url=@{/login}">
     <form data-category-form class="child-form" novalidate>

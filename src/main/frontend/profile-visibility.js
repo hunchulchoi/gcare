@@ -27,7 +27,7 @@ export function registerProfileVisibility(doc,dialog){
  function showContext(){
   choices.replaceChildren();for(const name of policy.allowedFields){const group=doc.createElement('div');group.className='krds-form-check';const input=doc.createElement('input'),label=doc.createElement('label');input.type='checkbox';input.id='visibility-'+name;input.value=name;input.name='visibleFields';input.checked=current?.visibleFields.includes(name)??false;label.htmlFor=input.id;label.textContent=labels[name];group.append(input,label);choices.append(group);}
   summary.textContent=current?`저장된 작성본 버전 ${current.revision} · 기준 ${current.policyVersion} · ${fieldText(current.visibleFields)}`:'저장된 작성본이 없습니다.';
-  notice.textContent=!policy.saveAvailable?'등록 기준을 준비 중입니다. 저장된 작성본과 변경 이력을 확인할 수 있습니다.':current?.visibleFields.some(n=>!policy.allowedFields.includes(n))?'저장된 일부 항목은 새 허용 기준에 포함되지 않습니다. 저장하면 현재 선택한 항목으로 바뀝니다.':`등록 기준 버전: ${policy.policyVersion}`;
+  notice.textContent=!policy.saveAvailable?'저장은 운영 정책이 확정되면 이용할 수 있습니다. 저장된 작성본과 변경 이력을 확인할 수 있습니다.':current?.visibleFields.some(n=>!policy.allowedFields.includes(n))?'저장된 일부 항목은 새 허용 기준에 포함되지 않습니다. 저장하면 현재 선택한 항목으로 바뀝니다.':`등록 기준 버전: ${policy.policyVersion}`;
   dirty=false;needsReload=false;controls();
  }
  function clearPrivate(){choices.replaceChildren();summary.textContent='';notice.textContent='';current=null;policy=null;dirty=false;loading=false;total=0;element.setAttribute('aria-busy','false');table.setOptions(o=>({...o,data:[]}));body.replaceChildren();find('page').textContent='';filters.elements.q.value='';filters.elements.policyVersion.value='';}
