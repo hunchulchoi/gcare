@@ -307,3 +307,14 @@ textarea.krds-input { height: auto; min-height: 10rem; padding-block: var(--krds
   .site-name, .footer-link { min-height: var(--krds-size-height-7); }
   .krds-btn.small { min-height: var(--krds-size-height-7); }
 }
+
+/* KRDS header main menu. Below 1024px the "서비스 전체 메뉴" button covers navigation. */
+.site-header { position: relative; z-index: 20; }
+.krds-main-menu { position: relative; border-top: 1px solid var(--krds-light-color-border-gray-light); }
+.krds-main-menu .gnb-toggle-wrap { background-color: var(--krds-light-color-surface-white); border-bottom: 1px solid var(--krds-light-color-border-gray-light); box-shadow: 0 var(--krds-gap-3) var(--krds-gap-6) color-mix(in srgb, var(--krds-light-color-text-basic) 12%, transparent); }
+.krds-main-menu .gnb-toggle-wrap .gnb-main-list { padding-inline: var(--krds-contents-padding-x, var(--krds-padding-8)); }
+.krds-main-menu .gnb-toggle-wrap .gnb-main-list > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); }
+.krds-main-menu .gnb-toggle-wrap .gnb-main-list > ul > li { width: auto; }
+@media (max-width: 1023px) {
+  .krds-main-menu { display: none; }
+}

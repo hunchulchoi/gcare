@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 public class NavigationCatalog {
     private final AccessPolicy policy;
     private final Map<MemberRole, List<String>> menus = new EnumMap<>(MemberRole.class);
+    private final Map<MemberRole, List<String[]>> headerGroups = new EnumMap<>(MemberRole.class);
 
     @Autowired public NavigationCatalog(AccessPolicy policy) {
         this.policy = policy;
@@ -24,6 +25,20 @@ public class NavigationCatalog {
         menus.put(MemberRole.CAREGIVER, Arrays.asList("동의 관리", "프로필·심사", "증빙 관리", "일정 캘린더", "받은 신청", "활동 실적"));
         menus.put(MemberRole.ADMIN, Arrays.asList("돌보미 심사", "심사 기준·공개 범위", "프로필 공개 범위", "돌보미 현황", "심사 만료자", "수요자 현황",
             "매칭 내역", "돌보미 일정", "활동 실적·만족도·후기", "바우처 지원 분류·금액규칙", "지원 대상자 명단", "바우처 청구 현황", "운영 통계·엑셀", "발송 템플릿 작성본", "발송 업무 이벤트", "알림 발송 이력", "동의 이력"));
+        // Header main menu groups: first entry is the group label, the rest are menu names resolved through linksFor.
+        headerGroups.put(MemberRole.USER, Arrays.asList(
+            new String[] {"돌봄 신청", "아이정보 관리", "돌봄 수요 관리", "돌보미 찾기", "관심 돌보미", "신청 내역"},
+            new String[] {"이용 후 관리", "만족도·후기", "바우처 청구", "입금계좌 관리"},
+            new String[] {"내 정보", "동의 관리"}));
+        headerGroups.put(MemberRole.CAREGIVER, Arrays.asList(
+            new String[] {"활동 준비", "프로필·심사", "증빙 관리", "일정 캘린더"},
+            new String[] {"돌봄 활동", "받은 신청", "활동 실적"},
+            new String[] {"내 정보", "동의 관리"}));
+        headerGroups.put(MemberRole.ADMIN, Arrays.asList(
+            new String[] {"돌보미 관리", "돌보미 심사", "심사 기준·공개 범위", "프로필 공개 범위", "돌보미 현황", "심사 만료자", "돌보미 일정"},
+            new String[] {"매칭·이용", "수요자 현황", "매칭 내역", "활동 실적·만족도·후기"},
+            new String[] {"바우처", "바우처 지원 분류·금액규칙", "지원 대상자 명단", "바우처 청구 현황"},
+            new String[] {"알림·통계", "발송 템플릿 작성본", "발송 업무 이벤트", "알림 발송 이력", "운영 통계·엑셀", "동의 이력"}));
     }
 
     public Map<String,String> linksFor(MemberRole role) {
@@ -67,6 +82,28 @@ public class NavigationCatalog {
             section.put("menus",menusFor(workspace.role));section.put("menuLinks",linksFor(workspace.role));
             section.put("childManagement",workspace.role==MemberRole.USER);
             result.add(Collections.unmodifiableMap(section));
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    /** Grouped header menu for the signed-in roles: [{label, items:[{label, path}]}]. Empty for anonymous visitors. */
+    public List<Map<String,Object>> headerMenusFor(Authentication authentication){
+        List<Map<String,Object>> result=new ArrayList<>();
+        if(authentication==null)return Collections.unmodifiableList(result);
+        for(WorkspaceLink workspace:workspacesFor(authentication)){
+            Map<String,String> links=linksFor(workspace.role);
+            for(String[] group:headerGroups.get(workspace.role)){
+                List<Map<String,String>> items=new ArrayList<>();
+                for(int i=1;i<group.length;i++){
+                    String path=links.get(group[i]);
+                    if(path==null)continue;
+                    Map<String,String> item=new LinkedHashMap<>();item.put("label",group[i]);item.put("path",path);
+                    items.add(Collections.unmodifiableMap(item));
+                }
+                if(items.isEmpty())continue;
+                Map<String,Object> entry=new LinkedHashMap<>();entry.put("label",group[0]);entry.put("items",Collections.unmodifiableList(items));
+                result.add(Collections.unmodifiableMap(entry));
+            }
         }
         return Collections.unmodifiableList(result);
     }

@@ -28,6 +28,27 @@
     <a th:href="@{/}" class="site-name">아이돌봄 매칭 서비스</a>
     <nav aria-label="기본 메뉴"><a th:href="@{/sitemap}" class="krds-btn medium tertiary">서비스 전체 메뉴</a><a th:href="@{/account}" class="krds-btn medium tertiary">내 정보</a></nav>
   </div>
+  <nav class="krds-main-menu" aria-label="주 메뉴" data-main-menu>
+    <div class="inner">
+      <ul class="gnb-menu">
+        <th:block th:if="${headerMenus == null or #lists.isEmpty(headerMenus)}">
+          <li><a th:href="@{/}" class="gnb-main-trigger is-link">서비스 소개</a></li>
+          <li><a th:href="@{/} + '#service-guide'" class="gnb-main-trigger is-link">이용 안내</a></li>
+          <li><a th:href="@{/login}" class="gnb-main-trigger is-link">로그인</a></li>
+        </th:block>
+        <li th:each="group, status : ${headerMenus}" th:unless="${headerMenus == null}">
+          <button type="button" class="gnb-main-trigger" aria-expanded="false" th:attr="aria-controls=${'gnb-menu-' + status.index}" th:text="${group.label}">메뉴</button>
+          <div class="gnb-toggle-wrap" th:id="${'gnb-menu-' + status.index}">
+            <div class="gnb-main-list">
+              <ul>
+                <li th:each="item : ${group.items}"><a class="gnb-sub-trigger is-link" th:href="@{${item.path}}" th:text="${item.label}">메뉴</a></li>
+              </ul>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </nav>
 </header>
 <footer th:fragment="footer" class="site-footer">
   <div class="inner footer-content">

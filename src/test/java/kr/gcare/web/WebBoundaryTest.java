@@ -155,6 +155,17 @@ public class WebBoundaryTest {
         }
     }
 
+    @Test public void headerShowsTheKrdsMainMenuForTheSignedInRoleAndPublicLinksOtherwise() throws Exception {
+        mvc.perform(get("/"))
+            .andExpect(content().string(containsString("class=\"krds-main-menu\"")))
+            .andExpect(content().string(containsString("href=\"/#service-guide\"")));
+        mvc.perform(get("/account").with(authentication(member("menu-user", "Test", MemberRole.USER))))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("class=\"gnb-main-trigger\"")))
+            .andExpect(content().string(containsString("href=\"/user/match-requests\"")))
+            .andExpect(content().string(not(containsString("href=\"/admin/statistics\""))));
+    }
+
     @Test public void protectedPageRequiresLogin() throws Exception {
         mvc.perform(get("/account")).andExpect(status().isFound())
             .andExpect(redirectedUrl("/login"));

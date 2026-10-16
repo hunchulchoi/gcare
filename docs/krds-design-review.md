@@ -42,3 +42,10 @@ Supanova의 독립 HTML·영문 디스플레이 서체·500/600 폰트 추가·S
 - `git diff --check`와 검증 스크립트 구문 검사 통과. 화면·브라우저 결과는 `/tmp/gcare-design-final/`, 실제 데이터 화면은 `/tmp/gcare-design-live/`에 보관한다. 임시 검증 포트와 파일은 환경별로 달라질 수 있다.
 
 화면 구현 검증 후 사용자의 커밋·배포 요청에 따라 위 7개 파일을 `main`에 커밋하고 `demo-2026.10.15.6` 태그로 배포한다. `main`을 먼저 push한 뒤 태그를 push하여 기존 Forgejo→Portainer 배포 절차를 사용한다. 공개 응답과 CSS 일치는 별도로 확인해 Plane에 기록한다. 공단 CI 승인·전체 지원 브라우저·스크린리더·모든 업무 오류 대화상자 검수는 남아 있다. ICARE-6은 In Progress를 유지한다.
+
+## 상단 주 메뉴 (2026-10-16)
+
+- 사용자 요청("상단 메뉴 넣어")에 따라 KRDS 주 메뉴(`nav.krds-main-menu > ul.gnb-menu`, `gnb-main-trigger`, `gnb-toggle-wrap`, `gnb-sub-trigger is-link`) 마크업을 공통 헤더(`fragments.html`)에 넣었다. KRDS `ui-script.js`는 쓰지 않고 `src/main/frontend/main-menu.js`가 열림(`is-open`)·`aria-expanded`·바깥 클릭·Esc 닫기와 초점 복귀를 맡는다.
+- 메뉴 묶음은 `NavigationCatalog.headerMenusFor`가 역할별로 만든다(`HeaderMenuAdvice`가 모든 화면에 제공). 이용자: 돌봄 신청·이용 후 관리·내 정보, 돌보미: 활동 준비·돌봄 활동·내 정보, 관리자: 돌보미 관리·매칭·이용·바우처·알림·통계. 비로그인은 서비스 소개·이용 안내·로그인 링크다. 메뉴 표시는 편의 기능이며 권한 검사는 서버가 계속 수행한다.
+- 1024px 미만은 KRDS 모바일 전체메뉴 대신 기존 "서비스 전체 메뉴" 화면으로 이동한다(모바일 주 메뉴 미적용).
+- 검증: `NavigationCatalogTest#headerMenusGroupEveryLinkedMenuOnceForEachRole`, `WebBoundaryTest#headerShowsTheKrdsMainMenuForTheSignedInRoleAndPublicLinksOtherwise`, `tools/main-menu.test.mjs`(RED → GREEN). Chromium에서 세 역할의 묶음·열기·Esc·이동을 확인했다.

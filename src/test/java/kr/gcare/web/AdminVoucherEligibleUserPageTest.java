@@ -44,8 +44,8 @@ public class AdminVoucherEligibleUserPageTest {
             
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))))
-            .andExpect(content().string(not(containsString("bank-account")))).andExpect(content().string(not(containsString("voucher-claim"))))
-            .andExpect(content().string(not(containsString("/account/voucher"))));
+            .andExpect(content().string(not(containsString("bank-account")))).andExpect(mainContent(not(containsString("voucher-claim"))))
+            .andExpect(mainContent(not(containsString("/account/voucher"))));
     }
 
     @Test public void pageRejectsAnonymousOtherRolesAndForgedAdmin()throws Exception {
@@ -80,5 +80,13 @@ public class AdminVoucherEligibleUserPageTest {
             
             
             .andExpect(content().string(not(containsString("수정·삭제·계좌·청구는 이 화면에서 다루지 않습니다"))));
+    }
+
+    /** Applies a matcher to the page body only; the shared header menu links to every menu of the role. */
+    private static org.springframework.test.web.servlet.ResultMatcher mainContent(org.hamcrest.Matcher<String> matcher) {
+        return result -> {
+            String html = result.getResponse().getContentAsString();
+            org.hamcrest.MatcherAssert.assertThat(html.substring(html.indexOf("<main"), html.indexOf("</main>")), matcher);
+        };
     }
 }

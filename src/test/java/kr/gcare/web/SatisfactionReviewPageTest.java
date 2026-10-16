@@ -55,7 +55,7 @@ public class SatisfactionReviewPageTest {
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))))
             .andExpect(content().string(not(containsString("addressDetail")))).andExpect(content().string(not(containsString("childPayload"))))
-            .andExpect(content().string(not(containsString("href=\"/user/voucher"))));
+            .andExpect(mainContent(not(containsString("href=\"/user/voucher"))));
     }
     @Test public void pageRejectsAnonymousOtherRolesAndForgedUser()throws Exception {
         String path="/user/satisfaction-reviews";
@@ -83,4 +83,12 @@ public class SatisfactionReviewPageTest {
             .andExpect(model().attributeExists("unavailableMessage"));
     }
 
+
+    /** Applies a matcher to the page body only; the shared header menu links to every menu of the role. */
+    private static org.springframework.test.web.servlet.ResultMatcher mainContent(org.hamcrest.Matcher<String> matcher) {
+        return result -> {
+            String html = result.getResponse().getContentAsString();
+            org.hamcrest.MatcherAssert.assertThat(html.substring(html.indexOf("<main"), html.indexOf("</main>")), matcher);
+        };
+    }
 }

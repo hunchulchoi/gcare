@@ -138,4 +138,22 @@ public class NavigationCatalogTest {
         assertThat(catalog.menusFor(MemberRole.CAREGIVER),not(hasItem(label)));
     }
 
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void headerMenusGroupEveryLinkedMenuOnceForEachRole() {
+        for (MemberRole role : MemberRole.values()) {
+            List<Map<String, Object>> groups = catalog.headerMenusFor(TestMembers.member("m-" + role, "회원", role));
+            List<String> paths = new java.util.ArrayList<>();
+            for (Map<String, Object> group : groups) {
+                assertThat((String) group.get("label"), not(isEmptyOrNullString()));
+                for (Map<String, String> item : (List<Map<String, String>>) group.get("items")) paths.add(item.get("path"));
+            }
+            assertThat(paths, containsInAnyOrder(catalog.linksFor(role).values().toArray()));
+        }
+        List<Map<String, Object>> admin = catalog.headerMenusFor(TestMembers.member("a2", "관리자", MemberRole.ADMIN));
+        assertThat(admin.stream().map(group -> group.get("label")).collect(java.util.stream.Collectors.toList()),
+            contains("돌보미 관리", "매칭·이용", "바우처", "알림·통계"));
+        assertThat(catalog.headerMenusFor(null), empty());
+    }
 }
