@@ -3,12 +3,35 @@
 <head th:replace="fragments :: head(${workspaceLabel} + ' 서비스')"></head>
 <body>
 <header th:replace="fragments :: header"></header>
-<main id="main" class="inner page-content" tabindex="-1">
-  <h1 th:text="${workspaceLabel} + ' 서비스'">서비스</h1>
-  <p>이용 가능한 서비스 메뉴입니다. 준비 중인 기능은 아직 이용할 수 없습니다.</p>
-  <nav aria-label="서비스 전체 메뉴">
-    <ul th:replace="fragments :: serviceMenus(${menus},${menuLinks},${childManagement})"></ul>
-  </nav>
+<main id="main" class="inner page-content dashboard" tabindex="-1">
+  <div class="dashboard-intro">
+    <h1 th:text="${workspaceLabel} + ' 서비스'">서비스</h1>
+    <p><strong th:text="${memberName} + '님'">회원님</strong>, 반갑습니다. 필요한 업무를 골라 시작해 주세요.</p>
+  </div>
+
+  <section class="dashboard-section" aria-labelledby="dashboard-steps-title" th:unless="${#lists.isEmpty(steps)}">
+    <h2 id="dashboard-steps-title" th:text="${workspaceLabel == '관리자'} ? '주요 업무' : '이용 순서'">이용 순서</h2>
+    <ol class="dashboard-steps">
+      <li th:each="step, status : ${steps}">
+        <a th:href="@{${step.path}}">
+          <span class="dashboard-step-no" th:text="${status.count}">1</span>
+          <strong th:text="${step.label}">메뉴</strong>
+          <span class="dashboard-step-desc" th:text="${step.description}">설명</span>
+        </a>
+      </li>
+    </ol>
+  </section>
+
+  <section class="dashboard-section" th:each="group, status : ${groups}" th:attr="aria-labelledby=${'dashboard-group-' + status.index}">
+    <h2 th:id="${'dashboard-group-' + status.index}" th:text="${group.label}">메뉴 묶음</h2>
+    <ul class="dashboard-cards">
+      <li th:each="item : ${group.items}">
+        <a th:href="@{${item.path}}" th:text="${item.label}">메뉴</a>
+        <p th:text="${item.description}">설명</p>
+      </li>
+    </ul>
+  </section>
+
   <a th:href="@{/account}" class="krds-btn medium tertiary">내 정보로 이동</a>
 </main>
 <footer th:replace="fragments :: footer"></footer>

@@ -49,3 +49,9 @@ Supanova의 독립 HTML·영문 디스플레이 서체·500/600 폰트 추가·S
 - 메뉴 묶음은 `NavigationCatalog.headerMenusFor`가 역할별로 만든다(`HeaderMenuAdvice`가 모든 화면에 제공). 이용자: 돌봄 신청·이용 후 관리·내 정보, 돌보미: 활동 준비·돌봄 활동·내 정보, 관리자: 돌보미 관리·매칭·이용·바우처·알림·통계. 비로그인은 서비스 소개·이용 안내·로그인 링크다. 메뉴 표시는 편의 기능이며 권한 검사는 서버가 계속 수행한다.
 - 1024px 미만은 KRDS 모바일 전체메뉴 대신 기존 "서비스 전체 메뉴" 화면으로 이동한다(모바일 주 메뉴 미적용).
 - 검증: `NavigationCatalogTest#headerMenusGroupEveryLinkedMenuOnceForEachRole`, `WebBoundaryTest#headerShowsTheKrdsMainMenuForTheSignedInRoleAndPublicLinksOtherwise`, `tools/main-menu.test.mjs`(RED → GREEN). Chromium에서 세 역할의 묶음·열기·Esc·이동을 확인했다.
+
+## 로그인 후 첫 화면 (2026-10-16)
+
+- 사용자 지적("이용자 로그인 했을때 페이지가 이게 맞나")에 따라 로그인 성공(일반·데모) 후 `/start`로 보내고, 역할이 하나면 그 역할의 서비스 첫 화면(`/user`, `/caregiver`, `/admin`), 여러 역할이면 내 정보(`/account`)로 이동한다. 로그인 전에 보호 화면을 요청했다면 기존처럼 그 화면으로 돌아간다.
+- 서비스 첫 화면(`workspace.html`)을 대시보드로 바꿨다: 인사말, 역할별 이용 순서(관리자는 주요 업무) 단계 카드, 상단 메뉴와 같은 묶음의 메뉴 카드와 한 줄 설명. 메뉴 묶음·순서·설명은 `NavigationCatalog`(`groupsFor`, `stepsFor`)에 둔다.
+- 검증: `WebBoundaryTest#startSendsEachRoleToItsServiceHomeAndMultiRoleMembersToAccount`, `#userServiceHomeIsADashboardWithGreetingStepsAndDescribedMenuGroups`, `LoginFlowTest`·`DemoLoginTest` 리다이렉트 기대값 변경(RED → GREEN). Chromium 1440·390px에서 세 역할 데모 로그인 후 첫 화면·가로 넘침 0 확인.

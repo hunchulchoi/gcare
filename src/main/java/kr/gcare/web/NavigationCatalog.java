@@ -18,6 +18,8 @@ public class NavigationCatalog {
     private final AccessPolicy policy;
     private final Map<MemberRole, List<String>> menus = new EnumMap<>(MemberRole.class);
     private final Map<MemberRole, List<String[]>> headerGroups = new EnumMap<>(MemberRole.class);
+    private final Map<MemberRole, List<String>> steps = new EnumMap<>(MemberRole.class);
+    private final Map<String, String> descriptions = new LinkedHashMap<>();
 
     @Autowired public NavigationCatalog(AccessPolicy policy) {
         this.policy = policy;
@@ -39,6 +41,43 @@ public class NavigationCatalog {
             new String[] {"매칭·이용", "수요자 현황", "매칭 내역", "활동 실적·만족도·후기"},
             new String[] {"바우처", "바우처 지원 분류·금액규칙", "지원 대상자 명단", "바우처 청구 현황"},
             new String[] {"알림·통계", "발송 템플릿 작성본", "발송 업무 이벤트", "알림 발송 이력", "운영 통계·엑셀", "동의 이력"}));
+        // Service home quick steps (the usual order of work for the role).
+        steps.put(MemberRole.USER, Arrays.asList("동의 관리", "아이정보 관리", "돌봄 수요 관리", "돌보미 찾기", "신청 내역", "만족도·후기"));
+        steps.put(MemberRole.CAREGIVER, Arrays.asList("프로필·심사", "증빙 관리", "일정 캘린더", "받은 신청", "활동 실적"));
+        steps.put(MemberRole.ADMIN, Arrays.asList("돌보미 심사", "매칭 내역", "활동 실적·만족도·후기", "바우처 청구 현황", "운영 통계·엑셀"));
+        String[][] text = {
+            {"동의 관리", "개인정보 수집·이용 동의 항목과 변경 이력을 확인합니다."},
+            {"아이정보 관리", "돌봄을 받을 자녀 정보를 등록하고 수정합니다."},
+            {"돌봄 수요 관리", "원하는 일정·지역·돌봄 유형을 등록합니다."},
+            {"돌보미 찾기", "조건에 맞는 돌보미를 찾아 매칭을 요청합니다."},
+            {"관심 돌보미", "관심 돌보미로 저장한 목록을 봅니다."},
+            {"신청 내역", "보낸 매칭 요청의 진행 상태를 확인합니다."},
+            {"만족도·후기", "이용을 마친 돌봄의 만족도와 후기를 남깁니다."},
+            {"바우처 청구", "후기를 마친 이용내역의 바우처를 청구합니다."},
+            {"입금계좌 관리", "바우처 지급에 쓸 입금계좌를 등록합니다."},
+            {"프로필·심사", "활동 프로필을 작성하고 심사 결과를 확인합니다."},
+            {"증빙 관리", "자격·경력 등 증빙 파일을 제출합니다."},
+            {"일정 캘린더", "활동 가능한 일정을 등록합니다."},
+            {"받은 신청", "들어온 매칭 요청을 승인하거나 거절합니다."},
+            {"활동 실적", "돌봄을 마친 뒤 활동 실적을 등록합니다."},
+            {"돌보미 심사", "제출된 프로필과 증빙을 심사합니다."},
+            {"심사 기준·공개 범위", "심사 항목과 기준을 관리합니다."},
+            {"프로필 공개 범위", "이용자에게 공개할 프로필 항목을 정합니다."},
+            {"돌보미 현황", "돌보미 회원과 활동 상태를 조회합니다."},
+            {"심사 만료자", "승인 유효기간이 끝나가는 돌보미를 확인합니다."},
+            {"돌보미 일정", "돌보미 일정과 변경 이력을 조회합니다."},
+            {"수요자 현황", "이용자 회원과 돌봄 수요를 조회합니다."},
+            {"매칭 내역", "전체 매칭 요청과 상태를 조회하고 정정합니다."},
+            {"활동 실적·만족도·후기", "활동 실적과 만족도·후기를 검토합니다."},
+            {"바우처 지원 분류·금액규칙", "바우처 지원 분류와 금액 규칙을 관리합니다."},
+            {"지원 대상자 명단", "바우처 지원 대상자를 등록하고 관리합니다."},
+            {"바우처 청구 현황", "바우처 청구를 심사하고 지급 상태를 관리합니다."},
+            {"발송 템플릿 작성본", "알림 발송 문구를 작성합니다."},
+            {"발송 업무 이벤트", "알림을 보내는 업무 이벤트를 확인합니다."},
+            {"알림 발송 이력", "발송 결과와 재처리 내역을 조회합니다."},
+            {"운영 통계·엑셀", "운영 지표를 조회하고 CSV로 내려받습니다."},
+            {"동의 이력", "회원별 동의 현재 상태와 변경 이력을 조회합니다."}};
+        for (String[] entry : text) descriptions.put(entry[0], entry[1]);
     }
 
     public Map<String,String> linksFor(MemberRole role) {
@@ -86,26 +125,48 @@ public class NavigationCatalog {
         return Collections.unmodifiableList(result);
     }
 
-    /** Grouped header menu for the signed-in roles: [{label, items:[{label, path}]}]. Empty for anonymous visitors. */
+    /** Grouped header menu for the signed-in roles: [{label, items:[{label, path, description}]}]. Empty for anonymous visitors. */
     public List<Map<String,Object>> headerMenusFor(Authentication authentication){
         List<Map<String,Object>> result=new ArrayList<>();
         if(authentication==null)return Collections.unmodifiableList(result);
-        for(WorkspaceLink workspace:workspacesFor(authentication)){
-            Map<String,String> links=linksFor(workspace.role);
-            for(String[] group:headerGroups.get(workspace.role)){
-                List<Map<String,String>> items=new ArrayList<>();
-                for(int i=1;i<group.length;i++){
-                    String path=links.get(group[i]);
-                    if(path==null)continue;
-                    Map<String,String> item=new LinkedHashMap<>();item.put("label",group[i]);item.put("path",path);
-                    items.add(Collections.unmodifiableMap(item));
-                }
-                if(items.isEmpty())continue;
-                Map<String,Object> entry=new LinkedHashMap<>();entry.put("label",group[0]);entry.put("items",Collections.unmodifiableList(items));
-                result.add(Collections.unmodifiableMap(entry));
-            }
+        for(WorkspaceLink workspace:workspacesFor(authentication))result.addAll(groupsFor(workspace.role));
+        return Collections.unmodifiableList(result);
+    }
+
+    /** Linked menus of one role grouped like the header menu, each with a one-line description. */
+    public List<Map<String,Object>> groupsFor(MemberRole role){
+        List<Map<String,Object>> result=new ArrayList<>();
+        for(String[] group:headerGroups.get(role)){
+            List<Map<String,String>> items=items(role,Arrays.asList(group).subList(1,group.length));
+            if(items.isEmpty())continue;
+            Map<String,Object> entry=new LinkedHashMap<>();entry.put("label",group[0]);entry.put("items",items);
+            result.add(Collections.unmodifiableMap(entry));
         }
         return Collections.unmodifiableList(result);
+    }
+
+    /** The usual order of work for the role, shown as quick steps on the service home. */
+    public List<Map<String,String>> stepsFor(MemberRole role){
+        return items(role,steps.get(role));
+    }
+
+    /** Where a member lands after login: the only role's service home, or the account page for several roles. */
+    public String homePathFor(Authentication authentication){
+        List<WorkspaceLink> workspaces=workspacesFor(authentication);
+        return workspaces.size()==1?workspaces.get(0).getPath():"/account";
+    }
+
+    private List<Map<String,String>> items(MemberRole role,List<String> names){
+        Map<String,String> links=linksFor(role);
+        List<Map<String,String>> items=new ArrayList<>();
+        for(String name:names){
+            String path=links.get(name);
+            if(path==null)continue;
+            Map<String,String> item=new LinkedHashMap<>();
+            item.put("label",name);item.put("path",path);item.put("description",descriptions.getOrDefault(name,""));
+            items.add(Collections.unmodifiableMap(item));
+        }
+        return Collections.unmodifiableList(items);
     }
 
     public List<String> menusFor(MemberRole role) {

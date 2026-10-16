@@ -82,7 +82,7 @@ public class DemoLoginTest {
         MockHttpSession session = new MockHttpSession();
         String before = session.getId();
         MvcResult result = mvc.perform(post("/demo-login").param("role", "ADMIN").session(session).with(csrf()))
-            .andExpect(status().isFound()).andExpect(redirectedUrl("/account"))
+            .andExpect(status().isFound()).andExpect(redirectedUrl("/start"))
             .andExpect(authenticated().withRoles("ADMIN")).andReturn();
         assertNotEquals(before, result.getRequest().getSession().getId());
         SecurityContext stored = (SecurityContext) result.getRequest().getSession()

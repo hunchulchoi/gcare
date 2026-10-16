@@ -40,7 +40,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
 
     private void configureLogin(HttpSecurity http) throws Exception {
         http.formLogin().loginPage("/login").usernameParameter("loginId").passwordParameter("password")
-            .defaultSuccessUrl("/account").failureUrl("/login?error");
+            .defaultSuccessUrl("/start").failureUrl("/login?error");
         http.sessionManagement().sessionFixation().changeSessionId();
         // Only full-page GET navigations are replayed after login; API and htmx requests are not.
         HttpSessionRequestCache requestCache = new HttpSessionRequestCache();

@@ -81,7 +81,7 @@ public class LoginFlowTest {
         MockHttpSession session = new MockHttpSession();
         String before = session.getId();
         MvcResult result = mvc.perform(login("flow-user", SECRET).session(session))
-            .andExpect(status().isFound()).andExpect(redirectedUrl("/account"))
+            .andExpect(status().isFound()).andExpect(redirectedUrl("/start"))
             .andExpect(authenticated().withRoles("USER")).andReturn();
         assertNotEquals("Session ID must change on login", before, result.getRequest().getSession().getId());
         SecurityContext stored = (SecurityContext) result.getRequest().getSession()
@@ -124,7 +124,7 @@ public class LoginFlowTest {
         mvc.perform(get("/api/children").session(session)).andExpect(status().isUnauthorized());
         mvc.perform(get("/sitemap").header("HX-Request", "true").session(session))
             .andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/login"));
-        mvc.perform(login("flow-user", SECRET).session(session)).andExpect(redirectedUrl("/account"));
+        mvc.perform(login("flow-user", SECRET).session(session)).andExpect(redirectedUrl("/start"));
     }
 
     @Test public void contextPathIsPreservedForLoginRedirects() throws Exception {

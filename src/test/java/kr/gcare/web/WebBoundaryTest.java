@@ -166,6 +166,24 @@ public class WebBoundaryTest {
             .andExpect(content().string(not(containsString("href=\"/admin/statistics\""))));
     }
 
+    @Test public void startSendsEachRoleToItsServiceHomeAndMultiRoleMembersToAccount() throws Exception {
+        mvc.perform(get("/start").with(authentication(member("s-user", "Test", MemberRole.USER)))).andExpect(redirectedUrl("/user"));
+        mvc.perform(get("/start").with(authentication(member("s-cg", "Test", MemberRole.CAREGIVER)))).andExpect(redirectedUrl("/caregiver"));
+        mvc.perform(get("/start").with(authentication(member("s-admin", "Test", MemberRole.ADMIN)))).andExpect(redirectedUrl("/admin"));
+        mvc.perform(get("/start").with(authentication(member("s-multi", "Test", MemberRole.USER, MemberRole.CAREGIVER)))).andExpect(redirectedUrl("/account"));
+        mvc.perform(get("/start")).andExpect(redirectedUrl("/login"));
+    }
+
+    @Test public void userServiceHomeIsADashboardWithGreetingStepsAndDescribedMenuGroups() throws Exception {
+        mvc.perform(get("/user").with(authentication(member("dash-user", "김보호", MemberRole.USER))))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("김보호님")))
+            .andExpect(content().string(containsString("class=\"dashboard-steps\"")))
+            .andExpect(content().string(containsString("돌봄 신청")))
+            .andExpect(content().string(containsString("이용 후 관리")))
+            .andExpect(content().string(containsString("조건에 맞는 돌보미를 찾아")));
+    }
+
     @Test public void protectedPageRequiresLogin() throws Exception {
         mvc.perform(get("/account")).andExpect(status().isFound())
             .andExpect(redirectedUrl("/login"));

@@ -321,3 +321,22 @@ textarea.krds-input { height: auto; min-height: 10rem; padding-block: var(--krds
 
 /* KRDS *:focus outlines any focused element. main and status regions use tabindex="-1" only as skip-link or announcement targets, so a mouse click inside the page must not outline the whole area. Interactive controls keep the KRDS focus style. */
 main[tabindex="-1"]:focus, [tabindex="-1"]:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+
+/* Role service home dashboard. */
+.dashboard-intro { display: flex; flex-direction: column; gap: var(--krds-gap-3); }
+.dashboard-intro p { color: var(--krds-light-color-text-subtle); }
+.dashboard-intro strong { color: var(--krds-light-color-text-basic); }
+.dashboard-section { width: 100%; display: flex; flex-direction: column; gap: var(--krds-gap-5); }
+.dashboard-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--krds-gap-4); counter-reset: none; }
+.dashboard-steps a { height: 100%; display: flex; flex-direction: column; gap: var(--krds-gap-2); padding: var(--krds-padding-6); border-radius: var(--krds-radius-large2); background: var(--krds-light-color-surface-primary-subtler); color: var(--krds-light-color-text-basic); text-decoration: none; }
+.dashboard-steps a:hover, .dashboard-steps a:focus-visible { background: var(--krds-light-color-action-secondary-hover); }
+.dashboard-steps a:hover strong { text-decoration: underline; }
+.dashboard-step-no { display: inline-flex; align-items: center; justify-content: center; width: var(--krds-size-height-4); height: var(--krds-size-height-4); border-radius: var(--krds-radius-max); background: var(--krds-light-color-button-primary-fill); color: var(--krds-light-color-text-basic-inverse); font-weight: 700; font-size: var(--krds-pc-font-size-body-small); }
+.dashboard-step-desc { color: var(--krds-light-color-text-subtle); font-size: var(--krds-pc-font-size-body-small); word-break: keep-all; }
+.dashboard-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr)); gap: var(--krds-gap-5); }
+.dashboard-cards li { position: relative; display: flex; flex-direction: column; gap: var(--krds-gap-2); padding: var(--krds-padding-7); border: 1px solid var(--krds-light-color-border-gray-light); border-radius: var(--krds-radius-large2); background: var(--krds-light-color-surface-white); }
+.dashboard-cards li:hover, .dashboard-cards li:focus-within { border-color: var(--krds-light-color-border-primary); background: var(--krds-light-color-action-secondary-hover); }
+.dashboard-cards a { font-size: var(--krds-pc-font-size-heading-small); font-weight: 700; color: var(--krds-light-color-text-basic); text-decoration: none; }
+.dashboard-cards a::after { content: ""; position: absolute; inset: 0; }
+.dashboard-cards li:hover a { text-decoration: underline; }
+.dashboard-cards p { color: var(--krds-light-color-text-subtle); font-size: var(--krds-pc-font-size-body-small); word-break: keep-all; }

@@ -36,6 +36,6 @@ public class DemoLoginController {
         context.setAuthentication(MemberAuthenticationProvider.authenticated(principal));
         SecurityContextHolder.setContext(context);
         request.getSession(true).setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
-        return "redirect:/account";
+        return "redirect:/start";
     }
 }

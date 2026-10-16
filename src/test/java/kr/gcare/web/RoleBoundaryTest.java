@@ -30,7 +30,7 @@ public class RoleBoundaryTest {
 
     @Test public void eachRoleSeesItsCompleteMenuWithoutOtherRoleEntries() throws Exception {
         mvc.perform(get("/user").with(authentication(member("u1", "이용자", MemberRole.USER))))
-            .andExpect(status().isOk()).andExpect(content().string(containsString("돌봄·아이정보")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("아이정보 관리"))).andExpect(content().string(containsString("돌봄 수요 관리")))
             .andExpect(content().string(containsString("만족도·후기")))
             .andExpect(content().string(not(containsString("돌보미 심사"))));
         mvc.perform(get("/caregiver").with(authentication(member("c1", "돌보미", MemberRole.CAREGIVER))))
