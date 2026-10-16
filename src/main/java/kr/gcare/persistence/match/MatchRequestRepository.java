@@ -115,7 +115,7 @@ public class MatchRequestRepository {
         List<Object[]> rows=entityManager.createQuery("select r.memberId,r.caregiverId from MatchRequest r where r.matchRequestId=:id",Object[].class).setParameter("id",id).getResultList();
         return rows.isEmpty()?null:rows.get(0);
     }
-    private static final String LIST_COLUMNS="select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause,r.userConfirmed,r.caregiverConfirmed,r.confirmDeadlineAt from MatchRequest r where ";
+    private static final String LIST_COLUMNS="select r.matchRequestId,r.snapshot.demandSnapshotId,r.caregiverId,r.status,r.careStartAt,r.careEndAt,r.createdAt,r.demand.demandId,r.updatedAt,r.cancelCause,r.userConfirmed,r.caregiverConfirmed,r.confirmDeadlineAt,r.memberId from MatchRequest r where ";
     public long countForCaregiver(String caregiver,MatchRequestFilter filter){return count("r.caregiverId=:member",caregiver,filter,false);}
     public List<Object[]> listForCaregiver(String caregiver,MatchRequestFilter filter,int page,int size){return list("r.caregiverId=:member",caregiver,filter,false,page,size);}
     public long count(String owner,MatchRequestFilter filter){return count("r.memberId=:member",owner,filter,true);}

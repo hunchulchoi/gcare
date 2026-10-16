@@ -97,7 +97,33 @@ test('result cells show Korean labels for stored codes and keep unknown codes',a
 
 test('favorite toggle accessible name contains its visible text', () => {
   const source = readFileSync(new URL('../src/main/frontend/caregiver-search.js', import.meta.url), 'utf8');
-  assert.match(source, /aria-label', `\$\{text\}: \$\{id\}`/);
+  assert.match(source, /aria-label', `\$\{text\}: \$\{label\}`/);
   assert.match(source, /button\.textContent = text;/);
   assert.doesNotMatch(source, /관심 돌보미`\)/);
+});
+
+test('results are a responsive card list with a sort select instead of a data table',()=>{
+  assert.doesNotMatch(template,/<table\b/);
+  assert.match(template,/<ul[^>]*data-caregiver-cards[^>]*>/);
+  assert.match(template,/<ul[^>]*class="caregiver-cards"/);
+  assert.match(template,/<select[^>]*name="sortKey"/);
+  for(const value of ['publishedAt,desc','rating,desc','hourlyRate,asc','hourlyRate,desc','availability,desc']) assert.ok(template.includes(`value="${value}"`),value);
+  assert.match(template,/class="krds-pagination"/);
+  assert.match(template,/data-table-prev/);
+  assert.match(template,/<label for="cs-sort">/);
+});
+
+test('explanations are one line each and rule details sit in a disclosure',()=>{
+  const intro=template.match(/<h1>돌보미 찾기<\/h1>\s*<p>([^<]*)<\/p>/);
+  assert.ok(intro,'intro paragraph');
+  assert.ok(intro[1].length<=60,`intro too long: ${intro[1].length}`);
+  assert.match(template,/<details[^>]*>\s*<summary>자세히 보기<\/summary>/);
+  assert.doesNotMatch(template,/점수나 퍼센트로 순위를 매기지 않습니다\. 표에는/);
+});
+
+test('the card list renders cards and an empty state that offers a reset action',()=>{
+  const source=readFileSync(new URL('../src/main/frontend/caregiver-search.js',import.meta.url),'utf8');
+  assert.match(source,/조건 초기화/);
+  assert.match(source,/buildCard\(/);
+  assert.doesNotMatch(source,/createElement\('tr'\)|getVisibleCells/);
 });

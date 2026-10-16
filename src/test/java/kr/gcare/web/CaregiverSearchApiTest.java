@@ -127,6 +127,17 @@ public class CaregiverSearchApiTest {
     }
     private JsonNode item(JsonNode result,String id){for(JsonNode item:result.get("items"))if(id.equals(item.get("caregiverId").asText()))return item;fail("missing "+id);return null;}
 
+    @Test public void itemsCarryMaskedDisplayLabelsAndNeverTheName() throws Exception {
+        caregiver("cs-lbl-a","R1","INFANT","1","x");caregiver("cs-lbl-b","R1","INFANT","1","x");
+        jdbc.update("insert into gcare_local_account (login_id,member_id,display_name,password_hash,enabled,created_at,updated_at) values(?,?,?,?,?,?,?)",
+            "cs-lbl-login","cs-lbl-a","김철수","x",true,new Timestamp(1000),new Timestamp(1000));
+        try {
+            JsonNode result=search(user,"sort=publishedAt,desc",200);
+            assertEquals("김○○ 돌보미",item(result,"cs-lbl-a").get("displayLabel").asText());
+            assertTrue(item(result,"cs-lbl-b").get("displayLabel").asText().matches("돌보미 \\d+"));
+            assertFalse(result.toString().contains("김철수"));
+        } finally {jdbc.update("delete from gcare_local_account_role");jdbc.update("delete from gcare_local_account");}
+    }
     @Test public void searchItemsShowRoundedAverageOnlyFromThreeCompletedUsedReviews() throws Exception {
         ratings();JsonNode result=search(user,"",200);
         JsonNode four=item(result,"cs-r4").get("satisfaction");

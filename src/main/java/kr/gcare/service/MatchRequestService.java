@@ -23,6 +23,7 @@ public class MatchRequestService {
     private final AccessPolicy access; private final ConsentService consents;
     @PersistenceContext private EntityManager entityManager;
     @org.springframework.beans.factory.annotation.Autowired private CaregiverApprovalService approval;
+    @org.springframework.beans.factory.annotation.Autowired private MemberLabels labels;
     private final WorkNoteService notes; private final ActionNotifier notifier;
     public MatchRequestService(MatchRequestRepository repository,ChildRepository children,AccessPolicy access,ConsentService consents,WorkNoteService notes,ActionNotifier notifier) {
         this.repository=repository;this.children=children;this.access=access;this.consents=consents;this.notes=notes;this.notifier=notifier;
@@ -273,7 +274,8 @@ public class MatchRequestService {
         String owner=owner(auth);consents.requireRequiredConsents(auth);
         if(page<0||page>1000000||size<1||size>100)throw new MatchRequestFailure(400,"INVALID_MATCH_PAGE");
         MatchRequestFilter filter=filter(status,from,to,q,sort);
-        List<Map<String,Object>> items=withRegistration(withSlots(owner,repository.list(owner,filter,page,size)),false);
+        List<Object[]> rows=repository.list(owner,filter,page,size);
+        List<Map<String,Object>> items=withRegistration(withSlots(owner,rows),false);withLabels(items,rows,page*size,false);
         Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.count(owner,filter));result.put("page",page);result.put("size",size);return result;
     }
     public Map<String,Object> caregiverList(Authentication auth,int page,int size){return caregiverList(auth,page,size,null,null,null,null,null);}
@@ -281,8 +283,16 @@ public class MatchRequestService {
         String actor=member(auth,"CAREGIVER");consents.requireRequiredConsents(auth);
         if(page<0||page>1000000||size<1||size>100)throw new MatchRequestFailure(400,"INVALID_MATCH_PAGE");
         MatchRequestFilter filter=filter(status,from,to,q,sort);
-        List<Map<String,Object>> items=withRegistration(withSlots(actor,repository.listForCaregiver(actor,filter,page,size),true),true);
+        List<Object[]> rows=repository.listForCaregiver(actor,filter,page,size);
+        List<Map<String,Object>> items=withRegistration(withSlots(actor,rows,true),true);withLabels(items,rows,page*size,true);
         Map<String,Object> result=new LinkedHashMap<>();result.put("items",items);result.put("total",repository.countForCaregiver(actor,filter));result.put("page",page);result.put("size",size);return result;
+    }
+    /** Adds the masked label of the other party (caregiver for users, user for caregivers); raw member IDs are not a label. */
+    private void withLabels(List<Map<String,Object>> items,List<Object[]> rows,int offset,boolean caregiver) {
+        List<String> ids=new ArrayList<>();
+        for(Object[] row:rows)ids.add((String)row[caregiver?13:2]);
+        Map<String,String> names=labels.names(ids);
+        for(int i=0;i<items.size();i++)items.get(i).put("displayLabel",MemberLabels.label(names.get(ids.get(i)),caregiver?"이용자":"돌보미",offset+i+1));
     }
     private MatchRequestFilter filter(List<String> status,Long from,Long to,String q,String sort) {
         Set<String> statuses=new LinkedHashSet<>();
@@ -336,7 +346,7 @@ public class MatchRequestService {
         for(int i=0;i<fields.length;i++)view.put(fields[i],row[i]);
         // List rows additionally carry each side's confirmation flag (no timestamps or evidence).
         // and the confirmation deadline (null until the caregiver approves).
-        if(row.length==13){view.put("userConfirmed",row[10]);view.put("caregiverConfirmed",row[11]);view.put("confirmDeadlineAt",row[12]);}view.put("max",3);return view;}
+        if(row.length>=13){view.put("userConfirmed",row[10]);view.put("caregiverConfirmed",row[11]);view.put("confirmDeadlineAt",row[12]);}view.put("max",3);return view;}
     private String owner(Authentication auth){return member(auth,"USER");}
     private String member(Authentication auth,String role) {
         if(!access.hasRole(auth,role))throw new MatchRequestFailure(403,"ACCESS_DENIED");
