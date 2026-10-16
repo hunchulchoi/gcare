@@ -10,7 +10,7 @@
   <p>숫자만 입력하면 제출 번호가 정확히 일치하는 기록을 찾습니다.</p>
   <p>본인이 제출한 사전정보의 불변 사본을 확인합니다. 검색은 제출 ID·번호·정책 버전을 대상으로 합니다. 제출 기록이 관리자 승인 결과를 의미하지 않습니다.</p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
-    <p th:text="${unavailableMessage}">조회 서비스를 준비 중입니다.</p>
+    <p th:text="${unavailableMessage}">지금은 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.</p>
     <a th:href="@{/caregiver/profile/submissions}" class="krds-btn medium secondary">다시 불러오기</a>
   </div>
   <section th:if="${unavailableMessage == null}" data-profile-history class="admin-consents"

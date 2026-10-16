@@ -51,7 +51,7 @@ public class SatisfactionReviewPageTest {
             .andExpect(content().string(containsString("/satisfaction-review")))
             .andExpect(content().string(containsString("name=\"usageFlag\"")))
             .andExpect(content().string(containsString("name=\"score\""))).andExpect(content().string(containsString("name=\"reviewText\"")))
-            .andExpect(content().string(containsString("name=\"unusedReasonCode\""))).andExpect(content().string(containsString("미합의 후보")))
+            .andExpect(content().string(containsString("name=\"unusedReasonCode\""))).andExpect(content().string(containsString("후기와 미이용 사유는 선택 입력입니다")))
             .andExpect(content().string(not(containsString("hx-confirm")))).andExpect(content().string(not(containsString("alert("))))
             .andExpect(content().string(not(containsString("confirm(")))).andExpect(content().string(not(containsString("bootstrap"))))
             .andExpect(content().string(not(containsString("addressDetail")))).andExpect(content().string(not(containsString("childPayload"))))

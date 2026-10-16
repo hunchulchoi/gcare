@@ -61,7 +61,7 @@ public class CaregiverProfilePageController {
         } catch(ReviewDecisionFailure f){status=f.getStatus();}
         catch(ConsentFailure f){status=f.getStatus();}
         catch(DataAccessException|PersistenceException|TransactionException f){status=503;}
-        if(status!=200){response.setStatus(status);model.addAttribute("unavailableMessage",status==404?"해당 본인 제출본을 찾을 수 없습니다.":status==403?"결과 조회에 필요한 권한·동의를 확인해 주세요.":status==400?"제출 ID를 확인해 주세요.":"심사 결과 공개 정책과 조회 서비스를 준비 중입니다.");}
+        if(status!=200){response.setStatus(status);model.addAttribute("unavailableMessage",status==404?"해당 본인 제출본을 찾을 수 없습니다.":status==403?"결과 조회에 필요한 권한·동의를 확인해 주세요.":status==400?"제출 ID를 확인해 주세요.":"심사 결과 공개 정책과 지금은 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.");}
         return "caregiver-review-results";
     }
 

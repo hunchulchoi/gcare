@@ -1,5 +1,6 @@
 import { downloadResponse } from './file-transfer.js';
 import { codeLabel, codeOptions } from './code-labels.js';
+import { renderBarChart } from './svg-chart.js';
 import { columnText } from './table-cell.js';
 
 /**
@@ -22,6 +23,9 @@ const CARDS = [
   ['averageSatisfaction', '평균 만족도', value => (value === null ? '-' : `${value.toFixed(2)}점`)],
   ['voucherClaimCount', '바우처 청구(취소 제외)', count], ['voucherClaimAmount', '바우처 청구 금액', money], ['voucherPaidAmount', '바우처 지급 금액', money],
 ];
+const KPIS = ['demandCount', 'requestCount', 'approvalRate', 'confirmationRate'];
+const CHART_TITLES = { region: '지역별 분포', careType: '돌봄 유형별 분포', timeBucket: '돌봄 시작 시간대별 분포' };
+const CHART_SERIES = [{ field: 'demandCount', name: '수요 수', className: 'chart-bar-a' }, { field: 'requestCount', name: '요청 수', className: 'chart-bar-b' }];
 const isCount = value => Number.isSafeInteger(value) && value >= 0;
 const isRatio = value => value === null || (typeof value === 'number' && value >= 0 && Number.isFinite(value));
 
@@ -33,11 +37,12 @@ export function registerAdminStatistics(doc, swal) {
   const filters = root.querySelector('[data-statistics-filters]');
   const notice = root.querySelector('[data-statistics-status]');
   const cards = root.querySelector('[data-statistics-cards]');
+  const kpis = root.querySelector('[data-statistics-kpis]');
   const csv = root.querySelector('[data-statistics-csv]');
   const inputs = Array.from(filters.querySelectorAll('input,select,button'));
   const sections = DIMENSIONS.map(dimension => {
     const element = root.querySelector(`[data-statistics-table="${dimension}"]`);
-    return { dimension, element, body: element.querySelector('tbody'), table: null };
+    return { dimension, element, body: element.querySelector('tbody'), chart: root.querySelector(`[data-statistics-chart="${dimension}"]`), table: null };
   });
   if (!core?.createTable) {
     notice.textContent = '표 기능을 불러오지 못했습니다. 화면을 다시 불러와 주세요.';
@@ -77,13 +82,13 @@ export function registerAdminStatistics(doc, swal) {
     return '';
   }
   function setBusy(busy) {
-    cards.setAttribute('aria-busy', String(busy));
-    for (const section of sections) section.element.setAttribute('aria-busy', String(busy));
+    cards.setAttribute('aria-busy', String(busy)); kpis.setAttribute('aria-busy', String(busy));
+    for (const section of sections) { section.element.setAttribute('aria-busy', String(busy)); section.chart.setAttribute('aria-busy', String(busy)); }
     if (csv) csv.disabled = locked || exporting || busy;
   }
   function clear() {
-    cards.replaceChildren();
-    for (const section of sections) { section.table.setOptions(options => ({ ...options, data: [] })); section.body.replaceChildren(); }
+    cards.replaceChildren(); kpis.replaceChildren();
+    for (const section of sections) { section.chart.replaceChildren(); section.table.setOptions(options => ({ ...options, data: [] })); section.body.replaceChildren(); }
   }
   function lock(status) {
     locked = true; controller?.abort(); exportController?.abort(); clearTimeout(timer); clear(); setBusy(false);
@@ -98,6 +103,27 @@ export function registerAdminStatistics(doc, swal) {
       name.textContent = label; value.textContent = format(metrics[field]);
       li.append(name, value); cards.append(li);
     }
+  }
+  function renderKpis(metrics) {
+    kpis.replaceChildren();
+    for (const field of KPIS) {
+      const [, label, format] = CARDS.find(card => card[0] === field);
+      const li = doc.createElement('li'), name = doc.createElement('span'), value = doc.createElement('strong');
+      name.textContent = label; value.textContent = format(metrics[field]);
+      li.append(name, value); kpis.append(li);
+    }
+  }
+  function renderChart(section, items) {
+    const label = item => (item.key == null ? '(미지정)' : KEY_GROUP[section.dimension] ? codeLabel(KEY_GROUP[section.dimension], item.key) : item.key);
+    const chart = renderBarChart(doc, { items: items.map(item => ({ ...item, label: label(item) })), series: CHART_SERIES, format: count, title: CHART_TITLES[section.dimension] });
+    section.chart.replaceChildren();
+    if (items.length) {
+      const legend = doc.createElement('ul');
+      legend.setAttribute('class', 'chart-legend');
+      for (const series of CHART_SERIES) { const li = doc.createElement('li'); li.textContent = series.name; legend.append(li); }
+      section.chart.append(legend);
+    }
+    section.chart.append(chart);
   }
   const validSummary = data => data && data.metrics && CARDS.every(([field, , format]) => (format === count || format === money ? isCount(data.metrics[field]) : isRatio(data.metrics[field])));
   const validDistribution = (data, dimension) => data && data.dimension === dimension && Array.isArray(data.items)
@@ -141,8 +167,8 @@ export function registerAdminStatistics(doc, swal) {
       ]);
       if (!active || current !== sequence || locked) return;
       if (!validSummary(summary) || distributions.some((data, index) => !validDistribution(data, DIMENSIONS[index]))) throw new Error('통계 응답을 확인할 수 없습니다.');
-      renderCards(summary.metrics);
-      sections.forEach((section, index) => renderTable(section, distributions[index].items));
+      renderCards(summary.metrics); renderKpis(summary.metrics);
+      sections.forEach((section, index) => { renderTable(section, distributions[index].items); renderChart(section, distributions[index].items); });
       notice.textContent = `수요 ${count(summary.metrics.demandCount)}, 요청 ${count(summary.metrics.requestCount)}을 집계했습니다.`;
     } catch (error) {
       if (!active || current !== sequence || error.name === 'AbortError') return;

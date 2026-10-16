@@ -226,7 +226,7 @@ export function registerReviewCategories(doc, dialog) {
     root.querySelector('[data-category-save]').disabled=Boolean(locked);
     root.querySelector('[data-category-new]').disabled=busy||needsReload;
     if(!voucher)root.querySelector('[data-category-publish]').disabled=busy||needsReload||!canPublishCategory(source,publicationPolicy,dirty);
-    if(!voucher)root.querySelector('[data-category-policy]').textContent=!source?'저장한 초안을 선택해 주세요.':source.status!==editableStatus?'적용·보관된 정의는 변경할 수 없습니다.':dirty?'변경 내용을 먼저 저장해 주세요.':publicationPolicy.publicationAvailable?`적용 정책: ${publicationPolicy.policyVersion}`:'기준 적용 정책을 준비 중입니다.';
+    if(!voucher)root.querySelector('[data-category-policy]').textContent=!source?'저장한 초안을 선택해 주세요.':source.status!==editableStatus?'적용·보관된 정의는 변경할 수 없습니다.':dirty?'변경 내용을 먼저 저장해 주세요.':publicationPolicy.publicationAvailable?`적용 정책: ${publicationPolicy.policyVersion}`:'기준 적용은 운영 정책이 확정되면 이용할 수 있습니다.';
     const link=root.querySelector('[data-category-publication]');if(link){link.hidden=!publication;
     if(publication)link.href=`${root.dataset.historyBaseUrl}/${encodeURIComponent(source.code)}/publications/${encodeURIComponent(publication.publicationId)}`;
     else link.removeAttribute('href');}
