@@ -91,3 +91,8 @@ test('programmatic focus targets such as main do not get the KRDS focus outline 
   const css = readFileSync(new URL('../src/main/resources/static/assets/site.css', import.meta.url), 'utf8');
   assert.match(css, /main\[tabindex="-1"\]:focus[^{]*\{[^}]*outline:\s*none[^}]*box-shadow:\s*none/);
 });
+
+test('scrollable table regions keep the keyboard focus ring but drop the outline after a mouse click', () => {
+  const css = readFileSync(new URL('../src/main/resources/static/assets/site.css', import.meta.url), 'utf8');
+  assert.match(css, /\.krds-table-wrap\[tabindex\]:focus:not\(:focus-visible\)[^{]*\{[^}]*outline:\s*none/);
+});
