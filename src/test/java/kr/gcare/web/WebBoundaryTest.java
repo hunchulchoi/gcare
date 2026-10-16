@@ -147,6 +147,8 @@ public class WebBoundaryTest {
         assertTrue(panel.contains("class=\"home-notice\""));
         assertTrue(panel.contains("시연용 데모 누리집입니다. 화면의 데이터는 모두 가상의 자료입니다."));
         assertTrue(panel.contains("자주 찾는 서비스"));
+        String hero = html.substring(html.indexOf("<section class=\"home-hero\""), html.indexOf("class=\"home-notice\""));
+        assertEquals("hero must close before the notice strip", hero.split("<section", -1).length - 1, hero.split("</section>", -1).length - 1);
         String quick = panel.substring(panel.indexOf("class=\"quick-tiles\""));
         for (String label : new String[] {"돌보미 찾기", "돌봄 수요 등록", "신청 내역", "만족도·후기", "돌보미 활동 등록", "이용 안내"}) {
             assertTrue(label, quick.contains(label));
