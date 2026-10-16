@@ -11,7 +11,7 @@
   <p th:if="${credential != null}" th:text="${credential.filename}"></p>
   <p th:if="${credential != null}" th:text="'파일 버전: ' + ${credential.documentVersion}"></p>
   <div th:if="${unavailableMessage != null}" class="consent-notice" role="status">
-    <p th:text="${unavailableMessage}">조회 서비스를 준비 중입니다.</p>
+    <p th:text="${unavailableMessage}">지금은 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.</p>
     <a th:href="@{/caregiver/credentials}" class="krds-btn medium secondary">다시 불러오기</a>
   </div>
   <section th:if="${unavailableMessage == null}" data-inspection-history class="admin-consents"
