@@ -17,17 +17,17 @@
     <h2 class="consent-section-title">조회 조건</h2>
     <form data-table-filters class="table-filters">
       <div class="table-filter"><label for="consent-mode">조회 대상</label>
-        <select id="consent-mode" name="mode" class="krds-form-select"><option value="current">현재 상태</option><option value="history">변경 이력</option></select></div>
+        <select id="consent-mode" name="mode" class="krds-form-select medium"><option value="current">현재 상태</option><option value="history">변경 이력</option></select></div>
       <div class="table-filter"><label for="consent-query">검색어</label>
-        <input id="consent-query" name="q" type="search" maxlength="255" class="krds-input" placeholder="회원 식별값 또는 항목 코드"></div>
+        <input id="consent-query" name="q" type="search" maxlength="255" class="krds-input medium" placeholder="회원 식별값 또는 항목 코드"></div>
       <div class="table-filter"><label for="consent-member">회원 식별값(일치)</label>
-        <input id="consent-member" name="memberId" maxlength="255" class="krds-input"></div>
+        <input id="consent-member" name="memberId" maxlength="255" class="krds-input medium"></div>
       <div class="table-filter"><label for="consent-item">항목 코드(일치)</label>
-        <input id="consent-item" name="itemCode" maxlength="64" pattern="[A-Za-z0-9_\-]*" class="krds-input"></div>
+        <input id="consent-item" name="itemCode" maxlength="64" pattern="[A-Za-z0-9_\-]*" class="krds-input medium"></div>
       <div class="table-filter"><label for="consent-state">상태</label>
-        <select id="consent-state" name="state" class="krds-form-select"><option value="">전체</option><option value="AGREED">동의</option><option value="DISAGREED">미동의</option><option value="WITHDRAWN">철회</option></select></div>
+        <select id="consent-state" name="state" class="krds-form-select medium"><option value="">전체</option><option value="AGREED">동의</option><option value="DISAGREED">미동의</option><option value="WITHDRAWN">철회</option></select></div>
       <div class="table-filter"><label for="consent-size">페이지당 표시</label>
-        <select id="consent-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+        <select id="consent-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
         <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
     </form>

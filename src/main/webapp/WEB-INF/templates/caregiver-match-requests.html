@@ -12,12 +12,12 @@
     <h2>받은 신청 목록</h2>
     <form data-table-filters class="table-filters">
       <div class="table-filter"><label for="match-query">신청 번호 검색</label>
-        <input id="match-query" name="q" type="search" maxlength="100" pattern="[A-Za-z0-9._@:\-]*" class="krds-input" placeholder="신청 번호"></div>
+        <input id="match-query" name="q" type="search" maxlength="100" pattern="[A-Za-z0-9._@:\-]*" class="krds-input medium" placeholder="신청 번호"></div>
       <div class="table-filter"><label for="match-status">상태</label>
-        <select id="match-status" name="status" class="krds-form-select"><option value="">전체</option><option value="REQUESTED">요청 중</option><option value="APPROVED">승인</option><option value="CONFIRMED">확정</option><option value="CANCELLED">취소</option></select></div>
-      <div class="table-filter"><label for="match-from">돌봄 기간 시작일</label><input id="match-from" name="from" type="date" class="krds-input"></div>
-      <div class="table-filter"><label for="match-to">돌봄 기간 종료일</label><input id="match-to" name="to" type="date" class="krds-input"></div>
-      <div class="table-filter"><label for="match-size">페이지당 표시</label><select id="match-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+        <select id="match-status" name="status" class="krds-form-select medium"><option value="">전체</option><option value="REQUESTED">요청 중</option><option value="APPROVED">승인</option><option value="CONFIRMED">확정</option><option value="CANCELLED">취소</option></select></div>
+      <div class="table-filter"><label for="match-from">돌봄 기간 시작일</label><input id="match-from" name="from" type="date" class="krds-input medium"></div>
+      <div class="table-filter"><label for="match-to">돌봄 기간 종료일</label><input id="match-to" name="to" type="date" class="krds-input medium"></div>
+      <div class="table-filter"><label for="match-size">페이지당 표시</label><select id="match-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
         <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
     </form>

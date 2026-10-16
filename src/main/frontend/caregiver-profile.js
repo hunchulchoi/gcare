@@ -81,7 +81,7 @@ export function registerCaregiverProfile(doc, dialog) {
     const container = root.querySelector(`[data-profile-array="${name}"] [data-profile-items]`);
     if (container.children.length >= 50) { feedback.textContent = '항목은 최대 50개까지 입력할 수 있습니다.'; return; }
     const row = doc.createElement('div'), label = doc.createElement('label'), input = doc.createElement('textarea'), remove = doc.createElement('button');
-    input.id = `profile-item-${++itemNumber}`; input.maxLength = 256; input.rows = 2; input.className = 'krds-input'; input.value = value; input.autocomplete = 'off';
+    input.id = `profile-item-${++itemNumber}`; input.maxLength = 256; input.rows = 2; input.className = 'krds-input medium'; input.value = value; input.autocomplete = 'off';
     label.htmlFor = input.id; label.textContent = `${labels[name]} 항목`;
     remove.type = 'button'; remove.className = 'krds-btn small tertiary'; remove.textContent = '항목 삭제';
     remove.addEventListener('click', () => { if (busy || needsReload) return; row.remove(); inputChanged(); root.querySelector(`[data-profile-add="${name}"]`).focus(); });

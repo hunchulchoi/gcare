@@ -6,9 +6,9 @@
 <section th:if="${unavailableMessage == null}" data-calendar-manager data-admin-calendar class="admin-consents" th:attr="data-api-url=@{/api/admin/calendar-slots},data-login-url=@{/login},data-history-base-url=@{/admin/calendar}">
 <form data-calendar-form class="child-form" novalidate><h2 data-calendar-title>불가 구간을 선택해 주세요.</h2><p data-calendar-owner>목록에서 수정할 불가 구간을 선택해 주세요.</p>
 <fieldset data-calendar-fields class="child-fields" disabled><legend>불가 구간 시간 정정</legend>
-<div class="table-filter"><label for="admin-slot-start">시작(필수, 기기의 날짜·시간 선택기로 입력)</label><input id="admin-slot-start" name="startAt" type="datetime-local" step="0.001" required class="krds-input"></div>
-<div class="table-filter"><label for="admin-slot-end">종료(필수, 기기의 날짜·시간 선택기로 입력)</label><input id="admin-slot-end" name="endAt" type="datetime-local" step="0.001" required class="krds-input"></div>
-<p data-calendar-zone></p><div class="table-filter"><label for="admin-slot-reason">정정·보관 사유(필수)</label><textarea id="admin-slot-reason" name="changeReason" required rows="4" maxlength="4000" class="krds-input"></textarea><p>돌보미가 작성한 불가 사유는 유지합니다. 이 사유는 관리자 정정 이력에 기록됩니다.</p></div></fieldset>
+<div class="table-filter"><label for="admin-slot-start">시작(필수, 기기의 날짜·시간 선택기로 입력)</label><input id="admin-slot-start" name="startAt" type="datetime-local" step="0.001" required class="krds-input medium"></div>
+<div class="table-filter"><label for="admin-slot-end">종료(필수, 기기의 날짜·시간 선택기로 입력)</label><input id="admin-slot-end" name="endAt" type="datetime-local" step="0.001" required class="krds-input medium"></div>
+<p data-calendar-zone></p><div class="table-filter"><label for="admin-slot-reason">정정·보관 사유(필수)</label><textarea id="admin-slot-reason" name="changeReason" required rows="4" maxlength="4000" class="krds-input medium"></textarea><p>돌보미가 작성한 불가 사유는 유지합니다. 이 사유는 관리자 정정 이력에 기록됩니다.</p></div></fieldset>
 <div class="table-filter-actions"><button type="submit" data-calendar-save class="krds-btn medium primary" disabled>시간 정정 저장</button><button type="button" data-calendar-archive class="krds-btn medium secondary" disabled>보관 삭제</button><button type="button" data-calendar-new class="krds-btn medium tertiary" disabled>선택 해제</button></div>
 <p data-calendar-feedback role="status" aria-live="polite" tabindex="-1"></p></form>
 <th:block th:replace="calendar-fragments :: view(true)"></th:block></section>

@@ -31,7 +31,6 @@
     <div class="consent-actions"><button type="button" data-child-new class="krds-btn medium primary" disabled>새 아이정보 등록</button>
       <button type="button" data-child-reload class="krds-btn medium tertiary" disabled>현재 정보 다시 불러오기</button></div>
     <noscript><p class="consent-notice">등록된 아이의 요약은 확인할 수 있습니다. 저장·수정하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>
-    <a th:href="@{/user/children}" class="krds-btn medium tertiary">화면 다시 불러오기</a>
     <section data-child-modal class="krds-modal record-modal" role="dialog" aria-modal="true" aria-labelledby="child-modal-title">
       <div class="modal-dialog modal-md"><div class="modal-content">
         <div class="modal-header"><h2 id="child-modal-title" class="modal-title" data-child-form-title tabindex="-1">새 아이정보</h2></div>
@@ -51,10 +50,10 @@
             </fieldset>
             <p data-child-sensitive-notice>민감정보를 입력하려면 해당 동의가 필요합니다.</p>
             <fieldset data-child-sensitive class="child-fields" disabled><legend>돌봄에 필요한 민감정보</legend>
-              <div class="table-filter record-field-wide"><label for="child-allergy">알레르기</label><textarea id="child-allergy" name="allergy" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
-              <div class="table-filter record-field-wide"><label for="child-medication">복약</label><textarea id="child-medication" name="medication" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
-              <div class="table-filter record-field-wide"><label for="child-condition">장애·질환</label><textarea id="child-condition" name="disabilityDisease" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
-              <div class="table-filter record-field-wide"><label for="child-notes">돌봄 유의사항</label><textarea id="child-notes" name="notes" class="krds-input" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+              <div class="table-filter record-field-wide"><label for="child-allergy">알레르기</label><textarea id="child-allergy" name="allergy" class="krds-input medium" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+              <div class="table-filter record-field-wide"><label for="child-medication">복약</label><textarea id="child-medication" name="medication" class="krds-input medium" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+              <div class="table-filter record-field-wide"><label for="child-condition">장애·질환</label><textarea id="child-condition" name="disabilityDisease" class="krds-input medium" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
+              <div class="table-filter record-field-wide"><label for="child-notes">돌봄 유의사항</label><textarea id="child-notes" name="notes" class="krds-input medium" maxlength="4000" rows="3" autocomplete="off"></textarea></div>
             </fieldset>
             <p data-child-policy-notice></p>
           </form>

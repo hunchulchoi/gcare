@@ -12,9 +12,9 @@
     <form data-category-form class="child-form" novalidate>
       <h2 data-category-title class="consent-section-title">새 카테고리 초안</h2>
       <fieldset data-category-fields class="child-fields" disabled><legend>초안 내용</legend>
-        <div class="table-filter"><label for="category-code">카테고리 코드(필수)</label><input id="category-code" name="code" required pattern="[A-Za-z0-9_\-]{1,64}" maxlength="64" class="krds-input" autocomplete="off"><p>영문·숫자·밑줄(_)·하이픈(-)을 사용합니다. 생성 후 코드는 바꿀 수 없습니다.</p></div>
-        <div class="table-filter"><label for="category-name">이름(필수)</label><input id="category-name" name="name" required maxlength="128" class="krds-input" autocomplete="off"></div>
-        <div class="table-filter"><label for="category-kind">심사 대상(필수)</label><select id="category-kind" name="targetKind" required class="krds-form-select"><option value="">대상 선택</option><option value="PROFILE">사전정보</option><option value="CREDENTIAL">증빙</option><option value="OTHER">기타</option></select></div>
+        <div class="table-filter"><label for="category-code">카테고리 코드(필수)</label><input id="category-code" name="code" required pattern="[A-Za-z0-9_\-]{1,64}" maxlength="64" class="krds-input medium" autocomplete="off"><p>영문·숫자·밑줄(_)·하이픈(-)을 사용합니다. 생성 후 코드는 바꿀 수 없습니다.</p></div>
+        <div class="table-filter"><label for="category-name">이름(필수)</label><input id="category-name" name="name" required maxlength="128" class="krds-input medium" autocomplete="off"></div>
+        <div class="table-filter"><label for="category-kind">심사 대상(필수)</label><select id="category-kind" name="targetKind" required class="krds-form-select medium"><option value="">대상 선택</option><option value="PROFILE">사전정보</option><option value="CREDENTIAL">증빙</option><option value="OTHER">기타</option></select></div>
       </fieldset>
       <div class="table-filter-actions"><button type="submit" data-category-save class="krds-btn medium primary" disabled>초안 저장</button><button type="button" data-category-publish class="krds-btn medium secondary" disabled>기준 적용</button><button type="button" data-category-new class="krds-btn medium secondary" disabled>새 초안 작성</button></div>
       <p data-category-policy role="status">저장한 초안을 선택해 주세요.</p>

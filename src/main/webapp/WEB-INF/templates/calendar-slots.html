@@ -5,10 +5,10 @@
 <div th:if="${unavailableMessage != null}" class="consent-notice" role="status" th:text="${unavailableMessage}"></div>
 <section th:if="${unavailableMessage == null}" data-calendar-manager class="admin-consents" th:attr="data-api-url=@{/api/caregiver/calendar-slots},data-login-url=@{/login}">
 <form data-calendar-form class="child-form" novalidate><h2 data-calendar-title>새 일정</h2><fieldset data-calendar-fields class="child-fields" disabled><legend>일정 입력</legend>
-<div class="table-filter"><label for="slot-kind">유형(필수)</label><select id="slot-kind" name="kind" required class="krds-form-select"><option value="">선택</option><option value="AVAILABLE">가능</option><option value="BLOCKED">불가</option></select></div>
-<div class="table-filter"><label for="slot-start">시작(필수, 기기의 날짜·시간 선택기로 입력)</label><input id="slot-start" name="startAt" type="datetime-local" step="0.001" required class="krds-input"></div>
-<div class="table-filter"><label for="slot-end">종료(필수, 기기의 날짜·시간 선택기로 입력)</label><input id="slot-end" name="endAt" type="datetime-local" step="0.001" required class="krds-input"></div>
-<p data-calendar-zone></p><div class="table-filter"><label for="slot-reason">불가 사유(선택)</label><textarea id="slot-reason" name="reason" rows="4" maxlength="4000" class="krds-input"></textarea></div></fieldset>
+<div class="table-filter"><label for="slot-kind">유형(필수)</label><select id="slot-kind" name="kind" required class="krds-form-select medium"><option value="">선택</option><option value="AVAILABLE">가능</option><option value="BLOCKED">불가</option></select></div>
+<div class="table-filter"><label for="slot-start">시작(필수, 기기의 날짜·시간 선택기로 입력)</label><input id="slot-start" name="startAt" type="datetime-local" step="0.001" required class="krds-input medium"></div>
+<div class="table-filter"><label for="slot-end">종료(필수, 기기의 날짜·시간 선택기로 입력)</label><input id="slot-end" name="endAt" type="datetime-local" step="0.001" required class="krds-input medium"></div>
+<p data-calendar-zone></p><div class="table-filter"><label for="slot-reason">불가 사유(선택)</label><textarea id="slot-reason" name="reason" rows="4" maxlength="4000" class="krds-input medium"></textarea></div></fieldset>
 <div class="table-filter-actions"><button type="submit" data-calendar-save class="krds-btn medium primary" disabled>저장</button><button type="button" data-calendar-archive class="krds-btn medium secondary" disabled>보관 삭제</button><button type="button" data-calendar-new class="krds-btn medium secondary" disabled>새 일정</button></div>
 <p data-calendar-feedback role="status" aria-live="polite" tabindex="-1"></p></form>
 <th:block th:replace="calendar-fragments :: view(false)"></th:block></section>

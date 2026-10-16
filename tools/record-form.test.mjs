@@ -289,3 +289,15 @@ test('modal forms use KRDS medium controls and a two-column grid scoped to the m
   assert.match(css, /\.record-modal \.record-field-wide[^{]*\{ grid-column: 1 \/ -1; \}/);
   assert.match(css, /max-width: 767px\) \{[^]*size-height-6/);
 });
+
+test('record pages offer one reload control and the birth year and month sit side by side in the modal',()=>{
+  const read=name=>readFileSync(new URL('../src/main/webapp/WEB-INF/templates/'+name,import.meta.url),'utf8');
+  for(const page of ['children.html','care-demands.html'])assert.doesNotMatch(read(page),/화면 다시 불러오기/,page);
+  const css=readFileSync(new URL('../src/main/resources/static/assets/site.css',import.meta.url),'utf8');
+  assert.match(css,/\.record-modal \.profile-group \{[^}]*grid-column: 1 \/ -1/);
+});
+
+test('care time inputs span the modal width so the full date and time stay visible',()=>{
+  const html=readFileSync(new URL('../src/main/webapp/WEB-INF/templates/care-demands.html',import.meta.url),'utf8');
+  for(const name of ['careStartAt','careEndAt'])assert.match(html,new RegExp('<div class="table-filter record-field-wide"><label for="demand-'+name+'"'),name);
+});

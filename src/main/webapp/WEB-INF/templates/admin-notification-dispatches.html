@@ -27,22 +27,22 @@
     <h2 class="consent-section-title">조회 조건</h2>
     <form data-table-filters class="table-filters">
       <div class="table-filter"><label for="nd-status">상태</label>
-        <select id="nd-status" name="status" class="krds-form-select"><option value="">전체</option><option value="PENDING">발송 대기</option><option value="SENDING">처리 중</option>
+        <select id="nd-status" name="status" class="krds-form-select medium"><option value="">전체</option><option value="PENDING">발송 대기</option><option value="SENDING">처리 중</option>
           <option value="SENT">발송 성공</option><option value="DEMO_SENT">데모 완료(미발송)</option><option value="FAILED">재시도 대기</option><option value="GIVEN_UP">발송 포기</option></select></div>
       <div class="table-filter"><label for="nd-channel">채널</label>
-        <select id="nd-channel" name="channel" class="krds-form-select"><option value="">전체</option><option value="ALIMTALK">알림톡</option><option value="SMS">문자</option></select></div>
+        <select id="nd-channel" name="channel" class="krds-form-select medium"><option value="">전체</option><option value="ALIMTALK">알림톡</option><option value="SMS">문자</option></select></div>
       <div class="table-filter"><label for="nd-kind">이벤트 종류</label>
-        <select id="nd-kind" name="eventKind" class="krds-form-select"><option value="">전체</option><option value="MATCH_REQUESTED">매칭 요청</option><option value="MATCH_APPROVED">매칭 승인</option><option value="MATCH_DECLINED">매칭 거절</option><option value="MATCH_CONFIRMED">매칭 확정</option><option value="MATCH_CONFIRM_REMINDER">확정 기한 안내</option><option value="MATCH_AUTO_CANCELLED">매칭 자동 취소</option><option value="MATCH_CONFIRMED_CANCELLED">확정 후 취소</option><option value="MATCH_ADMIN_CANCELLED">관리자 취소</option><option value="NEXT_DAY">익일 돌봄 안내</option><option value="ACTIVITY_REPORT_REMINDER">활동 실적 등록 안내</option><option value="SATISFACTION_REVIEW_REMINDER">만족도·후기 작성 안내</option><option value="REVIEW_EXPIRY_NOTICE">심사 만료 예정 안내</option><option value="REVIEW_ITEM_DECIDED">심사 결과 안내</option><option value="VOUCHER_CLAIM_APPROVED">바우처 청구 승인</option><option value="VOUCHER_CLAIM_REJECTED">바우처 청구 반려</option><option value="VOUCHER_CLAIM_PAID">바우처 지급 완료</option></select></div>
+        <select id="nd-kind" name="eventKind" class="krds-form-select medium"><option value="">전체</option><option value="MATCH_REQUESTED">매칭 요청</option><option value="MATCH_APPROVED">매칭 승인</option><option value="MATCH_DECLINED">매칭 거절</option><option value="MATCH_CONFIRMED">매칭 확정</option><option value="MATCH_CONFIRM_REMINDER">확정 기한 안내</option><option value="MATCH_AUTO_CANCELLED">매칭 자동 취소</option><option value="MATCH_CONFIRMED_CANCELLED">확정 후 취소</option><option value="MATCH_ADMIN_CANCELLED">관리자 취소</option><option value="NEXT_DAY">익일 돌봄 안내</option><option value="ACTIVITY_REPORT_REMINDER">활동 실적 등록 안내</option><option value="SATISFACTION_REVIEW_REMINDER">만족도·후기 작성 안내</option><option value="REVIEW_EXPIRY_NOTICE">심사 만료 예정 안내</option><option value="REVIEW_ITEM_DECIDED">심사 결과 안내</option><option value="VOUCHER_CLAIM_APPROVED">바우처 청구 승인</option><option value="VOUCHER_CLAIM_REJECTED">바우처 청구 반려</option><option value="VOUCHER_CLAIM_PAID">바우처 지급 완료</option></select></div>
       <div class="table-filter"><label for="nd-recipient">수신자 식별값</label>
-        <input id="nd-recipient" name="recipientMemberId" type="search" maxlength="255" class="krds-input" placeholder="정확히 일치"></div>
+        <input id="nd-recipient" name="recipientMemberId" type="search" maxlength="255" class="krds-input medium" placeholder="정확히 일치"></div>
       <div class="table-filter"><label for="nd-query">업무 발송 키 검색</label>
-        <input id="nd-query" name="q" type="search" maxlength="180" class="krds-input" placeholder="키 앞부분"></div>
+        <input id="nd-query" name="q" type="search" maxlength="180" class="krds-input medium" placeholder="키 앞부분"></div>
       <div class="table-filter"><label for="nd-from">생성일 시작</label>
-        <input id="nd-from" name="createdFrom" type="date" class="krds-input"></div>
+        <input id="nd-from" name="createdFrom" type="date" class="krds-input medium"></div>
       <div class="table-filter"><label for="nd-to">생성일 종료</label>
-        <input id="nd-to" name="createdTo" type="date" class="krds-input"></div>
+        <input id="nd-to" name="createdTo" type="date" class="krds-input medium"></div>
       <div class="table-filter"><label for="nd-size">페이지당 표시</label>
-        <select id="nd-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+        <select id="nd-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
         <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
     </form>

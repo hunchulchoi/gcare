@@ -13,15 +13,15 @@
     <form data-amount-form class="child-form" novalidate>
       <fieldset data-amount-fields class="child-fields" disabled><legend>새 금액 버전</legend>
         <div class="table-filter"><label for="voucher-amount">금액(양의 정수)</label>
-          <input id="voucher-amount" name="amount" type="text" inputmode="numeric" pattern="[1-9][0-9]{0,15}" maxlength="16" required class="krds-input" autocomplete="off" aria-describedby="amount-help">
+          <input id="voucher-amount" name="amount" type="text" inputmode="numeric" pattern="[1-9][0-9]{0,15}" maxlength="16" required class="krds-input medium" autocomplete="off" aria-describedby="amount-help">
           <p id="amount-help">단위·계산·청구 적용 정책은 별도 확정이 필요합니다. 이 화면의 기술 입력 범위는 1~9,007,199,254,740,991입니다.</p></div>
       </fieldset>
       <button type="submit" data-amount-save class="krds-btn medium primary" disabled>새 버전 등록</button>
       <p data-amount-feedback role="status" aria-live="polite" tabindex="-1"></p>
     </form>
     <form data-amount-filters class="table-filters">
-      <div class="table-filter"><label for="amount-status">상태</label><select id="amount-status" name="status" class="krds-form-select"><option value="STORED">등록</option><option value="ARCHIVED">보관</option><option value="ALL">전체</option></select></div>
-      <div class="table-filter"><label for="amount-size">페이지당 표시</label><select id="amount-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter"><label for="amount-status">상태</label><select id="amount-status" name="status" class="krds-form-select medium"><option value="STORED">등록</option><option value="ARCHIVED">보관</option><option value="ALL">전체</option></select></div>
+      <div class="table-filter"><label for="amount-size">페이지당 표시</label><select id="amount-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <button type="submit" data-amount-retry class="krds-btn medium secondary" disabled>다시 조회</button>
     </form>
     <p>API의 버전 내림차순으로 표시합니다. 검색·사용자 선택 정렬은 아직 제공하지 않습니다.</p>

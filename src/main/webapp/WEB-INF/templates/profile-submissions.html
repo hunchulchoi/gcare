@@ -17,11 +17,11 @@
            th:attr="data-api-url=@{/api/caregiver/profile/submissions},data-results-base-url=@{/caregiver/profile/submissions},data-login-url=@{/login}">
     <h2 class="consent-section-title">조회 조건</h2>
     <form data-table-filters class="table-filters">
-      <div class="table-filter"><label for="profile-history-query">검색어</label><input id="profile-history-query" name="q" type="search" maxlength="64" class="krds-input" placeholder="제출 ID·번호·정책 버전"></div>
-      <div class="table-filter"><label for="profile-history-policy">제출 기준 버전(일치)</label><input id="profile-history-policy" name="policyVersion" maxlength="64" pattern="[A-Za-z0-9_\-]*" class="krds-input"></div>
-      <div class="table-filter"><label for="profile-history-source">작성본 버전(일치)</label><input id="profile-history-source" name="sourceRevision" type="number" min="0" step="1" class="krds-input"></div>
+      <div class="table-filter"><label for="profile-history-query">검색어</label><input id="profile-history-query" name="q" type="search" maxlength="64" class="krds-input medium" placeholder="제출 ID·번호·정책 버전"></div>
+      <div class="table-filter"><label for="profile-history-policy">제출 기준 버전(일치)</label><input id="profile-history-policy" name="policyVersion" maxlength="64" pattern="[A-Za-z0-9_\-]*" class="krds-input medium"></div>
+      <div class="table-filter"><label for="profile-history-source">작성본 버전(일치)</label><input id="profile-history-source" name="sourceRevision" type="number" min="0" step="1" class="krds-input medium"></div>
       <div class="table-filter"><label for="consent-size">페이지당 표시</label>
-        <select id="consent-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+        <select id="consent-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
         <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button></div>
     </form>

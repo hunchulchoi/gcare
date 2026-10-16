@@ -1,9 +1,9 @@
 <!doctype html><html lang="ko" xmlns:th="http://www.thymeleaf.org"><body>
 <form th:fragment="filters(history)" data-table-filters class="table-filters">
-  <div class="table-filter"><label for="template-query">검색어</label><input id="template-query" name="q" type="search" maxlength="128" class="krds-input" th:placeholder="${history ? '이름·변경 관리자 ID' : '코드·이름'}"></div>
-  <div class="table-filter"><label for="template-channel-filter">채널</label><select id="template-channel-filter" name="channel" class="krds-form-select"><option value="">전체</option><option value="ALIMTALK">알림톡</option><option value="SMS">SMS</option></select></div>
-  <div class="table-filter"><label for="template-status-filter">보관 상태</label><select id="template-status-filter" name="status" class="krds-form-select"><option value="DRAFT">작성본</option><option value="ARCHIVED">보관</option><option value="ALL" th:selected="${history}">전체</option></select></div>
-  <div class="table-filter"><label for="template-size">페이지당 표시</label><select id="template-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+  <div class="table-filter"><label for="template-query">검색어</label><input id="template-query" name="q" type="search" maxlength="128" class="krds-input medium" th:placeholder="${history ? '이름·변경 관리자 ID' : '코드·이름'}"></div>
+  <div class="table-filter"><label for="template-channel-filter">채널</label><select id="template-channel-filter" name="channel" class="krds-form-select medium"><option value="">전체</option><option value="ALIMTALK">알림톡</option><option value="SMS">SMS</option></select></div>
+  <div class="table-filter"><label for="template-status-filter">보관 상태</label><select id="template-status-filter" name="status" class="krds-form-select medium"><option value="DRAFT">작성본</option><option value="ARCHIVED">보관</option><option value="ALL" th:selected="${history}">전체</option></select></div>
+  <div class="table-filter"><label for="template-size">페이지당 표시</label><select id="template-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
   <div class="table-filter-actions"><button type="submit" data-table-search class="krds-btn medium primary" disabled>조회</button><button type="button" data-table-retry class="krds-btn medium secondary" disabled>다시 조회</button></div>
 </form>
 <div th:fragment="table(history)">

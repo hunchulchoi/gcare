@@ -13,9 +13,9 @@
     th:attr="data-api-url=@{${directoryApiPath}},data-login-url=@{/login},data-source=${directorySource}">
     <h2>작성자 목록</h2>
     <form data-directory-filters class="table-filters">
-      <div class="table-filter"><label for="directory-query">이름 또는 회원 식별자 검색</label><input id="directory-query" name="q" type="search" maxlength="64" class="krds-input" autocomplete="off" aria-describedby="directory-search-help"></div>
-      <div class="table-filter"><label for="directory-sort">정렬</label><select id="directory-sort" name="sort" class="krds-form-select"><option value="memberId,asc">식별자 오름차순</option><option value="memberId,desc">식별자 내림차순</option><option value="updatedAt,desc">변경 시각 최신순</option><option value="updatedAt,asc">변경 시각 과거순</option></select></div>
-      <div class="table-filter"><label for="directory-size">페이지당 표시</label><select id="directory-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter"><label for="directory-query">이름 또는 회원 식별자 검색</label><input id="directory-query" name="q" type="search" maxlength="64" class="krds-input medium" autocomplete="off" aria-describedby="directory-search-help"></div>
+      <div class="table-filter"><label for="directory-sort">정렬</label><select id="directory-sort" name="sort" class="krds-form-select medium"><option value="memberId,asc">식별자 오름차순</option><option value="memberId,desc">식별자 내림차순</option><option value="updatedAt,desc">변경 시각 최신순</option><option value="updatedAt,asc">변경 시각 과거순</option></select></div>
+      <div class="table-filter"><label for="directory-size">페이지당 표시</label><select id="directory-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <button type="submit" data-directory-retry class="krds-btn medium secondary">다시 조회</button>
     </form>
     <p id="directory-search-help">이름 일부 또는 식별자 앞부분을 입력하면 자동 조회합니다. 변경 시각 동률은 식별자 오름차순입니다.</p>

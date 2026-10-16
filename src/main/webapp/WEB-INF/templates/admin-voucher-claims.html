@@ -17,19 +17,19 @@
     <h2 class="consent-section-title">조회 조건</h2>
     <form data-table-filters class="table-filters">
       <div class="table-filter"><label for="vc-status">청구 상태</label>
-        <select id="vc-status" name="status" class="krds-form-select"><option value="">전체</option><option value="SUBMITTED">제출됨</option><option value="APPROVED">승인됨</option><option value="REJECTED">반려됨</option><option value="PAID">지급 완료</option><option value="CANCELLED">취소됨</option></select></div>
+        <select id="vc-status" name="status" class="krds-form-select medium"><option value="">전체</option><option value="SUBMITTED">제출됨</option><option value="APPROVED">승인됨</option><option value="REJECTED">반려됨</option><option value="PAID">지급 완료</option><option value="CANCELLED">취소됨</option></select></div>
       <div class="table-filter"><label for="vc-member">청구자 식별값 (정확히 일치)</label>
-        <input id="vc-member" name="memberId" type="search" maxlength="255" class="krds-input" autocomplete="off"></div>
+        <input id="vc-member" name="memberId" type="search" maxlength="255" class="krds-input medium" autocomplete="off"></div>
       <div class="table-filter"><label for="vc-category">지원 분류 코드</label>
-        <input id="vc-category" name="categoryCode" type="search" maxlength="64" class="krds-input" autocomplete="off"></div>
+        <input id="vc-category" name="categoryCode" type="search" maxlength="64" class="krds-input medium" autocomplete="off"></div>
       <div class="table-filter"><label for="vc-query">청구 번호 검색</label>
-        <input id="vc-query" name="q" type="search" maxlength="36" class="krds-input" placeholder="청구 번호 앞부분" autocomplete="off"></div>
+        <input id="vc-query" name="q" type="search" maxlength="36" class="krds-input medium" placeholder="청구 번호 앞부분" autocomplete="off"></div>
       <div class="table-filter"><label for="vc-from">제출 시작일</label>
-        <input id="vc-from" name="submittedFrom" type="date" class="krds-input"></div>
+        <input id="vc-from" name="submittedFrom" type="date" class="krds-input medium"></div>
       <div class="table-filter"><label for="vc-to">제출 종료일</label>
-        <input id="vc-to" name="submittedTo" type="date" class="krds-input"></div>
+        <input id="vc-to" name="submittedTo" type="date" class="krds-input medium"></div>
       <div class="table-filter"><label for="vc-size">페이지당 표시</label>
-        <select id="vc-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+        <select id="vc-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary" disabled data-table-search>조회</button>
         <button type="button" class="krds-btn medium secondary" data-table-retry disabled>다시 조회</button>
         <button type="button" class="krds-btn medium secondary" data-export disabled>엑셀(CSV) 내려받기</button>
@@ -67,13 +67,13 @@
         <h3 data-payout-title>지급 기록</h3>
         <p data-payout-note></p>
         <div class="table-filter"><label for="vc-paid-on">지급일</label>
-          <input id="vc-paid-on" name="paidOn" type="date" class="krds-input" required></div>
+          <input id="vc-paid-on" name="paidOn" type="date" class="krds-input medium" required></div>
         <div class="table-filter"><label for="vc-paid-amount">지급액(원)</label>
-          <input id="vc-paid-amount" name="amount" type="number" min="1" step="1" inputmode="numeric" class="krds-input" required></div>
+          <input id="vc-paid-amount" name="amount" type="number" min="1" step="1" inputmode="numeric" class="krds-input medium" required></div>
         <div class="table-filter"><label for="vc-paid-ref">이체 참조번호 (선택)</label>
-          <input id="vc-paid-ref" name="transferReference" type="text" maxlength="64" class="krds-input" autocomplete="off"></div>
+          <input id="vc-paid-ref" name="transferReference" type="text" maxlength="64" class="krds-input medium" autocomplete="off"></div>
         <div class="table-filter" data-payout-difference hidden><label for="vc-paid-diff">차액 사유 (지급액이 청구 금액과 다를 때 필수)</label>
-          <textarea id="vc-paid-diff" name="differenceReason" maxlength="500" rows="3" class="krds-input"></textarea></div>
+          <textarea id="vc-paid-diff" name="differenceReason" maxlength="500" rows="3" class="krds-input medium"></textarea></div>
         <div class="table-filter-actions"><button type="submit" class="krds-btn medium primary">기록</button></div>
       </form>
       <h3>업무 메모</h3>

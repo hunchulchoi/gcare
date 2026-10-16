@@ -93,3 +93,12 @@ test('document areas focused only as skip or announcement targets never draw the
   assert.match(css, /\.krds-table-wrap\[tabindex\]:focus:not\(:focus-visible\)/);
   assert.doesNotMatch(css, /(^|\n):focus:not\(:focus-visible\)\s*\{/);
 });
+
+test('form controls use the KRDS medium size and filter boxes use tighter KRDS spacing', () => {
+  const dir = new URL('../src/main/webapp/WEB-INF/templates/', import.meta.url);
+  const offenders = readdirSync(dir).filter(name => name.endsWith('.html'))
+    .filter(name => /class="krds-(input|form-select)"/.test(readFileSync(new URL(name, dir), 'utf8')));
+  assert.deepEqual(offenders, []);
+  const css = readFileSync(new URL('../src/main/resources/static/assets/site.css', import.meta.url), 'utf8');
+  assert.match(css, /\.table-filters \{[^}]*gap: var\(--krds-gap-4\);[^}]*padding: var\(--krds-padding-6\);/);
+});

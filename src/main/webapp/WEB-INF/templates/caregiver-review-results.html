@@ -11,11 +11,11 @@
   <section th:if="${unavailableMessage == null}" data-profile-history data-review-decision-history data-caregiver-review-results class="admin-consents"
       th:attr="data-api-url=@{/api/caregiver/profile/submissions/{id}/review-results(id=${submissionId})},data-login-url=@{/login},data-profile-url=@{/caregiver/profile},data-credentials-url=@{/caregiver/credentials}">
     <h2>조회 조건</h2><form data-table-filters class="table-filters">
-      <div class="table-filter"><label for="owner-review-view">조회 범위</label><select id="owner-review-view" name="view" class="krds-form-select"><option value="CURRENT">각 항목의 최신 판단</option><option value="HISTORY">전체 과거 이력</option></select></div>
-      <div class="table-filter"><label for="owner-review-query">검색어</label><input id="owner-review-query" name="q" type="search" maxlength="128" class="krds-input" placeholder="기준 코드·이름·결정 ID"></div>
-      <div class="table-filter"><label for="owner-review-result">판단</label><select id="owner-review-result" name="result" class="krds-form-select"><option value="">전체</option><option value="APPROVE">항목 승인</option><option value="SUPPLEMENT">보완</option><option value="REJECT">반려</option></select></div>
-      <div class="table-filter"><label for="owner-review-code">기준 코드(일치)</label><input id="owner-review-code" name="categoryCode" maxlength="64" pattern="[A-Za-z0-9_\-]*" class="krds-input"></div>
-      <div class="table-filter"><label for="owner-review-size">페이지당 표시</label><select id="owner-review-size" name="size" class="krds-form-select"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
+      <div class="table-filter"><label for="owner-review-view">조회 범위</label><select id="owner-review-view" name="view" class="krds-form-select medium"><option value="CURRENT">각 항목의 최신 판단</option><option value="HISTORY">전체 과거 이력</option></select></div>
+      <div class="table-filter"><label for="owner-review-query">검색어</label><input id="owner-review-query" name="q" type="search" maxlength="128" class="krds-input medium" placeholder="기준 코드·이름·결정 ID"></div>
+      <div class="table-filter"><label for="owner-review-result">판단</label><select id="owner-review-result" name="result" class="krds-form-select medium"><option value="">전체</option><option value="APPROVE">항목 승인</option><option value="SUPPLEMENT">보완</option><option value="REJECT">반려</option></select></div>
+      <div class="table-filter"><label for="owner-review-code">기준 코드(일치)</label><input id="owner-review-code" name="categoryCode" maxlength="64" pattern="[A-Za-z0-9_\-]*" class="krds-input medium"></div>
+      <div class="table-filter"><label for="owner-review-size">페이지당 표시</label><select id="owner-review-size" name="size" class="krds-form-select medium"><option value="20">20건</option><option value="50">50건</option><option value="100">100건</option></select></div>
       <div class="table-filter-actions"><button type="submit" data-table-search class="krds-btn medium primary" disabled>조회</button><button type="button" data-table-retry class="krds-btn medium secondary" disabled>다시 조회</button></div>
     </form>
     <noscript><p class="consent-notice">결과를 조회하려면 브라우저에서 JavaScript를 허용해 주세요.</p></noscript>

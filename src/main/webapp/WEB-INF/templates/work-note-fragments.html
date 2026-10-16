@@ -17,7 +17,7 @@
     </fieldset>
     <div class="table-filter">
       <label th:for="${headingId} + '-body'">메모 내용</label>
-      <textarea th:id="${headingId} + '-body'" name="body" required maxlength="2000" rows="4" class="krds-input" th:attr="aria-describedby=${headingId} + '-warning'" disabled></textarea>
+      <textarea th:id="${headingId} + '-body'" name="body" required maxlength="2000" rows="4" class="krds-input medium" th:attr="aria-describedby=${headingId} + '-warning'" disabled></textarea>
       <p th:id="${headingId} + '-warning'" class="consent-notice">공개 메모는 상대 당사자에게 보입니다. 상세주소·연락처·아이 민감정보 등 개인정보를 적지 마세요. 최대 2,000자.</p>
     </div>
     <div class="table-filter krds-file-upload">
