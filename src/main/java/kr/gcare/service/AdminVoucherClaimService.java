@@ -49,11 +49,11 @@ public class AdminVoucherClaimService {
         List<Map<String,Object>> items=new ArrayList<>();
         List<VoucherClaim> pageClaims=repository.claims(filter,SORTS.get(order[0]),"asc".equals(order[1]),page,size);
         Set<String> memberIds=new HashSet<>();for(VoucherClaim claim:pageClaims)memberIds.add(claim.getMemberId());
-        Map<String,String> memberNames=labels.names(memberIds);
+        Map<String,String> memberNames=labels.names(memberIds);Map<String,String> categoryNames=new HashMap<>();
         for(VoucherClaim claim:pageClaims) {
             Map<String,Object> item=new LinkedHashMap<>();
             item.put("claimId",claim.getClaimId());item.put("memberId",claim.getMemberId());item.put("memberName",memberNames.get(claim.getMemberId()));item.put("status",claim.getStatus());item.put("submittedAt",claim.getSubmittedAt().getTime());
-            item.put("categoryCode",claim.getCategoryCode());item.put("itemCount",claim.getItemCount());item.put("totalAmount",claim.getTotalAmount());
+            item.put("categoryCode",claim.getCategoryCode());item.put("categoryName",categoryNames.computeIfAbsent(claim.getCategoryCode(),this::categoryName));item.put("itemCount",claim.getItemCount());item.put("totalAmount",claim.getTotalAmount());
             items.add(item);
         }
         Map<String,long[]> byStatus=repository.summaryByStatus(filter);

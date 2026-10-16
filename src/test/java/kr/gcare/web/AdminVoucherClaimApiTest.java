@@ -131,6 +131,7 @@ public class AdminVoucherClaimApiTest {
             JsonNode d=fetch(API+"/"+id,200);
             assertEquals("support-a",d.get("categoryCode").asText());assertEquals("합성 일반 지원",d.get("categoryName").asText());
             assertEquals("합성 일반 지원",d.get("items").get(0).get("categoryName").asText());
+            assertEquals("합성 일반 지원",fetch(API,200).get("items").get(0).get("categoryName").asText());
         } finally {jdbc.update("delete from gcare_voucher_category where category_code=?","support-a");}
     }
     @Test public void detailShowsSnapshotsMaskedAccountProofLinkAndNoteLink() throws Exception {
