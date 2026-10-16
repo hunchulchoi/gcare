@@ -1,6 +1,8 @@
 package kr.gcare.web;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import javax.persistence.PersistenceException;
 import javax.servlet.http.HttpServletResponse;
 import kr.gcare.security.AccessPolicy;
@@ -28,6 +30,7 @@ public class CareDemandPageController {
     public String page(Authentication authentication, Model model, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
         model.addAttribute("demands", Collections.emptyList());
+        model.addAttribute("demandCards", Collections.emptyList());
         model.addAttribute("formPolicy", Collections.emptyMap());
         if (!access.hasRole(authentication, "USER")) {
             unavailable(model, response, 403);
@@ -35,7 +38,11 @@ public class CareDemandPageController {
             unavailable(model, response, 503);
         } else {
             try {
-                model.addAttribute("demands", service.list(authentication));
+                List<Map<String, Object>> demands = service.list(authentication);
+                List<Map<String, Object>> cards = new ArrayList<>();
+                for (Map<String, Object> demand : demands) cards.add(CareDemandCards.of(demand));
+                model.addAttribute("demands", demands);
+                model.addAttribute("demandCards", cards);
                 model.addAttribute("formPolicy", service.formPolicy(authentication));
             } catch (ConsentFailure failure) {
                 unavailable(model, response, failure.getStatus() == 403 ? 403 : 503);

@@ -7,18 +7,21 @@
 <a th:href="@{/user}" class="krds-btn small tertiary">이용자 메뉴로 돌아가기</a>
 <h1>돌봄 수요 관리</h1><p>돌봄 일정과 대상 아이를 선택하고 필요한 조건을 입력해 주세요.</p>
 <div class="consent-actions"><a th:href="@{/account/consents}" class="krds-btn small secondary">동의 관리</a><a th:href="@{/user/children}" class="krds-btn small secondary">아이정보 관리</a></div>
-<div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}">조회 준비 중</p><a th:href="@{/user/care-demands}" class="krds-btn medium secondary">다시 불러오기</a></div>
+<div th:if="${unavailableMessage != null}" class="consent-notice" role="status"><p th:text="${unavailableMessage}">지금은 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.</p><a th:href="@{/user/care-demands}" class="krds-btn medium secondary">다시 불러오기</a></div>
 <section th:if="${unavailableMessage == null}" class="child-manager" data-demand-manager th:attr="data-api-url=@{/api/care-demands},data-snapshots-base=@{/user/care-demands},data-login-url=@{/login},data-complete-available=${formPolicy.completeAvailable},data-sensitive-allowed=${formPolicy.sensitiveAllowed},data-archive-available=${formPolicy.archiveAvailable},data-required-fields=${#strings.listJoin(formPolicy.requiredFields, ',')}">
 <h2 class="consent-section-title">등록된 돌봄 수요</h2>
 <p data-demand-feedback role="status" aria-live="polite"></p>
 <ul class="record-list" data-demand-list>
-<li th:each="demand, status : ${demands}" class="record-card">
-  <div class="record-card-body"><strong class="record-card-title" th:text="'돌봄 수요 ' + ${status.count}">돌봄 수요 1</strong>
+<li th:each="demand : ${demandCards}" class="record-card">
+  <div class="record-card-body"><strong class="record-card-title" th:text="${demand.title}">방과후 돌봄 · 10월 2일 09:00–12:00</strong>
+    <span class="record-card-meta" th:text="${demand.meta}">서울 강남구</span>
     <span class="krds-badge" th:classappend="${demand.writeStatus == 'COMPLETE'} ? 'bg-light-success' : 'bg-light-gray'" th:text="${demand.writeStatus == 'COMPLETE'} ? '작성완료' : '임시저장'">임시저장</span></div>
-  <div class="record-card-actions"><button type="button" class="krds-btn small secondary" disabled th:attr="data-demand-id=${demand.demandId}"><span class="sr-only" th:text="'돌봄 수요 ' + ${status.count} + ' '">돌봄 수요 </span><span class="record-action-text">수정</span></button>
+  <div class="record-card-actions"><button type="button" class="krds-btn small secondary" disabled th:attr="data-demand-id=${demand.demandId}"><span class="sr-only" th:text="${demand.name} + ' '">돌봄 수요 </span><span class="record-action-text">수정</span></button>
     <a th:href="@{/user/care-demands/{id}/snapshots(id=${demand.demandId})}" class="krds-btn small tertiary" th:attr="data-snapshots-link=${demand.demandId}">사본 이력</a></div>
 </li>
-<li th:if="${#lists.isEmpty(demands)}" class="record-card-empty">등록된 수요가 없습니다.</li></ul>
+<li th:if="${#lists.isEmpty(demandCards)}" class="record-card-empty">
+  <div th:replace="fragments :: emptyState('demand', '등록된 수요가 없습니다.', null, null)"></div>
+</li></ul>
 <div class="consent-actions"><button type="button" class="krds-btn medium primary" data-demand-new disabled>새 돌봄 수요</button><button type="button" class="krds-btn medium tertiary" data-demand-reload disabled>현재 정보 다시 불러오기</button></div>
 <noscript><p>등록 요약은 확인할 수 있습니다. 저장·수정하려면 JavaScript를 허용해 주세요.</p></noscript>
 <section data-demand-modal class="krds-modal record-modal" role="dialog" aria-modal="true" aria-labelledby="demand-modal-title">

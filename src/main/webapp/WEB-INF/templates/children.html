@@ -26,7 +26,9 @@
         </div>
         <div class="record-card-actions"><button type="button" class="krds-btn small secondary" disabled th:attr="data-child-id=${child.childId}"><span class="sr-only" th:text="(${child.relation ?: '아이'}) + ' 아이정보 '">아이정보 </span><span class="record-action-text">수정</span></button></div>
       </li>
-      <li th:if="${#lists.isEmpty(children)}" class="record-card-empty">등록된 아이정보가 없습니다.</li>
+      <li th:if="${#lists.isEmpty(children)}" class="record-card-empty">
+        <div th:replace="fragments :: emptyState('child', '등록된 아이정보가 없습니다.', null, null)"></div>
+      </li>
     </ul>
     <div class="consent-actions"><button type="button" data-child-new class="krds-btn medium primary" disabled>새 아이정보 등록</button>
       <button type="button" data-child-reload class="krds-btn medium tertiary" disabled>현재 정보 다시 불러오기</button></div>

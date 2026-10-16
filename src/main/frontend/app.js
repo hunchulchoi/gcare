@@ -35,6 +35,7 @@ import { registerVoucherClaims } from './voucher-claims.js';
 import { registerAdminVoucherAccounts } from './admin-voucher-accounts.js';
 import { registerScrollMotion } from './scroll-motion.js';
 import { registerMainMenu } from './main-menu.js';
+import { registerAccordion } from './accordion.js';
 
 window.addEventListener('pageshow', event => {
   // pagehide clears sensitive fields and disposes controllers; restore through fresh server authorization.
@@ -58,6 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('pagehide', releaseFeedback, { once:true });
   registerPageModules(document, window, dialog, [
     ['[data-main-menu]',registerMainMenu],
+    ['[data-accordion]',registerAccordion],
     ['[data-scroll-motion]',registerScrollMotion],
     ['[data-profile-visibility]',registerProfileVisibility],
     ['[data-calendar-manager]',registerCalendarSlots],

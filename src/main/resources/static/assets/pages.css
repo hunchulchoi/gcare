@@ -102,3 +102,20 @@
   .quick-tile { transition: none; }
   .quick-tile:hover { transform: none; }
 }
+
+/* ICARE-6: warm accent. KRDS point tokens (soft coral) used sparingly next to the primary blue: dashboard band, home headings and the FAQ. */
+.dashboard-band { position: relative; overflow: hidden; }
+.dashboard-band > * { position: relative; }
+.dashboard-band::after { content: ""; position: absolute; top: calc(-1 * var(--krds-padding-8)); right: calc(-1 * var(--krds-padding-8)); width: 18rem; height: 18rem; border-radius: var(--krds-radius-max); background: var(--krds-light-color-surface-point-subtler); pointer-events: none; }
+.dashboard-band .dashboard-next { margin-top: var(--krds-gap-2); }
+.dashboard-band .dashboard-role { background: var(--krds-light-color-button-primary-fill); box-shadow: 0 0 0 0.3rem var(--krds-light-color-surface-point-subtler); }
+.home-quick h2::after, .home-band:not(.home-band-cta) .home-section > h2::after { content: ""; display: block; width: 4.8rem; height: 0.4rem; margin-top: var(--krds-gap-3); border-radius: var(--krds-radius-max); background: var(--krds-color-light-point-20); }
+.home-notice-label { box-shadow: 0 0 0 0.3rem var(--krds-light-color-surface-point-subtler); }
+.home-faq .krds-accordion { max-width: 96rem; }
+
+/* ICARE-4: zero-count status cards stay as information but take less room and weight than cards that need action. */
+.status-cards .is-empty a { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--krds-gap-2) var(--krds-gap-3); padding: var(--krds-padding-4) var(--krds-padding-5); border-color: var(--krds-light-color-border-gray-light); background: var(--krds-light-color-surface-gray-subtler); }
+.status-cards .is-empty .status-icon { width: var(--krds-size-height-4); height: var(--krds-size-height-4); background: transparent; color: var(--krds-light-color-text-subtle); }
+.status-cards .is-empty .status-icon svg { width: 2rem; height: 2rem; }
+.status-cards .is-empty .status-card-value { margin-left: auto; font-size: var(--krds-pc-font-size-body-large); }
+.status-cards .is-empty .status-card-hint { flex-basis: 100%; }

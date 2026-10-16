@@ -27,6 +27,7 @@
   </div>
   <div class="inner header-content">
     <a th:href="@{/}" class="site-logo"><svg class="site-logo-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle class="mark-adult" cx="12" cy="9" r="4"/><path class="mark-adult" d="M4 27c0-6 3.6-10 8-10s8 4 8 10z"/><circle class="mark-child" cx="23.5" cy="16" r="3"/><path class="mark-child" d="M18.5 27c0-4 2.2-7 5-7s5 3 5 7z"/></svg><span class="site-logo-text">아이돌봄 매칭 서비스</span></a>
+    <button type="button" class="krds-btn medium text header-menu-toggle" data-mobile-menu-open aria-haspopup="dialog" aria-expanded="false" aria-controls="mobile-nav"><i class="svg-icon ico-all" aria-hidden="true"></i><span>전체 메뉴</span></button>
     <nav class="header-utility" aria-label="회원 메뉴">
       <ul class="utility-list">
         <li th:if="${headerMember != null}"><span class="header-member"><strong th:text="${headerMember.get('name')}">회원</strong>님</span></li>
@@ -60,6 +61,44 @@
       </ul>
     </div>
   </nav>
+  <!-- Mobile menu (below 1024px): same groups and items as the main menu above. Behaviour lives in main-menu.js. -->
+  <div id="mobile-nav" class="krds-main-menu-mobile is-backdrop" role="dialog" aria-modal="true" aria-label="전체 메뉴" data-mobile-menu>
+    <div class="gnb-wrap">
+      <div class="gnb-header">
+        <div class="gnb-utils">
+          <ul class="utility-list">
+            <li th:if="${headerMember != null}"><a th:href="@{/account}" class="krds-btn xsmall text">내 정보</a></li>
+            <li><a th:href="@{/sitemap}" class="krds-btn xsmall text">서비스 전체 메뉴</a></li>
+          </ul>
+          <button type="button" class="krds-btn icon" data-mobile-menu-close><span class="sr-only">전체 메뉴 닫기</span><i class="svg-icon ico-popup-close" aria-hidden="true"></i></button>
+        </div>
+        <div class="gnb-login">
+          <span class="user" th:if="${headerMember != null}"><strong th:text="${headerMember.get('name')}">회원</strong>님</span>
+          <a th:if="${headerMember == null}" th:href="@{/login}" class="krds-btn large text"><i class="svg-icon ico-log" aria-hidden="true"></i> 로그인을 해주세요</a>
+        </div>
+      </div>
+      <div class="gnb-body">
+        <div class="gnb-menu">
+          <div class="submenu-wrap">
+            <div class="gnb-sub-list" th:if="${headerMenus == null or #lists.isEmpty(headerMenus)}">
+              <h2 class="sub-title">서비스</h2>
+              <ul>
+                <li><a th:href="@{/}" class="gnb-sub-trigger">서비스 소개</a></li>
+                <li><a th:href="@{/} + '#service-guide'" class="gnb-sub-trigger">이용 안내</a></li>
+                <li><a th:href="@{/login}" class="gnb-sub-trigger">로그인</a></li>
+              </ul>
+            </div>
+            <div class="gnb-sub-list" th:each="group : ${headerMenus}" th:unless="${headerMenus == null}">
+              <h2 class="sub-title" th:text="${group.label}">메뉴</h2>
+              <ul>
+                <li th:each="item : ${group.items}"><a class="gnb-sub-trigger" th:href="@{${item.path}}" th:text="${item.label}">메뉴</a></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </header>
 <footer th:fragment="footer" id="krds-footer" class="site-footer">
   <div class="inner">
@@ -104,9 +143,20 @@
     <th:block th:unless="${childManagement and menu == '돌봄·아이정보'}">
       <a th:if="${menuLinks.containsKey(menu)}" th:href="@{${menuLinks.get(menu)}}" th:text="${menu}">메뉴</a>
       <span th:unless="${menuLinks.containsKey(menu)}" th:text="${menu}">메뉴</span>
-      <span th:unless="${menuLinks.containsKey(menu)}" class="menu-status">준비 중</span>
+      <span th:unless="${menuLinks.containsKey(menu)}" class="menu-status">이용 예정</span>
     </th:block>
   </li>
 </ul>
+<!--
+  Empty state: decorative illustration, one short sentence and an optional action button.
+  Usage: <div th:replace="fragments :: emptyState('child', '등록된 아이정보가 없습니다.', '아이정보 등록', '/user/children')"></div>
+  icon is a name from icons.html (child, demand, search, list, ...); pass null for actionLabel and actionHref to omit the button.
+  Client-rendered lists use emptyStateNode() from src/main/frontend/empty-state.js, which builds the same markup.
+-->
+<div th:fragment="emptyState(icon,message,actionLabel,actionHref)" class="empty-state">
+  <span class="empty-state-art" aria-hidden="true"><svg class="empty-state-blob" viewBox="0 0 120 96" aria-hidden="true" focusable="false"><circle class="blob-main" cx="60" cy="50" r="40"/><circle class="blob-dot" cx="18" cy="24" r="5"/><circle class="blob-dot" cx="104" cy="30" r="3.5"/><circle class="blob-dot-warm" cx="98" cy="78" r="6"/></svg><th:block th:replace="icons :: icon(${icon})"></th:block></span>
+  <p class="empty-state-message" th:text="${message}">표시할 내용이 없습니다.</p>
+  <a th:if="${actionLabel != null and actionHref != null}" th:href="@{${actionHref}}" class="krds-btn medium secondary" th:text="${actionLabel}">시작하기</a>
+</div>
 </body>
 </html>

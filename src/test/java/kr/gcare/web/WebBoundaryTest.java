@@ -266,7 +266,7 @@ public class WebBoundaryTest {
             .andExpect(content().string(containsString("돌봄 신청")))
             .andExpect(content().string(containsString("이용 후 관리")))
             .andExpect(content().string(containsString("조건에 맞는 돌보미를 찾아")))
-            .andExpect(content().string(not(containsString("dashboard-status-title"))));
+            .andExpect(content().string(containsString("현황을 지금 표시할 수 없습니다.")));
     }
 
     @Test public void protectedPageRequiresLogin() throws Exception {
